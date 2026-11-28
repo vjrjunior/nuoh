@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -319,6 +319,7 @@ export default class Kit extends View {
       );
     const profiles = row().child(profile("kit-profile-on", { label: "Work", onClick: noop }, t)).child(profile("kit-profile-off", { off: true, onClick: noop }, t));
     const menuItems = v_flex()
+      .child(menuHead("Daily", { icon: "folder" }, t))
       .w(260)
       .p(4)
       .gap(1)

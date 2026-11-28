@@ -15,7 +15,12 @@ import {
   FINAL,
   fill,
   graphOf,
+  folderOfKey,
+  isRepoKey,
+  isWorkflowKey,
   isWorkflowName,
+  parseRunId,
+  runBase,
   latest,
   loopKey,
   loopsExhausted,
@@ -102,6 +107,7 @@ export type Run = {
   epoch: Record<string, number>;
   loops: Record<string, number>;
   only?: string;
+  file?: string;
   trigger?: string;
   event?: Record<string, unknown>;
   worktree?: Worktree;
@@ -129,30 +135,40 @@ export function typed(line: string | null): string | null {
   return line === null ? null : line.replace(/<\/?hc\b[^>]*>/g, "").trim().toLowerCase();
 }
 
-export function workflowFile(dirs: Dirs, name: string): string {
-  return join(dirs.workflows, `${name}.json`);
+export function workflowFile(dirs: Dirs, key: string): string {
+  return join(dirs.workflows, `${key}.json`);
 }
 
-export function loadWorkflow(dirs: Dirs, name: string) {
-  if (!isWorkflowName(name)) return { ok: false, problems: [`"${name}" is not a workflow name`] };
-  const file = workflowFile(dirs, name);
-  if (!existsSync(file)) return { ok: false, problems: [`no workflow ${file}`] };
-  return parseWorkflow(readFileSync(file, "utf8"));
+export function folders(dirs: Dirs): string[] {
+  if (!existsSync(dirs.workflows)) return [];
+  return readdirSync(dirs.workflows, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && isWorkflowName(entry.name))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export function ownKeys(dirs: Dirs): string[] {
+  if (!existsSync(dirs.workflows)) return [];
+  const json = (dir: string) => readdirSync(dir).filter((file) => file.endsWith(".json") && isWorkflowName(file.slice(0, -5))).map((file) => file.slice(0, -5)).sort();
+  return [...json(dirs.workflows), ...folders(dirs).flatMap((folder) => json(join(dirs.workflows, folder)).map((name) => `${folder}/${name}`))];
+}
+
+export function loadWorkflow(dirs: Dirs, key: string, file?: string) {
+  if (!isWorkflowKey(key)) return { ok: false, problems: [`"${key}" is not a workflow name`] };
+  const path = file ?? (isRepoKey(key) ? listRuns(dirs, key).find((run) => run.file)?.file : workflowFile(dirs, key));
+  if (!path) return { ok: false, problems: [`give the file of ${key} with --file`] };
+  if (!existsSync(path)) return { ok: false, problems: [`no workflow ${path}`] };
+  return parseWorkflow(readFileSync(path, "utf8"));
 }
 
 export function listWorkflows(dirs: Dirs) {
-  if (!existsSync(dirs.workflows)) return [];
-  return readdirSync(dirs.workflows)
-    .filter((file) => file.endsWith(".json"))
-    .map((file) => file.slice(0, -5))
-    .filter(isWorkflowName)
-    .sort()
-    .map((name) => {
-      const parsed: any = loadWorkflow(dirs, name);
-      return parsed.ok
-        ? { name, title: parsed.workflow.title ?? name, about: parsed.workflow.about ?? "", workflow: parsed.workflow, problems: [], warnings: warnings(parsed.workflow) }
-        : { name, title: name, about: "", workflow: null, problems: parsed.problems, warnings: [] };
-    });
+  return ownKeys(dirs).map((name) => {
+    const parsed: any = loadWorkflow(dirs, name);
+    const base = { name, folder: folderOfKey(name), file: workflowFile(dirs, name) };
+    return parsed.ok
+      ? { ...base, title: parsed.workflow.title ?? name, about: parsed.workflow.about ?? "", workflow: parsed.workflow, problems: [], warnings: warnings(parsed.workflow) }
+      : { ...base, title: name, about: "", workflow: null, problems: parsed.problems, warnings: [] };
+  });
 }
 
 export function runFile(dirs: Dirs, id: string): string {
@@ -160,7 +176,7 @@ export function runFile(dirs: Dirs, id: string): string {
 }
 
 export function loadRun(dirs: Dirs, id: string): Run {
-  if (!/^[a-z0-9][a-z0-9_-]*-\d+$/i.test(id)) throw new Error(`"${id}" is not a run id`);
+  if (!parseRunId(id)) throw new Error(`"${id}" is not a run id`);
   const file = runFile(dirs, id);
   if (!existsSync(file)) throw new Error(`no run ${id}`);
   return JSON.parse(readFileSync(file, "utf8"));
@@ -217,9 +233,9 @@ function takeDecision(dirs: Dirs, id: string): { action: string; node: string | 
   }
 }
 
-function nextNumber(dirs: Dirs, name: string): number {
+function nextNumber(dirs: Dirs, key: string): number {
   if (!existsSync(dirs.runs)) return 1;
-  const prefix = `${name}-`;
+  const prefix = `${runBase(key)}-`;
   const numbers = readdirSync(dirs.runs)
     .filter((id) => id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length)))
     .map((id) => Number(id.slice(prefix.length)));
@@ -229,7 +245,7 @@ function nextNumber(dirs: Dirs, name: string): number {
 function makeRunDir(dirs: Dirs, name: string): { id: string; number: number; dir: string } {
   mkdirSync(dirs.runs, { recursive: true });
   for (let number = nextNumber(dirs, name); ; number += 1) {
-    const id = `${name}-${number}`;
+    const id = `${runBase(name)}-${number}`;
     const dir = join(dirs.runs, id);
     try {
       mkdirSync(dir);
@@ -262,7 +278,7 @@ async function launch(io: Io, dirs: Dirs, run: Run): Promise<string> {
   return io.start({ argv: io.runner(run.id, dirs.runs), cwd: run.folder, labels: { "herdr.space": run.space, "herdr.tab": run.tab ?? newTab(), "nuoh.workflow": run.id }, child: false });
 }
 
-export type StartOptions = { space?: string; from?: string; only?: string; previous?: Run | null; trigger?: string; event?: Record<string, unknown> };
+export type StartOptions = { space?: string; from?: string; only?: string; previous?: Run | null; trigger?: string; event?: Record<string, unknown>; file?: string };
 
 function sameFolder(a: string, b: string): boolean {
   return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
@@ -283,7 +299,8 @@ export function eventText(event: Record<string, unknown> | undefined): Record<st
 }
 
 export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<string, string>, options: StartOptions = {}): Promise<Run> {
-  const parsed: any = loadWorkflow(dirs, name);
+  const file = options.file ?? options.previous?.file;
+  const parsed: any = loadWorkflow(dirs, name, file);
   if (!parsed.ok) throw new Error(`${name}: ${parsed.problems.join("; ")}`);
   const workflow = parsed.workflow;
   const { from, only, trigger } = options;
@@ -336,6 +353,7 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
     epoch: {},
     loops: {},
     ...(only ? { only } : {}),
+    ...(isRepoKey(name) && (file ?? loadedFile(dirs, name)) ? { file: file ?? loadedFile(dirs, name) } : {}),
     ...(trigger ? { trigger } : {}),
     ...(trigger && options.event ? { event: capEvent(options.event) } : {}),
     steps: reused.steps as Record_[],
@@ -403,6 +421,50 @@ export async function cleanupRun(io: Io, dirs: Dirs, id: string): Promise<string
   markRemoved();
   await io.act("space.close", { id: tree.space, confirmed: true }).catch(() => null);
   return `removed ${tree.path} and ${tree.branch}`;
+}
+
+function loadedFile(dirs: Dirs, key: string): string | undefined {
+  return listRuns(dirs, key).find((run) => run.file)?.file;
+}
+
+async function going(io: Io, dirs: Dirs, key: string): Promise<Run | null> {
+  for (const run of listRuns(dirs, key).filter((one) => !FINAL.includes(one.status))) {
+    const fresh = run.status === "starting" && io.now() - run.created < STARTING_MS;
+    if (fresh || (await runnerAlive(io, run))) return run;
+  }
+  return null;
+}
+
+export function makeFolder(dirs: Dirs, name: string): string {
+  if (!isWorkflowName(name)) throw new Error(`"${name}" can't name a folder: use letters, digits, - and _`);
+  const path = join(dirs.workflows, name);
+  if (existsSync(join(dirs.workflows, `${name}.json`))) throw new Error(`a workflow is already called ${name}`);
+  mkdirSync(path, { recursive: true });
+  return path;
+}
+
+export async function moveWorkflow(io: Io, dirs: Dirs, from: string, to: string): Promise<string> {
+  if (isRepoKey(from) || isRepoKey(to)) throw new Error("a repository's workflow stays in its repository");
+  if (!isWorkflowKey(from) || !isWorkflowKey(to)) throw new Error(`"${isWorkflowKey(from) ? to : from}" is not a workflow name`);
+  const source = workflowFile(dirs, from);
+  const target = workflowFile(dirs, to);
+  if (!existsSync(source)) throw new Error(`no workflow ${source}`);
+  if (from === to) return to;
+  if (existsSync(target)) throw new Error(`${to} already exists`);
+  const busy = await going(io, dirs, from);
+  if (busy) throw new Error(`run ${busy.id} still goes: wait for it or stop it, then move ${from}`);
+  const folder = folderOfKey(to);
+  if (folder) makeFolder(dirs, folder);
+  renameSync(source, target);
+  for (const run of listRuns(dirs, from)) {
+    const id = `${runBase(to)}-${run.number}`;
+    const dir = join(dirs.runs, id);
+    if (existsSync(dir)) continue;
+    renameSync(run.dir, dir);
+    const moved: Run = { ...run, id, workflow: to, dir, steps: run.steps.map((record) => (record.file?.startsWith(`${run.dir}/`) ? { ...record, file: join(dir, record.file.slice(run.dir.length + 1)) } : record)) };
+    saveRun(dirs, moved);
+  }
+  return to;
 }
 
 export async function runnerAlive(io: Io, run: Run): Promise<boolean> {

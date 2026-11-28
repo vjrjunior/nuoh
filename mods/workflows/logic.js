@@ -1,10 +1,9 @@
-import { branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, runSummary, scopeOf, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, parseRunId, runSummary, scopeOf, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
 export const STARTING_MS = 30000;
 export const PREVIEW_LINES = 3;
-export const RUN_ID = /^([a-z0-9][a-z0-9_-]*)-(\d+)$/i;
 
 export const RUN_LOOK = {
   starting: { tone: "working", label: "Starting", pill: "starting" },
@@ -37,9 +36,9 @@ export function checked(workflow) {
 export function groupRuns(ids) {
   const groups = {};
   for (const id of ids) {
-    const match = RUN_ID.exec(id);
-    if (!match) continue;
-    (groups[match[1]] ??= []).push({ id, number: Number(match[2]) });
+    const run = parseRunId(id);
+    if (!run) continue;
+    (groups[run.key] ??= []).push({ id, number: run.number });
   }
   for (const list of Object.values(groups)) list.sort((a, b) => b.number - a.number);
   return groups;
@@ -261,10 +260,26 @@ export function runPopupHeight(inputs, spaces, worktree = false) {
   return RUN_POPUP.header + inputs * RUN_POPUP.input + 24 + rows * RUN_POPUP.space + RUN_POPUP.footer + RUN_POPUP.padding + (worktree ? RUN_POPUP.worktree : 0);
 }
 
-export const SWITCHER = { width: 340, row: 56, max: 8, foot: 116 };
+export const SWITCHER = { width: 340, row: 56, head: 24, max: 8, foot: 148 };
 
-export function switcherHeight(count) {
-  return Math.min(Math.max(count, 1), SWITCHER.max) * SWITCHER.row + SWITCHER.foot;
+export function switcherHeight(count, heads = 0) {
+  return Math.min(Math.max(count, 1) * SWITCHER.row + heads * SWITCHER.head, SWITCHER.max * SWITCHER.row) + SWITCHER.foot;
+}
+
+export function switcherGroups(items, folders) {
+  const groups = [{ id: "", label: null, items: items.filter((item) => !item.folder && !item.repo) }];
+  for (const folder of folders) groups.push({ id: folder, label: folder.toUpperCase(), icon: "folder", items: items.filter((item) => item.folder === folder) });
+  const repos = [...new Set(items.filter((item) => item.repo).map((item) => item.repoName))];
+  for (const repo of repos) groups.push({ id: `@${repo}`, label: `${repo.toUpperCase()} · REPOSITORY`, icon: "git-branch", items: items.filter((item) => item.repoName === repo) });
+  return groups;
+}
+
+export function moveTargets(key, folders) {
+  const name = key.split("/").pop();
+  const here = key.includes("/") ? key.split("/")[0] : null;
+  const out = folders.filter((folder) => folder !== here).map((folder) => ({ id: `${folder}/${name}`, label: `Move to ${folder}`, icon: "folder" }));
+  if (here) out.push({ id: name, label: "Move out of its folder", icon: "folder-open" });
+  return out;
 }
 
 export function cli(repo) {

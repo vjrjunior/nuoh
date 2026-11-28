@@ -575,6 +575,63 @@ describe("editing on the canvas", () => {
   });
 });
 
+describe("folders", () => {
+  test("the switcher groups workflows by folder, and a right-click offers to move one", async () => {
+    writeWorkflow("flow", FLOW);
+    mkdirSync(join(dirs.workflows, "daily"));
+    mkdirSync(join(dirs.workflows, "later"));
+    writeFileSync(join(dirs.workflows, "daily", "brief.json"), JSON.stringify({ ...FLOW, title: "Brief" }));
+    mkdirSync(join(dirs.runs, "daily.brief-2"), { recursive: true });
+    writeFileSync(join(dirs.runs, "daily.brief-2", "run.json"), JSON.stringify({ id: "daily.brief-2", workflow: "daily/brief", number: 2, created: Date.now(), inputs: {}, space: "s1", status: "done", steps: [] }));
+    const { view, cx, draw } = await open("switcher");
+    const tree = draw();
+    expect(texts(byKey(tree, "workflows-switcher"))).toEqual(expect.arrayContaining(["Flow", "DAILY", "Brief", "3 steps · Done", "LATER", "empty", "New folder"]));
+    expect(view.runs["daily/brief"].map((one: { id: string }) => one.id)).toEqual(["daily.brief-2"]);
+    press(byKey(tree, "workflows-row-daily/brief"), at(10, 10), cx, "right");
+    const spec = overlays.at(-1);
+    expect(spec.props).toMatchObject({ role: "move", key: "daily/brief", folders: ["daily", "later"] });
+    click(byKey(draw(), "workflows-pick-daily/brief"), cx);
+    expect(sharedState["workflows.view"]).toMatchObject({ workflow: "daily/brief" });
+  });
+
+  test("the move popup moves to a folder, out of one or to a new one, and New folder makes one", async () => {
+    const move = await open("move", { key: "daily/brief", folders: ["daily", "later"], overlay: "o2" });
+    expect(texts(move.draw())).toEqual(["Move to later", "Move out of its folder", "Move to a new folder…"]);
+    click(byKey(move.draw(), "workflows-move-brief"), move.cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["move", "daily/brief", "brief", "--json"]);
+    expect(sharedState["workflows.view"]).toMatchObject({ workflow: "brief" });
+    expect(closed).toContain("o2");
+    answer = () => ({ code: 1, stdout: "", stderr: "workflow: later/brief already exists\n" });
+    click(byKey(move.draw(), "workflows-move-new"), move.cx);
+    move.view.placeState.set_value("later");
+    move.view.place(move.cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["move", "daily/brief", "later/brief", "--json"]);
+    expect(texts(move.draw())).toContain("later/brief already exists");
+    answer = () => ({ code: 0, stdout: "", stderr: "" });
+    const folder = await open("folder", { folders: [], overlay: "o3" });
+    folder.view.placeState.set_value("weekly");
+    click(byKey(folder.draw(), "workflows-folder-make"), folder.cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["folder", "weekly"]);
+    expect(closed).toContain("o3");
+  });
+
+  test("a workflow in a folder is saved into its own file", async () => {
+    mkdirSync(join(dirs.workflows, "daily"));
+    writeFileSync(join(dirs.workflows, "daily", "brief.json"), JSON.stringify(FLOW));
+    sharedState["workflows.view"] = { workflow: "daily/brief" };
+    const { view, cx } = await open();
+    const task = view.field("implement", "task");
+    task.set_value("Brief me");
+    task.emit("change", cx);
+    await saved(cx);
+    expect(JSON.parse(readFileSync(join(dirs.workflows, "daily", "brief.json"), "utf8")).nodes[1].task).toBe("Brief me");
+    expect(existsSync(join(dirs.workflows, "daily/brief.json"))).toBe(true);
+  });
+});
+
 describe("worktree per run", () => {
   test("Start turns it on, names the branch, and the run popup says where the run will go", async () => {
     writeWorkflow("flow", FLOW);

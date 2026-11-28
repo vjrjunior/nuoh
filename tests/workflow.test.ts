@@ -10,6 +10,11 @@ import {
   cap,
   branchName,
   checkWorkflow,
+  folderOfKey,
+  isWorkflowKey,
+  parseRunId,
+  repoKey,
+  runBase,
   commentPath,
   current,
   evaluate,
@@ -190,6 +195,19 @@ describe("checkWorkflow", () => {
     expect(branchName({ worktree: "../{{input.none}}//x..y.lock" }, run)).toBe("x.y");
     expect(branchName({ worktree: "{{input.none}}" }, run)).toBe("wf/implement-4");
     expect(worktreeFolder("/home/me/.herdr/worktrees/", "app", "wf/implement-4")).toBe("/home/me/.herdr/worktrees/app/wf-implement-4");
+  });
+
+  test("a workflow's key has at most one folder or a repository, and its runs' ids read back", () => {
+    expect(["flow", "daily/brief", "@nuoh/release"].map(isWorkflowKey)).toEqual([true, true, true]);
+    expect(["a/b/c", "@nuoh", "daily/", "bad name", "@a/b/c"].map(isWorkflowKey)).toEqual([false, false, false, false, false]);
+    expect(folderOfKey("daily/brief")).toBe("daily");
+    expect(folderOfKey("@nuoh/release")).toBeNull();
+    expect(repoKey("My Repo.git", "release")).toBe("@my-repo-git/release");
+    expect(runBase("daily/brief")).toBe("daily.brief");
+    expect(parseRunId("daily.brief-12")).toEqual({ key: "daily/brief", number: 12 });
+    expect(parseRunId("@nuoh.release-1")).toEqual({ key: "@nuoh/release", number: 1 });
+    expect(parseRunId("flow-3")).toEqual({ key: "flow", number: 3 });
+    expect(parseRunId("listener.json")).toBeNull();
   });
 
   test("a GitHub comment goes to the issue comments of a number or an issue or pull request URL", () => {

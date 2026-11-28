@@ -134,13 +134,23 @@ export default class WorkflowWorker extends View {
     return this.watchLoop(this.paths.workflows, cx, async () => this.loadTriggers(cx));
   }
 
+  async files() {
+    const out = [];
+    for (const entry of (await names(this.paths.workflows)) ?? []) {
+      if (entry.endsWith(".json")) out.push({ key: entry.slice(0, -5), file: `${this.paths.workflows}/${entry}` });
+      else if (!entry.startsWith(".") && !entry.includes("."))
+        for (const inner of ((await names(`${this.paths.workflows}/${entry}`)) ?? []).filter((one) => one.endsWith(".json")))
+          out.push({ key: `${entry}/${inner.slice(0, -5)}`, file: `${this.paths.workflows}/${entry}/${inner}` });
+    }
+    return out;
+  }
+
   async loadTriggers(cx) {
-    const files = (await names(this.paths.workflows)) ?? [];
     const items = [];
-    for (const file of files.filter((one) => one.endsWith(".json"))) {
-      const text = await readTextFile(`${this.paths.workflows}/${file}`).catch(() => null);
+    for (const source of await this.files()) {
+      const text = await readTextFile(source.file).catch(() => null);
       const parsed = text ? parseWorkflow(text) : null;
-      if (parsed?.ok) items.push({ name: file.slice(0, -5), workflow: parsed.workflow });
+      if (parsed?.ok) items.push({ name: source.key, workflow: parsed.workflow });
     }
     this.triggers = triggersOf(items, isTrigger);
     this.syncFolders(cx);

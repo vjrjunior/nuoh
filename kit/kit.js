@@ -1577,6 +1577,17 @@ export function runPill(id, { status, number, at = null, action = null, actions 
     .children(list.map((one, index) => button(index === 0 ? `${id}-action` : `${id}-action-${one.key ?? index}`, { label: one.label, icon: one.icon, variant: one.variant ?? "ghost", size: "sm", loading: one.loading, stop: true, onClick: one.onClick }, t)));
 }
 
+export function menuHead(text, { icon: iconName = null } = {}, t) {
+  return h_flex()
+    .h(22)
+    .px(8)
+    .gap(6)
+    .flex_none()
+    .items_center()
+    .when(iconName != null, (el) => el.child(icon(iconName, { size: ICON_SIZE.sm, color: t.unknown })))
+    .child(div().min_w(0).truncate().text_size(TEXT.xs).font_medium().text_color(t.unknown).child(String(text).toUpperCase()));
+}
+
 export function addNodeMenu(id, { search = null, groups = [] }, t) {
   return v_flex()
     .id(id)

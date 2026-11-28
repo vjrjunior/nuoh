@@ -5,14 +5,17 @@ import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
 import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
-import { Busy, cleanupRun, decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
+import { Busy, cleanupRun, decide, type Dirs, executeRun, folders, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
-  ls [--json]                         the workflows and their problems
+  ls [--json]                         the workflows (folder/name in a folder) and their problems
+  folders [--json]                    the folders of workflows
+  folder <name>                       make a folder of workflows
+  move <name> <to>                    move a workflow, and its runs, to folder/name or back to name
   paths                               the folders of workflows and runs, made if missing, as JSON
   check [name]                        validate one workflow, or all
   format                              how to write a workflow
-  run <name> [--input key=value]... [--space <id>] [--from <step> | --only <step>] [--trigger <step> [--event <json>]] [--json]
+  run <name> [--file <path>] [--input key=value]... [--space <id>] [--from <step> | --only <step>] [--trigger <step> [--event <json>]] [--json]
                                       a trigger's run goes to its folder's space; one still going makes it exit 3
   listen [--port <n>]                 take webhooks on 127.0.0.1 (the Workflow worker starts it)
   runs [name] [--json]                runs, newest first
@@ -147,7 +150,7 @@ changed), or one step alone with --only <step>.
 After writing a file, run: workflow check <name>
 A workflow is code its owner chooses to run: the agents get the argv as written, with no permission flags added.`;
 
-type Parsed = { positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
+type Parsed = { file?: string; positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
 
 function parseArgs(args: string[]): Parsed {
   const parsed: Parsed = { positional: [], inputs: {}, json: false };
@@ -167,6 +170,7 @@ function parseArgs(args: string[]): Parsed {
     else if (arg === "--runs") parsed.runs = value();
     else if (arg === "--workflows") parsed.workflows = value();
     else if (arg === "--trigger") parsed.trigger = value();
+    else if (arg === "--file") parsed.file = value();
     else if (arg === "--port") {
       const port = Number(value());
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port takes a port from 1024 to 65535");
@@ -250,7 +254,7 @@ export async function main(args: string[], given: Dirs): Promise<number> {
       return 0;
     case "run":
       try {
-        console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only, trigger: parsed.trigger, event: parsed.event }), parsed.json));
+        console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only, trigger: parsed.trigger, event: parsed.event, file: parsed.file }), parsed.json));
       } catch (error) {
         if (!(error instanceof Busy)) throw error;
         console.error(`workflow: busy: ${error.message}`);
@@ -285,6 +289,18 @@ export async function main(args: string[], given: Dirs): Promise<number> {
       await resumeRun(io, dirs, need(first, "run id"));
       console.log(`resumed ${first}`);
       return 0;
+    case "folders":
+      console.log(parsed.json ? JSON.stringify(folders(dirs)) : folders(dirs).join("\n"));
+      return 0;
+    case "folder":
+      makeFolder(dirs, need(first, "folder's name"));
+      console.log(`made ${first}`);
+      return 0;
+    case "move": {
+      const to = await moveWorkflow(io, dirs, need(first, "workflow's name"), need(parsed.positional[1], "new name"));
+      console.log(parsed.json ? JSON.stringify({ key: to }) : `moved ${first} to ${to}`);
+      return 0;
+    }
     case "cleanup":
       console.log(await cleanupRun(io, dirs, need(first, "run id")));
       return 0;

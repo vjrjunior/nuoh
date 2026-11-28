@@ -220,6 +220,17 @@ test("a new file in a watched folder starts a run once it has been quiet; a busy
   expect(posted).toEqual([]);
 });
 
+test("a trigger in a workflow inside a folder fires with its folder/name", async () => {
+  mkdirSync(join(workflows, "daily"));
+  writeFileSync(join(workflows, "daily", "brief.json"), JSON.stringify({ title: "Brief", nodes: [START, { id: "morning", schedule: { at: ["09:00"] }, folder: "~/app" }, { id: "say", run: ["echo"] }], edges: [{ from: "morning", to: "say" }] }));
+  stored.set("schedule", JSON.stringify({ "daily/brief/morning": { armed: Date.now() - 60_000, signature: "at:09:00|sun,mon,tue,wed,thu,fri,sat", last: null } }));
+  const worker = start();
+  await flush();
+  worker.cx.ticks[0](worker.cx);
+  await flush();
+  expect(runs_()[0].slice(0, 4)).toEqual(["run", "daily/brief", "--trigger", "morning"]);
+});
+
 test("a webhook trigger starts the listener in a hidden terminal, and none leaves it running", async () => {
   port = 7781;
   workflow("pr", { id: "hook", webhook: { secret: "abcdefghijklmnop" } });

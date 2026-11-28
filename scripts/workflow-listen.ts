@@ -6,7 +6,7 @@ import { Busy, type Dirs, type Io, listWorkflows, startRun } from "./workflow-ru
 
 export const BODY_MAX = 64 * 1024;
 export const PORT = 7781;
-const HOOK = /^\/hook\/([a-z0-9][a-z0-9_-]*)\/([A-Za-z0-9_-]+)\/?$/i;
+const HOOK = /^\/hook\/((?:[a-z0-9][a-z0-9_-]*\/)?[a-z0-9][a-z0-9_-]*)\/([A-Za-z0-9_-]+)\/?$/i;
 
 export type Answer = { status: number; body: Record<string, unknown> };
 

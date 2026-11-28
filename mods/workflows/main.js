@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { button, emptyState, heading, icon, iconButton, input, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
+import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { spaceColor } from "../../lib/space-colors.js";
 import { agentTerminal, DEFAULT_BRANCH, FINAL, isTrigger, nodeKind } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, menuLayer, nodeLayer, noticesLayer, portLayer, toolbarLayer } from "./board.js";
@@ -43,6 +43,7 @@ import {
   groupRuns,
   heightsOf,
   inputsOf,
+  moveTargets,
   itemOf,
   liveRuns,
   missingInputs,
@@ -55,12 +56,13 @@ import {
   RUNS_SHOWN,
   runStatus,
   SWITCHER,
+  switcherGroups,
   switcherHeight,
   viewsOf,
   worktreeLine,
 } from "./logic.js";
 
-const ROLES = ["bar", "body", "run", "switcher"];
+const ROLES = ["bar", "body", "run", "switcher", "move", "folder"];
 const MONO = "JetBrains Mono";
 const VIEW_KEY = "workflows.view";
 const MAP_KEY = "workflows.minimap";
@@ -180,6 +182,7 @@ export default class Workflows extends View {
     this.bun = own.bun ?? null;
     this.overlay = own.overlay ?? null;
     if (this.role === "run") return this.initRun(own);
+    if (this.role === "move" || this.role === "folder") return this.initPlace(own);
     this.paths = null;
     this.workflows = [];
     this.runs = {};
@@ -320,10 +323,9 @@ export default class Workflows extends View {
 
   async load() {
     this.loading = true;
-    const files = await names(this.paths.workflows, (file) => file.endsWith(".json"));
-    this.workflows = await Promise.all(
-      files.map(async (file) => itemOf(file.slice(0, -5), (await readTextFile(`${this.paths.workflows}/${file}`).catch(() => null)) ?? "")),
-    );
+    const { sources, folders } = await this.sources();
+    this.folders = folders;
+    this.workflows = await Promise.all(sources.map(async (source) => ({ ...itemOf(source.key, (await readTextFile(source.file).catch(() => null)) ?? ""), file: source.file, folder: source.folder })));
     const selected = this.selectedName();
     const groups = groupRuns(await names(this.paths.runs, () => true));
     const runs = {};
@@ -401,7 +403,7 @@ export default class Workflows extends View {
     const name = fileName("New workflow", this.workflows.map((item) => item.name));
     cx.spawn(async (cx) => {
       try {
-        await writeTextFile(`${this.paths.workflows}/${name}.json`, serialize(blank("New workflow")), null);
+        await writeTextFile(this.fileOf(name), serialize(blank("New workflow")), null);
         setView({ workflow: name, run: "newest" });
         if (this.overlay) closeOverlay(this.overlay);
       } catch (error) {
@@ -427,7 +429,106 @@ export default class Workflows extends View {
   }
 
   openSwitcher() {
-    openOverlay({ mod: "workflows", kind: "popup", width: SWITCHER.width, height: switcherHeight(this.workflows.length), props: { role: "switcher", repo: this.repo, bun: this.bun } });
+    const heads = switcherGroups(this.workflows, this.folders ?? []).filter((group) => group.label).length;
+    openOverlay({ mod: "workflows", kind: "popup", width: SWITCHER.width, height: switcherHeight(this.workflows.length, heads), props: { role: "switcher", repo: this.repo, bun: this.bun } });
+  }
+
+  fileOf(key) {
+    return this.workflows.find((item) => item.name === key)?.file ?? `${this.paths.workflows}/${key}.json`;
+  }
+
+  async sources() {
+    const top = (await names(this.paths.workflows, () => true)) ?? [];
+    const sources = [];
+    const folders = [];
+    for (const entry of top) {
+      if (entry.endsWith(".json")) {
+        sources.push({ key: entry.slice(0, -5), file: `${this.paths.workflows}/${entry}`, folder: null });
+        continue;
+      }
+      if (entry.startsWith(".") || entry.includes(".")) continue;
+      let inside = null;
+      try {
+        inside = (await fs.readdir(`${this.paths.workflows}/${entry}`)).filter((file) => file.endsWith(".json")).sort();
+      } catch {
+        inside = null;
+      }
+      if (!inside) continue;
+      folders.push(entry);
+      for (const file of inside) sources.push({ key: `${entry}/${file.slice(0, -5)}`, file: `${this.paths.workflows}/${entry}/${file}`, folder: entry });
+    }
+    return { sources, folders };
+  }
+
+  openMove(item, event) {
+    openOverlay({ mod: "workflows", kind: "popup", width: 240, height: 12 + (moveTargets(item.name, this.folders ?? []).length + 2) * 32, at: "pointer", props: { role: "move", key: item.name, folders: this.folders ?? [], repo: this.repo, bun: this.bun } });
+  }
+
+  openNewFolder() {
+    openOverlay({ mod: "workflows", kind: "dialog", width: 340, height: 150, props: { role: "folder", folders: this.folders ?? [], repo: this.repo, bun: this.bun } });
+  }
+
+  initPlace(own) {
+    this.key = own.key ?? null;
+    this.folders = Array.isArray(own.folders) ? own.folders : [];
+    this.asking = this.role === "folder";
+    this.placeProblem = null;
+    this.placing = false;
+    this.placeState = InputState.new({ placeholder: "Folder name" });
+    this.placeState.on("submit", (_e, cx) => this.place(cx));
+  }
+
+  place(cx, to = null) {
+    if (this.placing) return;
+    const folder = this.placeState.value().trim();
+    const target = to ?? (this.key ? `${folder}/${this.key.split("/").pop()}` : folder);
+    if (!target) return;
+    this.placing = true;
+    this.placeProblem = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const args = this.key ? ["move", this.key, target, "--json"] : ["folder", target];
+      const result = await this.command(args).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
+      this.placing = false;
+      if (result.code === 0) {
+        if (this.key) setView({ workflow: target, run: "newest" });
+        closeOverlay(this.overlay);
+        return;
+      }
+      this.placeProblem = (result.stderr ?? "").replace(/^workflow: /, "").trim() || "it didn't move";
+      cx.notify();
+    });
+  }
+
+  placePopup(t) {
+    const field = v_flex()
+      .gap(6)
+      .child(input(this.placeState, t, { height: 30 }))
+      .when(this.placeProblem != null, (el) => el.child(div().text_size(TEXT.sm).text_color(t.blocked).child(this.placeProblem)));
+    if (this.role === "folder")
+      return v_flex()
+        .id("workflows-folder-popup")
+        .size_full()
+        .p(16)
+        .gap(10)
+        .child(div().text_size(TEXT.title).font_semibold().text_color(t.foreground).child("New folder"))
+        .child(field)
+        .child(div().flex_1())
+        .child(
+          h_flex()
+            .justify_end()
+            .gap(8)
+            .child(button("workflows-folder-cancel", { label: "Cancel", variant: "ghost", onClick: () => closeOverlay(this.overlay) }, t))
+            .child(button("workflows-folder-make", { label: "Make it", icon: "folder-plus", variant: "primary", loading: this.placing, onClick: (cx) => this.place(cx) }, t)),
+        );
+    return v_flex()
+      .id("workflows-move-popup")
+      .size_full()
+      .p(6)
+      .gap(2)
+      .children(moveTargets(this.key ?? "", this.folders).map((target) => menuItem(`workflows-move-${target.id}`, { icon: target.icon, label: target.label, onClick: (cx) => this.place(cx, target.id) }, t)))
+      .when(!this.asking, (el) => el.child(menuItem("workflows-move-new", { icon: "folder-plus", label: "Move to a new folder…", onClick: (cx) => { this.asking = true; this.placeState.focus(); cx.notify(); } }, t)))
+      .when(this.asking, (el) => el.child(div().px(4).child(field)));
   }
 
   initRun(own) {
@@ -475,6 +576,7 @@ export default class Workflows extends View {
   render(cx) {
     const t = theme();
     if (this.role === "run") return this.runPopup(t);
+    if (this.role === "move" || this.role === "folder") return this.placePopup(t);
     this.follows(cx);
     if (this.role === "switcher") return this.switcher(t);
     if (this.role === "bar") return this.band(t);
@@ -577,7 +679,7 @@ export default class Workflows extends View {
     cx.notify();
     if (!title || !this.paths) return;
     cx.spawn(async (cx) => {
-      const path = `${this.paths.workflows}/${name}.json`;
+      const path = this.fileOf(name);
       try {
         const text = await readTextFile(path);
         const value = JSON.parse(text);
@@ -594,26 +696,41 @@ export default class Workflows extends View {
     const selected = this.selectedName();
     const live = liveRuns(terminals());
     const now = Date.now();
-    const rows = this.workflows.map((item) => {
+    const row = (item) => {
       const status = runStatus(this.runs[item.name]?.[0] ?? null, live, now);
       const steps = item.workflow?.nodes.length ?? 0;
-      return menuItem(
-        `workflows-pick-${item.name}`,
-        {
-          icon: item.workflow && !item.problems.length ? "route" : "exclamation",
-          dot: status ? toneColor(RUN_LOOK[status].tone, t) : undefined,
-          label: item.workflow?.title ?? item.name,
-          description: item.workflow ? [`${steps} ${steps === 1 ? "step" : "steps"}`, status ? RUN_LOOK[status].label : null].filter(Boolean).join(" · ") : item.problems[0],
-          selected: item.name === selected,
-          danger: !item.workflow,
-          onClick: () => {
-            setView({ workflow: item.name, run: "newest" });
-            closeOverlay(this.overlay);
-          },
-        },
-        t,
-      );
-    });
+      return div()
+        .id(`workflows-row-${item.name}`)
+        .when(!item.repo, (el) =>
+          el.on_mouse_down("right", (event, cx) => {
+            cx.stop_propagation();
+            this.openMove(item, event);
+          }),
+        )
+        .child(
+          menuItem(
+            `workflows-pick-${item.name}`,
+            {
+              icon: item.workflow && !item.problems.length ? "route" : "exclamation",
+              dot: status ? toneColor(RUN_LOOK[status].tone, t) : undefined,
+              label: item.workflow?.title ?? item.name,
+              description: item.workflow ? [`${steps} ${steps === 1 ? "step" : "steps"}`, status ? RUN_LOOK[status].label : null, item.repo ? "from the repository" : null].filter(Boolean).join(" · ") : item.problems[0],
+              selected: item.name === selected,
+              danger: !item.workflow,
+              onClick: () => {
+                setView({ workflow: item.name, run: "newest" });
+                closeOverlay(this.overlay);
+              },
+            },
+            t,
+          ),
+        );
+    };
+    const rows = switcherGroups(this.workflows, this.folders ?? []).flatMap((group) => [
+      group.label ? menuHead(group.label, { icon: group.icon }, t) : null,
+      ...group.items.map(row),
+      group.label && !group.items.length ? div().px(30).pb(4).text_size(TEXT.md).text_color(t.dim).child("empty") : null,
+    ]).filter(Boolean);
     return v_flex()
       .id("workflows-switcher")
       .size_full()
@@ -622,6 +739,20 @@ export default class Workflows extends View {
       .child(v_flex().id("workflows-switcher-rows").max_h(SWITCHER.max * SWITCHER.row).overflow_y_scrollbar().gap(1).children(rows))
       .child(div().h(1).mx(4).my(4).bg(t.foreground + "14"))
       .child(menuItem("workflows-switcher-blank", { icon: "plus", label: "New workflow", description: "a blank canvas with a start", onClick: (cx) => this.createBlank(cx) }, t))
+      .child(
+        menuItem(
+          "workflows-switcher-folder",
+          {
+            icon: "folder-plus",
+            label: "New folder",
+            onClick: () => {
+              closeOverlay(this.overlay);
+              this.openNewFolder();
+            },
+          },
+          t,
+        ),
+      )
       .child(
         menuItem(
           "workflows-switcher-agent",
@@ -749,7 +880,7 @@ export default class Workflows extends View {
     this.memo = null;
     if (this.doc) this.cameras[this.doc.name] = this.camera;
     this.camera = name ? (this.cameras[name] ?? null) : null;
-    this.doc = item?.workflow ? { name, base: item.text, workflow: this.placed(item.workflow), history: history(), dirty: false, saving: false, conflict: null } : null;
+    this.doc = item?.workflow ? { name, file: item.file, base: item.text, workflow: this.placed(item.workflow), history: history(), dirty: false, saving: false, conflict: null } : null;
     this.syncFields();
   }
 
@@ -890,7 +1021,7 @@ export default class Workflows extends View {
     }
     doc.saving = true;
     try {
-      await writeTextFile(`${this.paths.workflows}/${doc.name}.json`, text, doc.base);
+      await writeTextFile(doc.file ?? this.fileOf(doc.name), text, doc.base);
       doc.base = text;
       doc.dirty = serialize(doc.workflow) !== text;
     } finally {
@@ -907,7 +1038,7 @@ export default class Workflows extends View {
       this.saveError = null;
       if (doc.dirty) this.schedule(cx);
     } catch (error) {
-      const now = await readTextFile(`${this.paths.workflows}/${doc.name}.json`).catch(() => null);
+      const now = await readTextFile(doc.file ?? this.fileOf(doc.name)).catch(() => null);
       if (now != null && now !== doc.base) doc.conflict = now;
       else this.saveError = `Could not save ${doc.name}.json: ${error?.message ?? error}`;
     }
