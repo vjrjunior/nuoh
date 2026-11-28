@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { click, type Node, own, svgs, texts, walk } from "./app-mocks";
+import { byKey, click, type Node, own, svgs, texts, walk } from "./app-mocks";
 
-const { ICONS, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
+const { ICONS, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
 
 const repo = join(import.meta.dir, "..");
 const t = new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }) as any;
@@ -681,6 +681,48 @@ test("the result shows typed fields as rows, and a branch row says whether it wa
   expect(texts(agentPicker("a", { name: "Claude", model: "opus" }, t))).toEqual(["Claude", "opus"]);
   expect(texts(edgeBadge("b", { label: "up to 3×" }, t))).toEqual(["up to 3×"]);
   expect(own(refusal("Already connected", t), "bg")).toEqual([["t.blocked1F"]]);
+});
+
+test("triggers and outputs draw their kind's icon, and a missed schedule says so in blocked", () => {
+  const icons = { schedule: "clock", webhook: "webhook", event: "zap", file: "file-plus", notify: "bell", write: "file-pen", comment: "message-square" };
+  for (const [kind, name] of Object.entries(icons)) {
+    expect(NODE_ICON[kind]).toBe(name);
+    expect(svgs(nodeShell("n", { kind, name: kind, body: [] }, t))).toEqual([iconPath(name)]);
+    expect(ICONS).toContain(name);
+  }
+  const missed = nodeShell("n", { kind: "schedule", name: "every-hour", meta: "Missed 3", state: "missed", body: [] }, t);
+  expect(svgs(missed)).toEqual([iconPath("clock")]);
+  expect(calls(missed, "text_color")).toContainEqual(["t.blocked"]);
+});
+
+test("the trigger line, the segment, the toggle and the space picker", () => {
+  const line = triggerLine("l", { icon: "calendar-clock", text: "Next run · Mon 09:00" }, t);
+  expect(texts(line)).toEqual(["Next run · Mon 09:00"]);
+  expect(calls(line, "text_color")).toContainEqual(["t.muted"]);
+  expect(calls(triggerLine("l", { icon: "circle-alert", text: "Missed 3", tone: "blocked" }, t), "text_color")).toContainEqual(["t.blocked"]);
+  expect(texts(nodeHead("URL", t))).toEqual(["URL"]);
+
+  const picked: string[] = [];
+  const segment = nodeSegment("s", { items: [{ id: "every", label: "Every" }, { id: "at", label: "At" }], on: "at", onPick: (id: string) => picked.push(id) }, t);
+  expect(texts(segment)).toEqual(["Every", "At"]);
+  const stop = { stop_propagation() {} };
+  click(byKey(segment, "s-every"), stop);
+  click(byKey(segment, "s-at"), stop);
+  expect(picked).toEqual(["every"]);
+
+  let toggled = 0;
+  const on = nodeToggle("d", { label: "M", on: true, width: 28, onClick: () => toggled++ }, t);
+  expect(own(on, "w")).toEqual([[28]]);
+  expect(own(on, "border_color")).toEqual([["t.accent66"]]);
+  expect(own(nodeToggle("d", { label: "S" }, t), "border_color")).toEqual([["t.foreground14"]]);
+  click(on, stop);
+  expect(toggled).toBe(1);
+
+  expect(texts(spacePicker("p", { name: "nuoh" }, t))).toEqual(["RUNS IN", "nuoh"]);
+  expect(texts(spacePicker("p", {}, t))).toEqual(["RUNS IN", "Pick a space"]);
+  expect(svgs(agentPicker("a", { icon: "github", name: "GitHub" }, t))).toEqual([iconPath("github"), iconPath("chevron-down")]);
+  expect(own(nodeButton("c", { label: "Choose…", fill: false, onClick() {} }, t), "flex_1")).toEqual([]);
+  expect(svgs(nodeButton("c", { label: "Choose…", fill: false, onClick() {} }, t))).toEqual([]);
 });
 
 test("the bars: the tool shows selected, the zoom shows its percent, the toolbar's delete turns red", () => {

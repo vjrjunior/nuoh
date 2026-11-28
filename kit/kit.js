@@ -19,15 +19,18 @@ export const ICONS = [
   "brain",
   "building-2",
   "calendar",
+  "calendar-clock",
   "check",
   "check-heavy",
   "chevron-down",
   "chevron-right",
   "chevrons-down-up",
   "circle",
+  "circle-alert",
   "circle-check",
   "circle-x",
   "clickup",
+  "clock",
   "columns-2",
   "command",
   "copy",
@@ -37,6 +40,8 @@ export const ICONS = [
   "external-link",
   "eye",
   "file",
+  "file-pen",
+  "file-plus",
   "file-text",
   "flag",
   "folder",
@@ -58,6 +63,7 @@ export const ICONS = [
   "map",
   "maximize",
   "maximize-2",
+  "message-square",
   "minimize-2",
   "minus",
   "monitor",
@@ -68,6 +74,8 @@ export const ICONS = [
   "pin-off",
   "play",
   "plus",
+  "radio",
+  "refresh-cw",
   "repeat",
   "rotate-cw",
   "route",
@@ -79,7 +87,9 @@ export const ICONS = [
   "square-kanban",
   "terminal",
   "trash-2",
+  "webhook",
   "x",
+  "zap",
   "zed",
 ];
 
@@ -995,7 +1005,21 @@ export const NODE_WIDTH = 300;
 export const NODE_LABEL = 16;
 export const PORT = { dot: 10, under: 14, hit: 22 };
 export const EDGE = { width: 1.5, selected: 2, dash: [5, 5], bend: 48 };
-export const NODE_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", approve: "flag", condition: "git-fork" };
+export const NODE_ICON = {
+  start: "play",
+  agent: "bot",
+  continue: "bot",
+  run: "terminal",
+  approve: "flag",
+  condition: "git-fork",
+  schedule: "clock",
+  webhook: "webhook",
+  event: "zap",
+  file: "file-plus",
+  notify: "bell",
+  write: "file-pen",
+  comment: "message-square",
+};
 
 const NODE_LOOK = {
   idle: { line: (t) => t.foreground + "14", width: 1 },
@@ -1005,6 +1029,7 @@ const NODE_LOOK = {
   failed: { line: (t) => t.blocked, width: 1.5, icon: "circle-x", tone: (t) => t.blocked },
   waiting: { line: (t) => t.blocked, width: 1.5, tone: (t) => t.blocked },
   skipped: { line: (t) => t.foreground + "14", width: 1, fade: 0.5 },
+  missed: { line: (t) => t.foreground + "14", width: 1, tone: (t) => t.blocked },
 };
 
 export function edgeLook(state, t) {
@@ -1088,14 +1113,15 @@ export function nodeResult({ head = "RESULT", text, color, fields = null }, t, z
     );
 }
 
-export function nodeButton(id, { label, icon: iconName, variant = "secondary", disabled = false, loading = false, onClick }, t, z = 1) {
+export function nodeButton(id, { label, icon: iconName, variant = "secondary", disabled = false, loading = false, fill = true, onClick }, t, z = 1) {
   const primary = variant === "primary";
   const danger = variant === "danger";
   const text = primary ? t.solid_foreground ?? t.accent_foreground : danger ? t.blocked : t.foreground;
   const glyph = icon(loading ? "loader-circle" : iconName, { size: 12 * z, color: primary ? text : danger ? t.blocked : t.muted });
   return h_flex()
     .id(id)
-    .flex_1()
+    .when(fill, (el) => el.flex_1())
+    .when(!fill, (el) => el.flex_none().px(10 * z))
     .h(28 * z)
     .gap(6 * z)
     .items_center()
@@ -1114,12 +1140,12 @@ export function nodeButton(id, { label, icon: iconName, variant = "secondary", d
       cx.stop_propagation();
       if (!disabled && !loading) onClick?.(cx);
     })
-    .child(loading ? glyph.spin(900) : glyph)
+    .when(iconName != null || loading, (el) => el.child(loading ? glyph.spin(900) : glyph))
     .child(label);
 }
 
-export function agentPicker(id, { program = null, name, model, open = false, onClick }, t, z = 1) {
-  const glyph = (program ? programIcon(program, { size: 14 * z, fallback: "bot" }, t) : null) ?? icon("bot", { size: 13 * z, color: t.muted });
+export function agentPicker(id, { program = null, icon: iconName = null, name, model, open = false, onClick }, t, z = 1) {
+  const glyph = (program ? programIcon(program, { size: 14 * z, fallback: "bot" }, t) : null) ?? icon(iconName ?? "bot", { size: 13 * z, color: iconName ? t.foreground : t.muted });
   return h_flex()
     .id(id)
     .h(24 * z)
@@ -1232,6 +1258,109 @@ export function nodeCheck(id, { label, checked = false, onClick }, t, z = 1) {
         .when(checked, (el) => el.child(icon("check", { size: 10 * z, color: t.accent_foreground }))),
     )
     .child(div().text_size(12 * z).text_color(checked ? t.foreground : t.muted).child(label));
+}
+
+export function nodeHead(text, t, z = 1) {
+  return div().flex_none().text_size(TEXT.xs * z).font_medium().text_color(t.unknown).child(text);
+}
+
+export function triggerLine(id, { icon: iconName, text, tone = null }, t, z = 1) {
+  const color = tone ? t[tone] : t.muted;
+  return h_flex()
+    .id(id)
+    .w_full()
+    .h(16 * z)
+    .gap(6 * z)
+    .items_center()
+    .child(icon(iconName, { size: 12 * z, color }))
+    .child(div().min_w(0).truncate().text_size(12 * z).text_color(color).child(text));
+}
+
+export function nodeSegment(id, { items, on, onPick }, t, z = 1) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(24 * z)
+    .p(2 * z)
+    .gap(2 * z)
+    .rounded(7 * z)
+    .bg(t.foreground + "0D")
+    .children(
+      items.map((item) => {
+        const chosen = item.id === on;
+        return h_flex()
+          .id(`${id}-${item.id}`)
+          .h(20 * z)
+          .px(10 * z)
+          .items_center()
+          .rounded(5 * z)
+          .text_size(12 * z)
+          .text_color(chosen ? t.foreground : t.muted)
+          .when(chosen, (el) => el.bg(t.foreground + "1A").font_medium())
+          .when(!chosen, (el) => el.hover((s) => s.bg(t.foreground + "0A").text_color(t.foreground)))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            if (!chosen) onPick?.(item.id, cx);
+          })
+          .child(item.label);
+      }),
+    );
+}
+
+export function nodeToggle(id, { label, on = false, width = null, onClick }, t, z = 1) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(24 * z)
+    .when(width != null, (el) => el.w(width * z))
+    .when(width == null, (el) => el.px(10 * z))
+    .items_center()
+    .justify_center()
+    .rounded(6 * z)
+    .border_1()
+    .border_color(on ? t.accent + "66" : t.foreground + "14")
+    .when(on, (el) => el.bg(t.accent + "1F"))
+    .when(!on, (el) => el.hover((s) => s.bg(t.foreground + "0A")))
+    .text_size(TEXT.md * z)
+    .font_medium()
+    .text_color(on ? t.accent : t.unknown)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick?.(cx);
+    })
+    .child(label);
+}
+
+export function spacePicker(id, { head = "RUNS IN", name = null, face = null, open = false, onClick }, t, z = 1) {
+  return h_flex()
+    .id(id)
+    .w_full()
+    .h(24 * z)
+    .gap(8 * z)
+    .items_center()
+    .child(nodeHead(head, t, z))
+    .child(
+      h_flex()
+        .id(`${id}-pick`)
+        .min_w(0)
+        .h(24 * z)
+        .px(8 * z)
+        .gap(6 * z)
+        .items_center()
+        .rounded(6 * z)
+        .bg(t.foreground + (open ? "17" : "0D"))
+        .hover((s) => s.bg(t.foreground + "17"))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          onClick?.(cx);
+        })
+        .when(face != null, (el) => el.child(face))
+        .child(div().min_w(0).truncate().text_size(12 * z).text_color(name ? t.foreground : t.dim).child(name ?? "Pick a space"))
+        .child(icon("chevron-down", { size: 11 * z, color: t.dim })),
+    );
 }
 
 export function edgeBadge(id, { label, onClick }, t, z = 1) {

@@ -93,7 +93,7 @@ test("the gallery shows the view parts the nuoh views draw their bands and cards
 
 test("the gallery shows the canvas's nodes in each state, its ports, bars and run pills", () => {
   const section = byKey(render(), "kit-workflows-canvas");
-  for (const id of ["kit-node-idle", "kit-node-selected", "kit-node-running", "kit-node-done", "kit-node-failed", "kit-node-command", "kit-node-condition", "kit-node-approval", "kit-node-start", "kit-node-skipped", "kit-port-under", "kit-toolbar", "kit-canvas-bar", "kit-zoom-bar", "kit-minimap", "kit-add-node", "kit-run-waiting"]) {
+  for (const id of ["kit-node-idle", "kit-node-selected", "kit-node-running", "kit-node-done", "kit-node-failed", "kit-node-command", "kit-node-condition", "kit-node-approval", "kit-node-start", "kit-node-skipped", "kit-node-schedule", "kit-node-missed", "kit-node-webhook", "kit-node-event", "kit-node-file", "kit-node-notify", "kit-node-write", "kit-node-comment", "kit-port-under", "kit-toolbar", "kit-canvas-bar", "kit-zoom-bar", "kit-minimap", "kit-add-node", "kit-run-waiting"]) {
     expect(byKey(section, id)).toBeDefined();
   }
   expect(texts(section)).toContain("up to 3×");

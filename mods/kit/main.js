@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, button, canvasBar, edgeBadge, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -56,6 +56,22 @@ export default class Kit extends View {
       )
       .child(nodeShell("kit-node-start", { kind: "start", name: "start", body: [field("Fix the login redirect", { rows: 1 })], actions: nodeButton("kit-node-run-workflow", { label: "Run workflow", icon: "play", variant: "primary", onClick: noop }, t) }, t))
       .child(nodeShell("kit-node-skipped", { kind: "agent", name: "fix", state: "skipped", body: [field("Fix what the review found: {{review.summary}}")] }, t));
+    const mono = { rows: 1, mono: "JetBrains Mono" };
+    const runs = spacePicker("kit-space", { name: "nuoh", face: avatar("nuoh", { fill: t.accent, letter: t.accent_foreground }, { size: 14, radius: 4, textSize: 8.5 }), onClick: noop }, t);
+    const runNow = (id) => nodeButton(id, { label: "Run now", icon: "play", onClick: noop }, t);
+    const runStep = (id) => nodeButton(id, { label: "Run step", icon: "play", onClick: noop }, t);
+    const days = row().gap(4).children(["M", "T", "W", "T", "F", "S", "S"].map((day, index) => nodeToggle(`kit-day-${index}`, { label: day, on: index < 5, width: 28, onClick: noop }, t)));
+    const entries = row()
+      .gap(24)
+      .items_start()
+      .child(nodeShell("kit-node-schedule", { kind: "schedule", name: "every-morning", body: [nodeSegment("kit-every", { items: [{ id: "every", label: "Every" }, { id: "at", label: "At" }], on: "at", onPick: noop }, t), field("09:00", mono), days, triggerLine("kit-next", { icon: "calendar-clock", text: "Next run · Mon 09:00" }, t), runs], actions: runNow("kit-run-now") }, t))
+      .child(nodeShell("kit-node-missed", { kind: "schedule", name: "every-half-hour", meta: "Missed 3", state: "missed", body: [field("30m", mono), triggerLine("kit-missed", { icon: "circle-alert", text: "Missed 3 runs while Herdr was closed", tone: "blocked" }, t)], actions: runNow("kit-run-missed") }, t))
+      .child(nodeShell("kit-node-webhook", { kind: "webhook", name: "pr-review", body: [nodeHead("URL", t), field(row().w_full().gap(6).child(div().flex_1().min_w(0).truncate().child("127.0.0.1:7781/hook/pr-review/…")).child(iconButton("kit-copy", { icon: "copy", size: "xs", onClick: noop }, t)), mono), triggerLine("kit-listening", { icon: "radio", text: "Listening on this computer only" }, t)], actions: runNow("kit-run-webhook") }, t))
+      .child(nodeShell("kit-node-event", { kind: "event", name: "after-claude", body: [nodeHead("WHEN AN AGENT", t), row().gap(6).child(nodeToggle("kit-on-done", { label: "Finishes", on: true, onClick: noop }, t)).child(nodeToggle("kit-on-blocked", { label: "Needs you", on: true, onClick: noop }, t)).child(nodeToggle("kit-on-idle", { label: "Goes idle", onClick: noop }, t)), agentPicker("kit-event-agent", { name: "Any agent", onClick: noop }, t)] }, t))
+      .child(nodeShell("kit-node-file", { kind: "file", name: "new-invoice", body: [nodeHead("A NEW FILE IN", t), row().w_full().gap(6).child(div().flex_1().child(field("~/Downloads", mono))).child(nodeButton("kit-choose", { label: "Choose…", fill: false, onClick: noop }, t)), triggerLine("kit-waiting", { icon: "eye", text: "Waiting for a new file" }, t)] }, t))
+      .child(nodeShell("kit-node-notify", { kind: "notify", name: "tell-me", state: "done", meta: "0:01", body: [field("Morning brief", { rows: 1 }), nodeSegment("kit-level", { items: ["info", "success", "warning", "error"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })), on: "info", onPick: noop }, t)], result: nodeResult({ text: "Shown in Herdr at 09:02" }, t), actions: runStep("kit-run-notify") }, t))
+      .child(nodeShell("kit-node-write", { kind: "write", name: "save-brief", body: [field("~/notes/brief-{{run.number}}.md", mono), nodeSegment("kit-mode", { items: [{ id: "replace", label: "Replace" }, { id: "append", label: "Append" }], on: "append", onPick: noop }, t)], actions: runStep("kit-run-write") }, t))
+      .child(nodeShell("kit-node-comment", { kind: "comment", name: "comment", state: "done", meta: "0:02", body: [agentPicker("kit-target", { icon: "github", name: "GitHub", onClick: noop }, t), field("{{review.summary}}")], result: nodeResult({ text: "github.com/vjrjunior/nuoh/pull/42#issuecomment-2981", color: t.accent }, t), actions: runStep("kit-run-comment") }, t));
     const ports = row().gap(16).children(["idle", "connected", "target", "under", "dimmed", "refused"].map((state) => v_flex().gap(4).items_center().text_size(TEXT.xs).text_color(t.muted).child(port(`kit-port-${state}`, { state }, t)).child(state)));
     const edges = row()
       .gap(16)
@@ -106,7 +122,7 @@ export default class Kit extends View {
       .child(runPill("kit-run-waiting", { status: "waiting", number: 4, at: "Waiting at ship", action: { label: "Approve", icon: "check", variant: "primary", onClick: noop } }, t))
       .child(runPill("kit-run-failed", { status: "failed", number: 4, at: "at implement", action: { label: "Retry", icon: "rotate-cw", variant: "secondary", onClick: noop } }, t))
       .child(runPill("kit-run-done", { status: "done", number: 4, at: "in 6m 12s" }, t));
-    return v_flex().gap(16).child(nodes).child(ports).child(edges).child(bars).child(pills);
+    return v_flex().gap(16).child(nodes).child(entries).child(ports).child(edges).child(bars).child(pills);
   }
 
   render() {
