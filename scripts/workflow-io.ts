@@ -1,7 +1,9 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Io, Space, Status, Terminal } from "./workflow-run";
+import { worktreesDir } from "./paths";
 import { commentTargets } from "./workflow-targets";
 
 export const WAIT_SECONDS = 10;
@@ -121,13 +123,17 @@ export function realIo(): Io {
       return lines.shift() ?? null;
     },
     async enter() {
-      if (!process.stdin.isTTY) return;
+      if (!process.stdin.isTTY) return null;
       listen();
       lines.length = 0;
       while (lines.length === 0) await Bun.sleep(200);
+      return lines.shift() ?? null;
     },
     self: () => process.env.HC_TERMINAL_ID || null,
     home: () => homedir(),
+    git: (args, cwd) => capture(["git", "-C", cwd, ...args]),
+    exists: (path) => existsSync(path),
+    worktreesDir: () => worktreesDir(),
     async targets() {
       return commentTargets().targets;
     },

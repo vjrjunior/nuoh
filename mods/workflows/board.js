@@ -275,6 +275,9 @@ function nodeBody(view, node, scene, nodeView, t) {
       const label = `${one.label ?? name}${one.required ? " · required" : ""}`;
       body.push(nodeField(one.default ? `${label}: ${one.default}` : label, t, { z, rows: 1 }));
     }
+    const worktree = Boolean(scene.workflow.worktree);
+    body.push(holdField(view, id, div().id(`workflows-worktree-row-${id}`)).child(nodeCheck(`workflows-worktree-${id}`, { label: "Worktree per run", checked: worktree, onClick: (cx) => view.setWorktree(!worktree, cx) }, t, z)));
+    if (worktree) body.push(fieldFor(view, id, "worktree", t, z, { rows: 1, line: true, mono: MONO, text: typeof scene.workflow.worktree === "string" ? scene.workflow.worktree : "" }));
     actions = nodeButton(`workflows-start-${id}`, { label: "Run workflow", icon: "play", variant: "primary", disabled: !scene.valid, onClick: () => view.openRun() }, t, z);
   } else if (kind === "agent" || kind === "continue") {
     body.push(fieldFor(view, id, "task", t, z, { rows: 3, text: node.task ?? "" }));
@@ -693,7 +696,7 @@ export function drawerLayer(view, scene, t) {
   const rows = scene.runs.map((one) => {
     const status = view.statusOf(one, scene);
     const look = RUN_LOOK[status] ?? RUN_LOOK.running;
-    return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: [startedBy(one), runLine(one, status, scene.now)].filter(Boolean).join(" · "), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
+    return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: [one.worktree?.branch, startedBy(one), runLine(one, status, scene.now)].filter(Boolean).join(" · "), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
   });
   return card(v_flex().id("workflows-drawer").absolute().top(12).right(12).bottom(12).w(300), t)
     .rounded(14)

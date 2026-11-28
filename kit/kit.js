@@ -1545,8 +1545,9 @@ export function minimap(id, { blocks = [], view = null, onClick }, t) {
 
 const RUN_TONE = { running: ["working", "Running"], waiting: ["blocked", "Needs you"], failed: ["blocked", "Failed"], done: ["done", "Done"], stopped: ["neutral", "Stopped"], interrupted: ["neutral", "Interrupted"], starting: ["working", "Starting"] };
 
-export function runPill(id, { status, number, at = null, action = null, onAt }, t) {
+export function runPill(id, { status, number, at = null, action = null, actions = null, onAt }, t) {
   const [tone, label] = RUN_TONE[status] ?? ["neutral", status];
+  const list = (actions ?? (action ? [action] : [])).filter(Boolean);
   return h_flex()
     .id(id)
     .flex_none()
@@ -1573,7 +1574,7 @@ export function runPill(id, { status, number, at = null, action = null, onAt }, 
           .child(at),
       ),
     )
-    .when(action != null, (el) => el.child(button(`${id}-action`, { label: action.label, icon: action.icon, variant: action.variant ?? "ghost", size: "sm", loading: action.loading, stop: true, onClick: action.onClick }, t)));
+    .children(list.map((one, index) => button(index === 0 ? `${id}-action` : `${id}-action-${one.key ?? index}`, { label: one.label, icon: one.icon, variant: one.variant ?? "ghost", size: "sm", loading: one.loading, stop: true, onClick: one.onClick }, t)));
 }
 
 export function addNodeMenu(id, { search = null, groups = [] }, t) {

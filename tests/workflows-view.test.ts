@@ -575,6 +575,34 @@ describe("editing on the canvas", () => {
   });
 });
 
+describe("worktree per run", () => {
+  test("Start turns it on, names the branch, and the run popup says where the run will go", async () => {
+    writeWorkflow("flow", FLOW);
+    writeRun("flow-4", { status: "done", steps: [] });
+    const { view, cx, draw } = await open();
+    draw();
+    const startHeight = view.lastScene.heights.start;
+    click(byKey(draw(), "workflows-worktree-start"), cx);
+    expect(view.doc.workflow.worktree).toBe(true);
+    draw();
+    expect(view.lastScene.heights.start).toBe(startHeight + 42);
+    const branch = view.field("start", "worktree");
+    branch.set_value("feat/{{run.number}}");
+    branch.emit("change", cx);
+    expect(view.doc.workflow.worktree).toBe("feat/{{run.number}}");
+    await saved(cx);
+    expect(readWorkflow("flow").worktree).toBe("feat/{{run.number}}");
+    view.openRunPopup(view.item());
+    const spec = overlays.at(-1);
+    expect(spec.props.worktree).toEqual({ label: "In a new worktree:", branch: "feat/5" });
+    const popup = await open("run", { ...spec.props, overlay: "o1" });
+    expect(texts(byKey(popup.draw(), "workflows-run-worktree"))).toEqual(["In a new worktree:", "feat/5"]);
+    expect(texts(popup.draw())).toContain("Opens a new tab in a new worktree, without leaving this one.");
+    click(byKey(draw(), "workflows-worktree-start"), cx);
+    expect(view.doc.workflow).not.toHaveProperty("worktree");
+  });
+});
+
 describe("the run popup", () => {
   const popup = (extra: Record<string, unknown> = {}) => open("run", { workflow: "flow", title: "Flow", overlay: "o1", inputs: [{ name: "task", label: "Task", required: true, value: "" }], ...extra });
 
@@ -650,6 +678,21 @@ describe("the band", () => {
     click(byKey(draw(), "workflows-hide-run"), cx);
     expect(sharedState["workflows.view"]).toMatchObject({ run: null });
     expect(find(draw(), (node) => node.key === "workflows-pill")).toBeNull();
+  });
+
+  test("a run with a worktree offers to remove it once over, and a refusal says why in a toast", async () => {
+    writeWorkflow("flow", { ...FLOW, worktree: true });
+    writeRun("flow-1", { status: "failed", steps: [], worktree: { path: "/wt/app/wf-flow-1", branch: "wf/flow-1", base: "abc", repo: "/app", space: "s9" } });
+    answer = (args) => (args[0] === "cleanup" ? { code: 1, stdout: "", stderr: "workflow: Push or merge wf/flow-1 first: it has 2 commits no other branch has\n" } : { code: 0, stdout: "{}", stderr: "" });
+    const { draw, cx } = await open("bar");
+    expect(texts(byKey(draw(), "workflows-pill"))).toEqual(expect.arrayContaining(["Retry", "Remove worktree"]));
+    click(byKey(draw(), "workflows-pill-action-cleanup"), cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["cleanup", "flow-1"]);
+    expect(notices.at(-1)).toMatchObject({ title: "The worktree stays", body: "Push or merge wf/flow-1 first: it has 2 commits no other branch has", level: "error" });
+    writeRun("flow-1", { status: "done", steps: [], worktree: { path: "/wt/app/wf-flow-1", branch: "wf/flow-1", base: "abc", repo: "/app", space: "s9", removed: 1 } });
+    const later = await open("bar");
+    expect(texts(byKey(later.draw(), "workflows-pill"))).not.toContain("Remove worktree");
   });
 
   test("the title is renamed in place, in the file", async () => {

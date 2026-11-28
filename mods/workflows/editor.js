@@ -1,5 +1,5 @@
 import { WEEKDAYS } from "../../lib/schedule.js";
-import { graphOf, isOutput, isTrigger, nodeKind, parseType } from "../../lib/workflow.js";
+import { DEFAULT_BRANCH, graphOf, isOutput, isTrigger, nodeKind, parseType } from "../../lib/workflow.js";
 
 export const SNAP = 8;
 export const HISTORY = 100;
@@ -7,7 +7,7 @@ export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
 const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
-const TOP_ORDER = ["title", "about", "inputs", "nodes", "edges"];
+const TOP_ORDER = ["title", "about", "inputs", "worktree", "nodes", "edges"];
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
 export const ADD_KINDS = [
@@ -41,6 +41,14 @@ export function serialize(workflow) {
   top.nodes = (workflow.nodes ?? []).map((node) => ordered(node, NODE_ORDER));
   top.edges = (workflow.edges ?? []).map((edge) => ordered(edge, EDGE_ORDER));
   return `${JSON.stringify(top, null, 2).replace(/\[\n\s+(-?\d+(?:\.\d+)?),\n\s+(-?\d+(?:\.\d+)?)\n\s+\]/g, "[$1, $2]")}\n`;
+}
+
+export function setWorktree(workflow, value) {
+  const next = { ...workflow };
+  if (value === false || value == null) delete next.worktree;
+  else if (value === true) next.worktree = typeof workflow.worktree === "string" ? workflow.worktree : true;
+  else next.worktree = !String(value).trim() || String(value).trim() === DEFAULT_BRANCH ? true : String(value).trim();
+  return next;
 }
 
 export function blank(title) {

@@ -482,18 +482,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Give each run a worktree of its own
-
-**What:** `"worktree": true` (or a branch name template) in a workflow file: the run makes a checkout under Herdr's worktrees folder, runs every step there, and offers to remove it when the run is done.
-
-**Why:** Two runs of `implement-review` in the same checkout step on each other's files; a worktree per run lets them go side by side.
-
-**Context:** Today a `run` step can make one and later steps can take it with `"cwd": "{{wt.output}}"`, but the runner should own it so `retry` and `resume` find it again. Herdr's worktree directory is `settings().worktrees.directory`, default `~/.herdr/worktrees`; the space for the checkout comes from `space.new {folder}`.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** Nothing
-
 ### Keep a project's workflows in its repository
 
 **What:** List `<repo>/.nuoh/workflows/*.json` beside the person's own, for the spaces in that repository, so a team shares its workflows with the code.

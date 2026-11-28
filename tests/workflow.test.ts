@@ -8,6 +8,7 @@ import {
   agentTerminal,
   ancestors,
   cap,
+  branchName,
   checkWorkflow,
   commentPath,
   current,
@@ -32,6 +33,7 @@ import {
   takeLoop,
   templateRefs,
   warnings,
+  worktreeFolder,
 } from "../lib/workflow.js";
 import { repo } from "./helpers";
 
@@ -175,6 +177,19 @@ describe("checkWorkflow", () => {
     const graph = graphOf(value);
     expect(graph.entries).toEqual(["start", "hook"]);
     expect(readyNodes(graph, { steps: [], epoch: {}, trigger: "hook", only: "a" })).toEqual(["hook"]);
+  });
+
+  test("a worktree is on or off, or a branch name from the run's workflow, number and inputs", () => {
+    expect(checkWorkflow(flow([], [], { worktree: true }))).toEqual([]);
+    expect(checkWorkflow(flow([], [], { worktree: "feat/{{input.topic}}-{{run.number}}", inputs: { topic: { label: "Topic" } } }))).toEqual([]);
+    expect(problems(flow([], [], { worktree: "" }))).toContain("worktree must be true, false or a branch name");
+    expect(problems(flow([], [], { worktree: "x/{{run.dir}}/{{input.nope}}" }))).toContain("worktree: {{run.dir}} is not an input, run.workflow or run.number");
+    const run = { workflow: "implement", number: 4, inputs: { topic: "Fix the login!" } };
+    expect(branchName({ worktree: true }, run)).toBe("wf/implement-4");
+    expect(branchName({ worktree: "feat/{{input.topic}}" }, run)).toBe("feat/Fix-the-login");
+    expect(branchName({ worktree: "../{{input.none}}//x..y.lock" }, run)).toBe("x.y");
+    expect(branchName({ worktree: "{{input.none}}" }, run)).toBe("wf/implement-4");
+    expect(worktreeFolder("/home/me/.herdr/worktrees/", "app", "wf/implement-4")).toBe("/home/me/.herdr/worktrees/app/wf-implement-4");
   });
 
   test("a GitHub comment goes to the issue comments of a number or an issue or pull request URL", () => {

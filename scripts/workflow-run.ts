@@ -5,6 +5,7 @@ import {
   agentMessage,
   agentRoot,
   agentTerminal,
+  branchName,
   cap,
   commentPath,
   ENTRIES,
@@ -33,6 +34,7 @@ import {
   takeLoop,
   waitingAt,
   warnings,
+  worktreeFolder,
 } from "../lib/workflow.js";
 
 export type Dirs = { workflows: string; runs: string };
@@ -53,11 +55,14 @@ export type Io = {
   screen(address: string, lines: number): Promise<string>;
   spawn(argv: string[], cwd: string, timeoutMs: number | null, input?: string): Promise<{ exit: number; output: string }>;
   home(): string;
+  git(args: string[], cwd: string): Promise<{ code: number; stdout: string; stderr: string }>;
+  exists(path: string): boolean;
+  worktreesDir(): string;
   targets(): Promise<{ name: string; label: string; argv: string[]; dir: string | null }[]>;
   act(name: string, args: Record<string, unknown>): Promise<unknown>;
   spaces(): Promise<Space[]>;
   input(): string | null;
-  enter(): Promise<void>;
+  enter(): Promise<string | null>;
   self(): string | null;
   runner(id: string, runs: string): string[];
 };
@@ -80,6 +85,8 @@ export type Record_ = {
   reused?: boolean;
 };
 
+export type Worktree = { path: string; branch: string; base: string; repo: string; space: string; removed?: number };
+
 export type Run = {
   id: string;
   workflow: string;
@@ -97,6 +104,7 @@ export type Run = {
   only?: string;
   trigger?: string;
   event?: Record<string, unknown>;
+  worktree?: Worktree;
   steps: Record_[];
   created: number;
   ended?: number;
@@ -301,6 +309,17 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
         ? { id: previous.space, folder: previous.folder }
         : await whereToRun(io, options.space);
   const made = makeRunDir(dirs, name);
+  let place = { space: where.id, folder: where.folder, worktree: undefined as Worktree | undefined };
+  const kept = previous?.worktree && !previous.worktree.removed && io.exists(previous.worktree.path) ? previous.worktree : null;
+  if (workflow.worktree && kept && previous) place = { space: previous.space, folder: previous.folder, worktree: kept };
+  else if (workflow.worktree) {
+    try {
+      place = await makeWorktree(io, workflow, { workflow: name, number: made.number, inputs }, where.folder);
+    } catch (error) {
+      rmSync(made.dir, { recursive: true, force: true });
+      throw error;
+    }
+  }
   const run: Run = {
     id: made.id,
     workflow: name,
@@ -308,8 +327,9 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
     dir: made.dir,
     definition: workflow,
     inputs,
-    space: where.id,
-    folder: where.folder,
+    space: place.space,
+    folder: place.folder,
+    ...(place.worktree ? { worktree: place.worktree } : {}),
     tab: newTab(),
     runner: null,
     status: "starting",
@@ -324,6 +344,65 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
   saveRun(dirs, run);
   await launch(io, dirs, run);
   return run;
+}
+
+async function git(io: Io, args: string[], cwd: string, what: string): Promise<string> {
+  const result = await io.git(args, cwd);
+  if (result.code !== 0) throw new Error(`${what}: ${(result.stderr || result.stdout).trim().split("\n").at(-1) || `git ${args[0]} failed`}`);
+  return result.stdout.trim();
+}
+
+async function makeWorktree(io: Io, workflow: any, run: { workflow: string; number: number; inputs: Record<string, string> }, folder: string): Promise<{ space: string; folder: string; worktree: Worktree }> {
+  const top = await git(io, ["rev-parse", "--show-toplevel"], folder, `${folder} is not in a git repository, so the run can't have a worktree`);
+  const prefix = (await git(io, ["rev-parse", "--show-prefix"], folder, "git rev-parse")).replace(/\/+$/, "");
+  const common = await git(io, ["rev-parse", "--path-format=absolute", "--git-common-dir"], folder, "git rev-parse");
+  const main = common.replace(/\/\.git\/?$/, "");
+  const repo = main.split("/").pop() || "repo";
+  const base = await git(io, ["rev-parse", "HEAD"], top, "git rev-parse HEAD");
+  const branch = branchName(workflow, run);
+  const path = worktreeFolder(io.worktreesDir(), repo, branch);
+  if (io.exists(path)) throw new Error(`${path} already exists: change the worktree's branch name`);
+  await git(io, ["-c", "core.hooksPath=/dev/null", "worktree", "add", "-b", branch, path, base], top, `could not make the worktree ${branch}`);
+  const inside = prefix ? `${path}/${prefix}` : path;
+  try {
+    const made = (await io.act("space.new", { folder: inside, focus: false })) as { space?: string } | null;
+    if (!made?.space) throw new Error(`could not open a space in ${inside}`);
+    return { space: made.space, folder: inside, worktree: { path, branch, base, repo: main, space: made.space } };
+  } catch (error) {
+    await io.git(["worktree", "remove", path], top);
+    await io.git(["branch", "-D", branch], top);
+    throw error;
+  }
+}
+
+export async function cleanupRun(io: Io, dirs: Dirs, id: string): Promise<string> {
+  const run = loadRun(dirs, id);
+  const tree = run.worktree;
+  if (!tree) throw new Error(`run ${id} has no worktree`);
+  if (tree.removed) return `${tree.path} was already removed`;
+  if (!FINAL.includes(run.status)) throw new Error(`run ${id} is still going: stop it first`);
+  const sharing = listRuns(dirs, run.workflow).filter((one) => one.worktree?.path === tree.path && !one.worktree.removed);
+  const going = sharing.find((one) => one.id !== id && !FINAL.includes(one.status) && one.status !== "interrupted");
+  if (going) throw new Error(`run ${going.id} still works in ${tree.path}: stop it first`);
+  const markRemoved = () => {
+    for (const one of sharing) saveRun(dirs, { ...loadRun(dirs, one.id), worktree: { ...(one.worktree as Worktree), removed: io.now() } });
+  };
+  if (!io.exists(tree.path)) {
+    markRemoved();
+    return `${tree.path} was already removed`;
+  }
+  const changes = (await git(io, ["status", "--porcelain"], tree.path, "git status")).split("\n").filter(Boolean);
+  if (changes.length) throw new Error(`Commit or drop the changes in ${tree.path} first: ${changes.length} ${changes.length === 1 ? "file" : "files"} changed`);
+  const own = (await git(io, ["rev-list", tree.branch, "--not", `--exclude=${tree.branch}`, "--branches", "--remotes"], tree.path, "git rev-list")).split("\n").filter(Boolean);
+  if (own.length) throw new Error(`Push or merge ${tree.branch} first: it has ${own.length} ${own.length === 1 ? "commit" : "commits"} no other branch has`);
+  const others = (await io.spaces()).filter((space) => space.id !== tree.space && !space.machine && space.folder && (space.folder === tree.path || space.folder.startsWith(`${tree.path}/`)));
+  if (others.length) throw new Error(`Another space shows ${tree.path} (${others.map((space) => space.name).join(", ")}): close it first`);
+  const tip = await git(io, ["rev-parse", `refs/heads/${tree.branch}`], tree.repo, "git rev-parse");
+  await git(io, ["worktree", "remove", tree.path], tree.repo, `could not remove ${tree.path}`);
+  await git(io, ["update-ref", "-d", `refs/heads/${tree.branch}`, tip], tree.repo, `could not delete ${tree.branch}`);
+  markRemoved();
+  await io.act("space.close", { id: tree.space, confirmed: true }).catch(() => null);
+  return `removed ${tree.path} and ${tree.branch}`;
 }
 
 export async function runnerAlive(io: Io, run: Run): Promise<boolean> {
@@ -677,6 +756,20 @@ export class Runner {
     this.closed = true;
     this.io.report(status === "done" ? "done" : status === "failed" ? "error" : "idle");
     this.log(status === "done" ? "Workflow done." : status === "failed" ? `Workflow failed: ${error}` : `Workflow ${error}.`);
+    if (run.worktree && !run.worktree.removed) {
+      this.log(`The run's worktree is ${run.worktree.path} (${run.worktree.branch}).`);
+      this.log("Type x and Enter to remove it, or press Enter to close.");
+      if (typed(await this.io.enter()) === "x") {
+        try {
+          this.log(await cleanupRun(this.io, this.dirs, run.id));
+        } catch (problem) {
+          this.log(`The worktree stays: ${problem instanceof Error ? problem.message : String(problem)}`);
+        }
+        this.log("Press Enter to close.");
+        await this.io.enter();
+      }
+      return run;
+    }
     this.log("Press Enter to close.");
     await this.io.enter();
     return run;

@@ -1,4 +1,4 @@
-import { checkWorkflow, current, FINAL, graphOf, latest, nodeKind, runSummary, scopeOf, fill, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, runSummary, scopeOf, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
@@ -166,7 +166,7 @@ export function heightsOf(workflow, views) {
   for (const node of workflow?.nodes ?? []) {
     const view = views?.[node.id];
     const result = view ? resultOf(node, view) : null;
-    heights[node.id] = nodeHeight(node, { result: Boolean(result), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs });
+    heights[node.id] = nodeHeight(node, { result: Boolean(result), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree) });
   }
   return heights;
 }
@@ -247,11 +247,18 @@ export function runArgs(name, inputs, values, space, { from = null, only = null 
   ];
 }
 
-export const RUN_POPUP = { width: 440, header: 52, input: 62, space: 30, spacesMax: 6, footer: 80, padding: 16 };
+export const RUN_POPUP = { width: 440, header: 52, input: 62, space: 30, spacesMax: 6, footer: 80, padding: 16, worktree: 40 };
 
-export function runPopupHeight(inputs, spaces) {
+export function worktreeLine(workflow, name, runs, values, { from = null, only = null } = {}) {
+  if (!workflow?.worktree) return null;
+  const last = runs?.[0] ?? null;
+  if ((from || only) && last?.worktree && !last.worktree.removed) return { label: `In the worktree of #${last.number}:`, branch: last.worktree.branch };
+  return { label: "In a new worktree:", branch: branchName(workflow, { workflow: name, number: (last?.number ?? 0) + 1, inputs: values ?? {} }) };
+}
+
+export function runPopupHeight(inputs, spaces, worktree = false) {
   const rows = Math.min(Math.max(spaces, 1), RUN_POPUP.spacesMax);
-  return RUN_POPUP.header + inputs * RUN_POPUP.input + 24 + rows * RUN_POPUP.space + RUN_POPUP.footer + RUN_POPUP.padding;
+  return RUN_POPUP.header + inputs * RUN_POPUP.input + 24 + rows * RUN_POPUP.space + RUN_POPUP.footer + RUN_POPUP.padding + (worktree ? RUN_POPUP.worktree : 0);
 }
 
 export const SWITCHER = { width: 340, row: 56, max: 8, foot: 116 };

@@ -2,9 +2,9 @@ import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { button, emptyState, heading, iconButton, input, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
+import { button, emptyState, heading, icon, iconButton, input, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { spaceColor } from "../../lib/space-colors.js";
-import { agentTerminal, isTrigger, nodeKind } from "../../lib/workflow.js";
+import { agentTerminal, DEFAULT_BRANCH, FINAL, isTrigger, nodeKind } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, menuLayer, nodeLayer, noticesLayer, portLayer, toolbarLayer } from "./board.js";
 import { bounds, clampZoom, fit, freeSpot, fromMinimap, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, tidy, toScreen, toWorld, zoomAt, ZOOM } from "./canvas.js";
 import {
@@ -30,6 +30,7 @@ import {
   setAgent,
   setField,
   setLoopMax,
+  setWorktree,
   splitArgs,
   undo,
 } from "./editor.js";
@@ -56,9 +57,11 @@ import {
   SWITCHER,
   switcherHeight,
   viewsOf,
+  worktreeLine,
 } from "./logic.js";
 
 const ROLES = ["bar", "body", "run", "switcher"];
+const MONO = "JetBrains Mono";
 const VIEW_KEY = "workflows.view";
 const MAP_KEY = "workflows.minimap";
 const AGO_MS = 30000;
@@ -85,10 +88,12 @@ const PLACEHOLDERS = {
   "event.folder": "In any folder",
   "file.folder": "~/Downloads",
   "file.match": "Any name, or *.pdf",
+  worktree: DEFAULT_BRANCH,
 };
 
 function fieldsOf(node, workflow) {
   const kind = nodeKind(node);
+  if (kind === "start") return workflow?.worktree ? ["worktree"] : [];
   const own = kind === "schedule" ? [node.schedule?.every !== undefined ? "schedule.every" : "schedule.at"] : (FIELDS[kind] ?? []);
   return isTrigger(node) ? [...own, ...Object.keys(workflow?.inputs ?? {}).map((name) => `input.${name}`)] : own;
 }
@@ -121,14 +126,16 @@ function zoomOf() {
   return settings()?.zoom ?? 1;
 }
 
-function fieldValue(node, field) {
+function fieldValue(node, field, workflow = null) {
+  if (field === "worktree") return typeof workflow?.worktree === "string" ? workflow.worktree : DEFAULT_BRANCH;
   if (field.includes(".")) return nested(node, field);
   if (field === "run") return joinArgs(node.run);
   if (field === "model") return modelOf(node.agent);
   return node[field] ?? "";
 }
 
-function same(field, text, node) {
+function same(field, text, node, workflow = null) {
+  if (field === "worktree") return (text.trim() || DEFAULT_BRANCH) === fieldValue(node, field, workflow);
   if (field === "run") return joinArgs(splitArgs(text)) === fieldValue(node, field);
   if (field === "schedule.at") return text.split(/[\s,]+/).filter(Boolean).join(", ") === fieldValue(node, field);
   return text === fieldValue(node, field);
@@ -353,14 +360,14 @@ export default class Workflows extends View {
     return list[0] ?? null;
   }
 
-  act(key, args, cx, { save = false } = {}) {
+  act(key, args, cx, { save = false, title = "Workflow" } = {}) {
     if (this.busy) return;
     this.busy = key;
     cx.notify();
     cx.spawn(async (cx) => {
       if (save && this.doc?.dirty) await this.save(cx);
       const result = await this.command(args).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
-      if (result.code !== 0) notify({ title: "Workflow", body: (result.stderr ?? "").replace(/^workflow: /, "").trim() || `${args[0]} failed`, level: "error" });
+      if (result.code !== 0) notify({ title, body: (result.stderr ?? "").replace(/^workflow: /, "").trim() || `${args[0]} failed`, level: "error" });
       this.busy = null;
       await this.load();
       if (this.role === "body") this.openDoc();
@@ -406,14 +413,16 @@ export default class Workflows extends View {
 
   openRunPopup(item, { from = null, only = null, inputs: given = null } = {}) {
     if (!item?.workflow) return;
-    const inputs = inputsOf(item.workflow).map((one) => ({ ...one, value: given?.[one.name] ?? one.value }));
+    const workflow = this.doc?.name === item.name ? this.doc.workflow : item.workflow;
+    const inputs = inputsOf(workflow).map((one) => ({ ...one, value: given?.[one.name] ?? one.value }));
     const local = (spaces() ?? []).filter((space) => !space.machine);
+    const worktree = worktreeLine(workflow, item.name, this.runs[item.name], Object.fromEntries(inputs.map((one) => [one.name, one.value])), { from, only });
     openOverlay({
       mod: "workflows",
       kind: "dialog",
       width: RUN_POPUP.width,
-      height: runPopupHeight(inputs.length, local.length),
-      props: { role: "run", workflow: item.name, title: item.workflow.title ?? item.name, inputs, from, only, repo: this.repo, bun: this.bun },
+      height: runPopupHeight(inputs.length, local.length, worktree != null),
+      props: { role: "run", workflow: item.name, title: workflow.title ?? item.name, inputs, from, only, worktree, repo: this.repo, bun: this.bun },
     });
   }
 
@@ -425,6 +434,7 @@ export default class Workflows extends View {
     this.workflow = own.workflow ?? null;
     this.title = own.title ?? this.workflow;
     this.from = own.from ?? null;
+    this.worktree = own.worktree ?? null;
     this.only = own.only ?? null;
     this.inputs = Array.isArray(own.inputs) ? own.inputs : [];
     this.values = Object.fromEntries(this.inputs.map((one) => [one.name, one.value ?? ""]));
@@ -485,6 +495,11 @@ export default class Workflows extends View {
       resume: { label: "Resume", icon: "play" },
       retry: { label: "Retry", icon: "rotate-cw" },
     }[action];
+    const removable = chosen?.worktree && !chosen.worktree.removed && FINAL.includes(chosen.status);
+    const pillActions = [
+      actionLook ? { ...actionLook, loading: this.busy === action, onClick: (cx) => this.act(action, [action, chosen.id], cx) } : null,
+      removable ? { key: "cleanup", label: "Remove worktree", icon: "git-branch", variant: "danger", loading: this.busy === "cleanup", onClick: (cx) => this.act("cleanup", ["cleanup", chosen.id], cx, { title: "The worktree stays" }) } : null,
+    ];
     const drawer = Boolean(viewState().drawer);
     return h_flex()
       .id("workflows-bar")
@@ -507,7 +522,7 @@ export default class Workflows extends View {
                 number: chosen.number,
                 at: pillState.at,
                 onAt: pillState.step ? () => setView({ focus: pillState.step, focusAt: Date.now() }) : null,
-                action: actionLook ? { ...actionLook, loading: this.busy === action, onClick: (cx) => this.act(action, [action, chosen.id], cx) } : null,
+                actions: pillActions,
               },
               t,
             ),
@@ -814,11 +829,11 @@ export default class Workflows extends View {
     for (const [key, { node, field }] of wanted) {
       const existing = this.fields.get(key);
       if (existing) {
-        if (!same(field, existing.value(), node)) existing.set_value(fieldValue(node, field));
+        if (!same(field, existing.value(), node, this.doc.workflow)) existing.set_value(fieldValue(node, field, this.doc.workflow));
         continue;
       }
       const input = field.startsWith("input.") ? this.doc?.workflow.inputs?.[field.slice(6)] : null;
-      const options = { value: fieldValue(node, field), placeholder: input ? (input.label ?? field.slice(6)) : (PLACEHOLDERS[field] ?? "") };
+      const options = { value: fieldValue(node, field, this.doc.workflow), placeholder: input ? (input.label ?? field.slice(6)) : (PLACEHOLDERS[field] ?? "") };
       const state = AREAS[field] ? TextareaState.new({ ...options, rows: AREAS[field] }) : InputState.new(options);
       const id = node.id;
       state.on("change", (_e, cx) => this.typed(id, field, state.value(), cx));
@@ -843,7 +858,11 @@ export default class Workflows extends View {
 
   typed(id, field, value, cx) {
     const node = this.doc?.workflow.nodes.find((one) => one.id === id);
-    if (!node || same(field, value, node)) return;
+    if (!node || same(field, value, node, this.doc.workflow)) return;
+    if (field === "worktree") {
+      this.commit(setWorktree(this.doc.workflow, value), cx, { key: `${id}:${field}`, structural: false });
+      return;
+    }
     this.commit(setField(this.doc.workflow, id, field, value), cx, { key: `${id}:${field}`, structural: false });
   }
 
@@ -1325,6 +1344,11 @@ export default class Workflows extends View {
     this.openRunPopup(this.item());
   }
 
+  setWorktree(on, cx) {
+    this.commit(setWorktree(this.doc.workflow, on), cx);
+    if (on) this.field(this.doc.workflow.nodes.find((one) => nodeKind(one) === "start")?.id, "worktree")?.focus();
+  }
+
   runNow(id, cx) {
     this.menu = null;
     const item = this.item();
@@ -1473,7 +1497,7 @@ export default class Workflows extends View {
         v_flex()
           .gap(2)
           .child(div().text_size(TEXT.title).font_semibold().text_color(t.foreground).child(title))
-          .child(div().text_size(TEXT.base).text_color(t.unknown).child("Opens a new tab in the space you pick, without leaving this one.")),
+          .child(div().text_size(TEXT.base).text_color(t.unknown).child(this.worktree?.label === "In a new worktree:" ? "Opens a new tab in a new worktree, without leaving this one." : "Opens a new tab in the space you pick, without leaving this one.")),
       )
       .children(
         this.inputs.map((one) =>
@@ -1495,6 +1519,23 @@ export default class Workflows extends View {
               .overflow_y_scrollbar()
               .children(local.map((space) => menuItem(`workflows-space-${space.id}`, { icon: "folder", label: space.name, check: space.id === this.space, onClick: (cx) => this.pickSpace(space.id, cx) }, t))),
           ),
+      )
+      .when(this.worktree != null, (el) =>
+        el.child(
+          h_flex()
+            .id("workflows-run-worktree")
+            .h(28)
+            .px(10)
+            .gap(8)
+            .items_center()
+            .rounded(8)
+            .bg(t.foreground + "08")
+            .border_1()
+            .border_color(t.foreground + "14")
+            .child(icon("git-branch", { size: 13, color: t.muted }))
+            .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(this.worktree.label))
+            .child(div().min_w(0).truncate().text_size(TEXT.base).font_family(MONO).text_color(t.foreground).child(this.worktree.branch)),
+        ),
       )
       .when(this.failure != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(this.failure)))
       .child(div().flex_1())

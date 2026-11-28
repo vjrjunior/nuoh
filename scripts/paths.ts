@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +20,20 @@ export function workflowsDir(): string {
 
 export function runsDir(): string {
   return join(stateDir(), "workflows");
+}
+
+export function worktreesDir(): string {
+  const fallback = join(homedir(), ".herdr/worktrees");
+  const file = join(herdrAppHome(), "settings.json");
+  if (!existsSync(file)) return fallback;
+  try {
+    const directory = JSON.parse(readFileSync(file, "utf8"))?.worktrees?.directory;
+    if (typeof directory !== "string" || !directory.trim()) return fallback;
+    const path = directory.trim();
+    return path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+  } catch {
+    return fallback;
+  }
 }
 
 export function localConfigPath(): string {

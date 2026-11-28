@@ -34,11 +34,11 @@ export function zoomAt(camera, z, point) {
   return { z: next, x: point.x - world.x * next, y: point.y - world.y * next };
 }
 
-export function nodeHeight(node, { result = false, fields = 0, waiting = false, inputs = 0 } = {}) {
+export function nodeHeight(node, { result = false, fields = 0, waiting = false, inputs = 0, worktree = false } = {}) {
   const kind = nodeKind(node);
   const card = (inner) => LABEL + 20 + inner;
   const extra = result ? 8 + (fields ? 23 + fields * 17 : RESULT_H) : 0;
-  if (kind === "start") return card(inputs * (FIELD_1 + 8) + 28);
+  if (kind === "start") return card(inputs * (FIELD_1 + 8) + 22 + 8 + (worktree ? FIELD_1 + 8 : 0) + 28);
   if (kind === "agent" || kind === "continue") return card(FIELD_3 + 8 + 24 + 8 + 28) + extra;
   if (kind === "run") return card(FIELD_1 + 8 + 22 + 8 + 28) + extra;
   if (kind === "condition") return card(FIELD_1 + 8 + 22 + 8 + 22);

@@ -5,7 +5,7 @@ import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
 import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
-import { Busy, decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
+import { Busy, cleanupRun, decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
   ls [--json]                         the workflows and their problems
@@ -21,7 +21,8 @@ const USAGE = `usage: workflow <command>
   reject <run> [--node <step>]        stop a run at its gate
   stop <run>                          stop a run
   retry <run> [--from <step>] [--json]
-  resume <run>                        start the runner again for a run that was cut off`;
+  resume <run>                        start the runner again for a run that was cut off
+  cleanup <run>                       remove the worktree a finished run made, when that loses nothing`;
 
 export const FORMAT = `A workflow is one JSON file in ${workflowsDir()}/<name>.json, where <name> uses letters, digits, - and _.
 It is a graph: steps (nodes) joined by connections (edges). A run starts at the start step and follows
@@ -32,9 +33,16 @@ wait on each other run at the same time (up to 4). It runs in a new tab of a Her
   "title": "Implement, review, fix",
   "about": "One line on what it does",
   "inputs": { "task": { "label": "Task", "required": true, "default": "" } },
+  "worktree": true,
   "nodes": [ ... ],
   "edges": [ { "from": "start", "to": "implement" }, ... ]
 }
+
+"worktree" (optional) gives each run a git worktree of its own: true names its branch wf/<name>-<n>, or give
+the branch, with {{run.workflow}}, {{run.number}} and {{input.<name>}}: "feat/{{input.topic}}". The run makes it in
+Herdr's worktrees folder from the space's checkout, opens a space there and runs every step in it; retry and
+run from a step use it again. When the run is over, workflow cleanup <run> removes it, its branch and its space,
+only if no change and no commit of its own would be lost.
 
 Steps. Every step has an "id" (a letter, then letters, digits, - and _), optionally "at": [x, y], its place
 on the canvas, and exactly one of:
@@ -276,6 +284,9 @@ export async function main(args: string[], given: Dirs): Promise<number> {
     case "resume":
       await resumeRun(io, dirs, need(first, "run id"));
       console.log(`resumed ${first}`);
+      return 0;
+    case "cleanup":
+      console.log(await cleanupRun(io, dirs, need(first, "run id")));
       return 0;
     case "exec":
       await executeRun(io, dirs, need(first, "run id"));
