@@ -9,6 +9,7 @@ import {
   ancestors,
   cap,
   checkWorkflow,
+  commentPath,
   current,
   evaluate,
   fill,
@@ -94,6 +95,41 @@ describe("checkWorkflow", () => {
     expect(text).toContain('step "c": approve must be the question');
     expect(text).toContain('step "d": condition: expected a value');
     expect(text).toContain('step "e": start must be {}');
+  });
+
+  test("outputs: notify, write and comment check their fields and send nothing on", () => {
+    const run = { id: "brief", run: ["echo", "hi"] };
+    const ok = flow(
+      [run, { id: "tell", notify: "{{brief.output}}", title: "Brief", level: "success" }, { id: "save", write: "~/notes/{{run.workflow}}.md", text: "{{brief.output}}", mode: "append" }, { id: "post", comment: "github", on: "{{brief.output}}", text: "Done" }, { id: "task", comment: "tasks", on: "CU-1", text: "Done" }],
+      [{ from: "start", to: "brief" }, ...["tell", "save", "post", "task"].map((to) => ({ from: "brief", to }))],
+    );
+    expect(checkWorkflow(ok)).toEqual([]);
+    const text = problems(
+      flow(
+        [run, { id: "a", notify: " ", level: "loud" }, { id: "b", write: "/etc/x", text: 1, mode: "overwrite" }, { id: "c", comment: "git hub", on: "", text: "" }, { id: "d", comment: "github", on: "main", text: "x" }, { id: "e", notify: "x", task: "y" }],
+        [{ from: "start", to: "brief" }, { from: "brief", to: "a" }, { from: "a", to: "b" }],
+      ),
+    );
+    expect(text).toContain('step "a": notify must be the text to show');
+    expect(text).toContain('step "a": level must be info, success, warning, error');
+    expect(text).toContain('step "b": write must be a path in the home folder, like ~/notes/brief.md');
+    expect(text).toContain('step "b": text must be what to write');
+    expect(text).toContain('step "b": mode must be replace or append');
+    expect(text).toContain('step "c": comment must name where it goes, like "github"');
+    expect(text).toContain('step "c": on must say what to comment on');
+    expect(text).toContain('step "c": text must be the comment');
+    expect(text).toContain('step "d": on must be an issue or pull request number, or its URL');
+    expect(text).toContain('step "e": a notify step has no field "task"');
+    expect(text).toContain("a → b: an output sends nothing on, so nothing connects out of it");
+  });
+
+  test("a GitHub comment goes to the issue comments of a number or an issue or pull request URL", () => {
+    expect(commentPath("42")).toBe("repos/{owner}/{repo}/issues/42/comments");
+    expect(commentPath("#7")).toBe("repos/{owner}/{repo}/issues/7/comments");
+    expect(commentPath("https://github.com/acme/app/pull/42")).toBe("repos/acme/app/issues/42/comments");
+    expect(commentPath("https://github.com/acme/app/issues/3#issuecomment-1")).toBe("repos/acme/app/issues/3/comments");
+    expect(commentPath("main")).toBeNull();
+    expect(commentPath("https://gitlab.com/a/b/-/issues/1")).toBeNull();
   });
 
   test("templates point at inputs, run fields and steps that come before", () => {

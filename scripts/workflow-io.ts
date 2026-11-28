@@ -1,6 +1,8 @@
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Io, Space, Status, Terminal } from "./workflow-run";
+import { commentTargets } from "./workflow-targets";
 
 export const WAIT_SECONDS = 10;
 
@@ -90,10 +92,10 @@ export function realIo(): Io {
       const text: string = (result.code === 0 ? parse(result.stdout)?.text : null) ?? "";
       return text.split("\n").slice(-count).join("\n");
     },
-    async spawn(argv, cwd, timeoutMs) {
+    async spawn(argv, cwd, timeoutMs, input) {
       const sink: string[] = [];
       try {
-        const child = Bun.spawn(argv, { cwd, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+        const child = Bun.spawn(argv, { cwd, stdin: input === undefined ? "ignore" : new Blob([input]), stdout: "pipe", stderr: "pipe" });
         const timer = timeoutMs ? setTimeout(() => child.kill(), timeoutMs) : null;
         await Promise.all([tee(child.stdout, sink), tee(child.stderr, sink)]);
         const exit = await child.exited;
@@ -125,6 +127,10 @@ export function realIo(): Io {
       while (lines.length === 0) await Bun.sleep(200);
     },
     self: () => process.env.HC_TERMINAL_ID || null,
+    home: () => homedir(),
+    async targets() {
+      return commentTargets().targets;
+    },
     runner: (id, runs) => [process.execPath, join(import.meta.dir, "workflow.ts"), "exec", id, "--runs", runs],
   };
 }

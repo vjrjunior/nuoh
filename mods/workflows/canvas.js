@@ -13,6 +13,7 @@ export const EDGE_HIT = 14;
 export const MAP = { width: 200, height: 128, pad: 8 };
 export const RESULT_H = 74;
 const FIELD_1 = 34;
+const FIELD_2 = 52;
 const FIELD_3 = 70;
 
 export function clampZoom(z) {
@@ -42,6 +43,8 @@ export function nodeHeight(node, { result = false, fields = 0, waiting = false, 
   if (kind === "run") return card(FIELD_1 + 8 + 22 + 8 + 28) + extra;
   if (kind === "condition") return card(FIELD_1 + 8 + 22 + 8 + 22);
   if (kind === "approve") return card(18 + (node.show ? 8 + 34 : 0) + (waiting ? 8 + 28 : 0)) + extra;
+  if (kind === "notify" || kind === "write") return card(FIELD_1 + 8 + FIELD_2 + 8 + 24 + 8 + 28) + extra;
+  if (kind === "comment") return card(FIELD_1 + 8 + FIELD_2 + 8 + 28) + extra;
   return card(28);
 }
 

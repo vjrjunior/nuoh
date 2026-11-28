@@ -1,12 +1,12 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import {
   activeIn,
   agentMessage,
   agentRoot,
   agentTerminal,
   cap,
+  commentPath,
   current,
   epochOf,
   evaluate,
@@ -50,7 +50,9 @@ export type Io = {
   waitTurn(address: string): Promise<void>;
   waitChildren(address: string): Promise<boolean>;
   screen(address: string, lines: number): Promise<string>;
-  spawn(argv: string[], cwd: string, timeoutMs: number | null): Promise<{ exit: number; output: string }>;
+  spawn(argv: string[], cwd: string, timeoutMs: number | null, input?: string): Promise<{ exit: number; output: string }>;
+  home(): string;
+  targets(): Promise<{ name: string; label: string; argv: string[]; dir: string | null }[]>;
   act(name: string, args: Record<string, unknown>): Promise<unknown>;
   spaces(): Promise<Space[]>;
   input(): string | null;
@@ -103,6 +105,8 @@ export const POLL_MS = 1000;
 export const SCREEN_MS = 5000;
 export const STARTING_MS = 30_000;
 export const RENAME_TRIES = 10;
+export const COMMENT_MS = 60_000;
+export type Notice = { id: string; title: string; body: string; level: string; node: string; at: number };
 const TRUST = /trust (this|the files in this) folder|do you trust/i;
 const STOP_LINES = ["s", "stop"];
 
@@ -318,8 +322,31 @@ export async function summaries(io: Io, dirs: Dirs, workflow?: string) {
   );
 }
 
-function expandHome(path: string): string {
-  return path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+function expandHome(path: string, home: string): string {
+  return path === "~" ? home : path.startsWith("~/") ? join(home, path.slice(2)) : path;
+}
+
+export function noticesFile(dir: string): string {
+  return join(dir, "notices.json");
+}
+
+export function readNotices(dir: string): Notice[] {
+  try {
+    const value = JSON.parse(readFileSync(noticesFile(dir), "utf8"));
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function lastLine(text: string): string {
+  return (
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .at(-1) ?? ""
+  );
 }
 
 export class Runner {
@@ -532,7 +559,18 @@ export class Runner {
   private track(id: string, record: Record_): void {
     const node = this.graph.byId.get(id);
     const kind = nodeKind(node);
-    const work = kind === "run" ? this.command(node, record) : kind === "approve" ? this.approval(node, record) : this.agent(node, record);
+    const work =
+      kind === "run"
+        ? this.command(node, record)
+        : kind === "approve"
+          ? this.approval(node, record)
+          : kind === "notify"
+            ? this.notify(node, record)
+            : kind === "write"
+              ? this.write(node, record)
+              : kind === "comment"
+                ? this.comment(node, record)
+                : this.agent(node, record);
     const task = work
       .then(() => {
         if (this.closed) return;
@@ -601,7 +639,7 @@ export class Runner {
   }
 
   private cwd(node: any): string {
-    return expandHome(node.cwd ? fill(node.cwd, scopeOf(this.run)) : this.run.folder);
+    return expandHome(node.cwd ? fill(node.cwd, scopeOf(this.run)) : this.run.folder, this.io.home());
   }
 
   private check(): void {
@@ -619,6 +657,64 @@ export class Runner {
     record.output = cap(result.output);
     record.exit = result.exit;
     if (result.exit !== 0 && !node.allowFail) throw new Error(`${argv.join(" ")} exited with ${result.exit}`);
+  }
+
+  private async notify(node: any, record: Record_): Promise<void> {
+    const scope = scopeOf(this.run);
+    const notice: Notice = {
+      id: `${this.run.id}:${node.id}:${record.attempt}:${record.epoch}`,
+      title: fill(node.title ?? "", scope).trim() || (this.run.definition.title ?? this.run.workflow),
+      body: fill(node.notify, scope).trim(),
+      level: node.level ?? "info",
+      node: node.id,
+      at: this.now(),
+    };
+    const file = noticesFile(this.run.dir);
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify([...readNotices(this.run.dir), notice], null, 2)}\n`);
+    renameSync(temp, file);
+    this.log(`  ${node.id}: ${notice.title}: ${notice.body.split("\n")[0]}`);
+    record.output = notice.body;
+  }
+
+  private async write(node: any, record: Record_): Promise<void> {
+    const scope = scopeOf(this.run);
+    const home = resolve(this.io.home());
+    const path = resolve(expandHome(fill(node.write, scope).trim(), home));
+    if (!path.startsWith(home + sep)) throw new Error(`${path} is not in the home folder`);
+    const text = fill(node.text ?? "", scope);
+    mkdirSync(dirname(path), { recursive: true });
+    if (node.mode === "append") appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
+    else writeFileSync(path, text);
+    this.log(`  ${node.mode === "append" ? "added to" : "wrote"} ${path}`);
+    record.file = path;
+    record.output = path;
+  }
+
+  private async comment(node: any, record: Record_): Promise<void> {
+    const scope = scopeOf(this.run);
+    const on = fill(node.on, scope).trim();
+    const text = fill(node.text, scope);
+    let argv: string[];
+    let cwd = this.run.folder;
+    if (node.comment === "github") {
+      const path = commentPath(on);
+      if (!path) throw new Error(`"${on}" is not an issue or pull request number, or its URL`);
+      argv = ["gh", "api", path, "-F", "body=@-", "--jq", ".html_url"];
+    } else {
+      const targets = await this.io.targets();
+      const target = targets.find((one) => one.name === node.comment);
+      if (!target) throw new Error(`there is no comment target "${node.comment}": the targets are ${targets.map((one) => one.name).join(", ")}`);
+      argv = target.argv.map((part) => part.replaceAll("{{on}}", on));
+      if (target.dir) cwd = target.dir;
+    }
+    this.log(`  comment on ${on} (${node.comment})`);
+    const result = await this.io.spawn(argv, cwd, COMMENT_MS, text);
+    const file = this.file(node, record, "log");
+    writeFileSync(file, result.output);
+    record.file = file;
+    if (result.exit !== 0) throw new Error(`${argv[0]} exited with ${result.exit}${lastLine(result.output) ? `: ${lastLine(result.output)}` : ""}`);
+    record.output = lastLine(result.output) || "Commented";
   }
 
   private async approval(node: any, record: Record_): Promise<void> {

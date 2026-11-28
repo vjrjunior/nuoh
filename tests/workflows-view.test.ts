@@ -395,6 +395,50 @@ describe("editing on the canvas", () => {
     expect(view.doc.workflow.nodes[1].agent).toEqual(["codex", "--model", "gpt-5"]);
   });
 
+  test("outputs are edited in place: a notify's level, a file's mode, a comment's target from GitHub and the extras'", async () => {
+    const OUT = {
+      title: "Out",
+      nodes: [
+        { id: "start", start: {}, at: [0, 0] },
+        { id: "brief", run: ["echo", "hi"], at: [400, 0] },
+        { id: "tell", notify: "{{brief.output}}", at: [800, 0] },
+        { id: "save", write: "~/notes/x.md", text: "{{brief.output}}", at: [800, 300] },
+        { id: "post", comment: "github", on: "42", text: "Done", at: [800, 600] },
+      ],
+      edges: [{ from: "start", to: "brief" }, ...["tell", "save", "post"].map((to) => ({ from: "brief", to }))],
+    };
+    writeWorkflow("out", OUT);
+    const targets = [{ name: "github", label: "GitHub", icon: "github" }, { name: "tasks", label: "Tasks", icon: "square-kanban" }];
+    herdr.exec = (async (_command: string, args: string[]) => {
+      const rest = args.slice(1);
+      execs.push(rest);
+      return rest[0] === "paths" ? { code: 0, stdout: JSON.stringify({ ...dirs, targets }), stderr: "" } : answer(rest);
+    }) as never;
+    const { view, cx, draw } = await open();
+    const tree = draw();
+    for (const id of ["tell", "save", "post"]) {
+      expect(find(tree, (node) => node.key === `workflows-port-dot-${id}-in`)).not.toBeNull();
+      expect(find(tree, (node) => node.key === `workflows-port-dot-${id}-out`)).toBeNull();
+    }
+    expect(view.field("tell", "title")).not.toBeNull();
+    expect(view.field("save", "text")).not.toBeNull();
+    click(byKey(draw(), "workflows-level-tell-warning"), cx);
+    expect(view.doc.workflow.nodes[2].level).toBe("warning");
+    click(byKey(draw(), "workflows-mode-save-append"), cx);
+    expect(view.doc.workflow.nodes[3].mode).toBe("append");
+    expect(texts(byKey(draw(), "workflows-target-post"))).toContain("GitHub");
+    click(byKey(draw(), "workflows-target-post-agent"), cx);
+    expect(texts(byKey(draw(), "workflows-target-menu"))).toEqual(["GitHub", "Tasks"]);
+    click(byKey(draw(), "workflows-target-pick-tasks"), cx);
+    expect(view.doc.workflow.nodes[4].comment).toBe("tasks");
+    const on = view.field("post", "on");
+    on.set_value("CU-7");
+    on.emit("change", cx);
+    expect(view.doc.workflow.nodes[4].on).toBe("CU-7");
+    await saved(cx);
+    expect(readWorkflow("out").nodes[4]).toEqual({ id: "post", comment: "tasks", on: "CU-7", text: "Done", at: [800, 600] });
+  });
+
   test("answer fields are typed in the toolbar's popover and checked", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx, draw } = await open();

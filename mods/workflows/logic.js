@@ -134,6 +134,9 @@ export function resultOf(node, view) {
   if (view.state === "running") return { text: nodeKind(node) === "run" ? "Running the command" : "Working", tone: "working" };
   if (view.state === "waiting" || nodeKind(node) === "condition" || nodeKind(node) === "start" || nodeKind(node) === "approve") return null;
   if (record.fields && Object.keys(record.fields).length) return { fields: record.fields };
+  if (nodeKind(node) === "notify") return { text: `Sent to Herdr · ${preview(record.output ?? "", 1)}` };
+  if (nodeKind(node) === "write") return { text: `Wrote ${record.output ?? ""}` };
+  if (nodeKind(node) === "comment" && record.output) return { text: record.output, tone: "accent" };
   if (record.output) return { text: preview(record.output) };
   return null;
 }

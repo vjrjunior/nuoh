@@ -1,6 +1,6 @@
 # nuoh
 
-Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws agents, commands, conditions and approvals as a graph on a canvas and runs it, and an extra can add whole views to the rail.
+Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws agents, commands, conditions, approvals and outputs as a graph on a canvas and runs it, and an extra can add whole views to the rail.
 
 ![nuoh](layouts/nuoh.svg)
 
@@ -51,7 +51,7 @@ root                row, gradient, padding 8, gap 8
    └─ workflows     column, gap 8: workflows-bar 46px, window_drag → workflows { role: "bar" }, workflows-body → workflows { role: "body" }
 ```
 
-The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and three floating blocks that draw nothing: `comeback`, `move-tab` (the worker) and `sync`. The recipes run in the order `recipes/order.ts` gives:
+The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`. The recipes run in the order `recipes/order.ts` gives:
 
 1. **`palette`** copies Herdr's `frame/palette` (installed as `nuoh-palette`), makes its key hints read `layout:nuoh` too, and points the key `global` binds to `app.palette` at it.
 2. **`kit`** installs [`mods/kit/`](mods/kit/), the kit's gallery, with the kit's icons.
@@ -62,7 +62,7 @@ The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `ter
 7. **`move-tab`** installs [`mods/move-tab/`](mods/move-tab/RECIPE.md), adds `Move to…` to the menu and the tab drag to the tab bar, the worker's floating block, and binds `cmd-shift-m`.
 8. **`files`** points the `files` block at [`mods/files/`](mods/files/RECIPE.md).
 9. **`rail`** moves the window into `workspace`, the first child of the `views` stack, beside the [`rail`](mods/rail/RECIPE.md) block, and binds `cmd-shift-j`.
-10. **`workflows-view`** puts the [`workflows`](mods/workflows/RECIPE.md) view after `workspace`, and its tile after the Workspace's.
+10. **`workflows-view`** puts the [`workflows`](mods/workflows/RECIPE.md) view after `workspace`, its tile after the Workspace's, and the floating block of the [`workflow-worker`](mods/workflow-worker/RECIPE.md).
 11. **The extras**, the local config's recipes, which find the window as Herdr ships it plus the steps above.
 12. **`rail-keys`** binds `ctrl-cmd-<n>` to each view the rail lists.
 13. **`nuoh-frame`** removes `brand`, `sidebar-footer` and `status`, paints the gradient, builds `rail-column`, `space-title` and `work-top` around [`topbar`](mods/topbar/RECIPE.md), lines the panes, and reshapes the tabs.

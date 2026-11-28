@@ -19,6 +19,7 @@ import {
   nodeButton,
   nodeField,
   nodeResult,
+  nodeSegment,
   nodeShell,
   nodeToolbar,
   port,
@@ -29,7 +30,7 @@ import {
   toneColor,
   zoomBar,
 } from "../../kit/kit.js";
-import { graphOf, loopKey, nodeKind } from "../../lib/workflow.js";
+import { graphOf, isOutput, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
 import { edgeRoutes, gridLines, inPort, minimapOf, NODE_W, outPort, toScreen } from "./canvas.js";
 import { ADD_KINDS } from "./editor.js";
 import { agentLabel, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine } from "./logic.js";
@@ -37,6 +38,10 @@ import { agentLabel, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine } from "./
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
 const MENU_W = 260;
+const MODES = [
+  { id: "replace", label: "Replace" },
+  { id: "append", label: "Append" },
+];
 
 function card(el, t) {
   return el.rounded(10).bg(t.raised).border_1().border_color(t.foreground + "1F").shadow_lg();
@@ -174,6 +179,27 @@ function nodeBody(view, node, scene, nodeView, t) {
     const branch = nodeView.record?.status === "done" ? nodeView.record.output : null;
     body.push(branchRow(`workflows-yes-${id}`, { label: branch === "yes" ? "Yes · taken" : "Yes", taken: branch ? branch === "yes" : null }, t, z));
     body.push(branchRow(`workflows-no-${id}`, { label: branch === "no" ? "No · taken" : "No", taken: branch ? branch === "no" : null }, t, z));
+  } else if (kind === "notify") {
+    body.push(fieldFor(view, id, "title", t, z, { rows: 1, line: true, text: node.title ?? "" }));
+    body.push(fieldFor(view, id, "notify", t, z, { rows: 2, text: node.notify ?? "" }));
+    const levels = LEVELS.map((level) => ({ id: level, label: level[0].toUpperCase() + level.slice(1) }));
+    body.push(holdField(view, id, div().id(`workflows-level-row-${id}`)).child(nodeSegment(`workflows-level-${id}`, { items: levels, on: node.level ?? "info", onPick: (level, cx) => view.edit(id, "level", level, cx) }, t, z)));
+    if (!busy) actions = stepButton(view, id, scene, t, z);
+  } else if (kind === "write") {
+    body.push(fieldFor(view, id, "write", t, z, { rows: 1, line: true, mono: MONO, text: node.write ?? "" }));
+    body.push(fieldFor(view, id, "text", t, z, { rows: 2, text: node.text ?? "" }));
+    body.push(holdField(view, id, div().id(`workflows-mode-row-${id}`)).child(nodeSegment(`workflows-mode-${id}`, { items: MODES, on: node.mode ?? "replace", onPick: (mode, cx) => view.edit(id, "mode", mode, cx) }, t, z)));
+    if (!busy) actions = stepButton(view, id, scene, t, z);
+  } else if (kind === "comment") {
+    const target = view.target(node.comment);
+    body.push(
+      holdField(view, id, h_flex().id(`workflows-target-row-${id}`).w_full().gap(6 * z).items_center())
+        .child(agentPicker(`workflows-target-${id}`, { icon: target.icon, name: target.label, open: view.menu?.kind === "target" && view.menu.node === id, onClick: (cx) => view.openMenu({ kind: "target", node: id }, cx) }, t, z))
+        .child(div().flex_none().text_size(12 * z).text_color(t.unknown).child("on"))
+        .child(div().flex_1().min_w(0).child(fieldFor(view, id, "on", t, z, { rows: 1, line: true, mono: MONO, text: node.on ?? "" }))),
+    );
+    body.push(fieldFor(view, id, "text", t, z, { rows: 2, text: node.text ?? "" }));
+    if (!busy) actions = stepButton(view, id, scene, t, z);
   } else if (kind === "approve") {
     body.push(fieldFor(view, id, "approve", t, z, { rows: 1, line: true, text: node.approve ?? "" }));
     if (node.show != null) body.push(fieldFor(view, id, "show", t, z, { rows: 1, line: true, text: node.show }));
@@ -255,7 +281,7 @@ export function portLayer(view, scene, t) {
       if (view.pull) state = view.pull.target === id ? (view.pull.refused ? "refused" : "under") : view.pull.from === id ? "dimmed" : "target";
       out.push(portAt(`${id}-in`, toScreen(inPort(node, place), scene.camera), state, {}, z, t));
     }
-    for (const branch of kind === "condition" ? ["yes", "no"] : [null]) {
+    for (const branch of kind === "condition" ? ["yes", "no"] : isOutput(node) ? [] : [null]) {
       const connected = (scene.workflow.edges ?? []).some((edge) => edge.from === id && (edge.branch ?? null) === branch);
       let state = connected ? "connected" : near ? "idle" : "hidden";
       if (view.pull?.from === id && view.pull.branch === branch) state = "target";
@@ -315,10 +341,10 @@ function listBox(t, width, items, empty) {
 }
 
 function matches(node, query) {
-  return [node.id, node.task, node.condition, node.approve, node.show, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
+  return [node.id, node.task, node.condition, node.approve, node.show, node.notify, node.title, node.write, node.text, node.on, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
 }
 
-const FIND_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", condition: "git-fork", approve: "flag" };
+const FIND_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", condition: "git-fork", approve: "flag", notify: "bell", write: "file-pen", comment: "message-square" };
 
 export function menuLayer(view, scene, t) {
   const menu = view.menu;
@@ -327,11 +353,13 @@ export function menuLayer(view, scene, t) {
   if (menu.kind === "add") {
     const query = (view.addSearch.value() ?? "").trim().toLowerCase();
     const kinds = ADD_KINDS.filter((entry) => !query || entry.label.toLowerCase().includes(query) || entry.kind.includes(query));
-    const groups = ["Steps", "Flow"].map((label) => ({
-      label,
-      items: kinds.filter((entry) => entry.group === label).map((entry) => ({ id: entry.kind, icon: entry.icon, label: entry.label, note: entry.note, selected: entry === kinds[0], onClick: (cx) => view.add(entry.kind, cx) })),
-    }));
-    return menuBox("workflows-add-menu", anchor, scene.viewport, MENU_W, 250, addNodeMenu("workflows-add", { search: view.addSearch, groups }, t));
+    const groups = ["Steps", "Flow", "Outputs"]
+      .map((label) => ({
+        label,
+        items: kinds.filter((entry) => entry.group === label).map((entry) => ({ id: entry.kind, icon: entry.icon, label: entry.label, note: entry.note, selected: entry === kinds[0], onClick: (cx) => view.add(entry.kind, cx) })),
+      }))
+      .filter((group) => group.items.length);
+    return menuBox("workflows-add-menu", anchor, scene.viewport, MENU_W, 50 + kinds.length * 30 + groups.length * 20, addNodeMenu("workflows-add", { search: view.addSearch, groups }, t));
   }
   if (menu.kind === "find") {
     const query = (view.findState.value() ?? "").trim().toLowerCase();
@@ -358,6 +386,12 @@ export function menuLayer(view, scene, t) {
             .map((one) => menuItem(`workflows-pick-${one.id}`, { icon: "bot", label: `Same agent as ${one.id}`, check: node.continue === one.id, onClick: (cx) => view.edit(node.id, "continue", one.id, cx, true) }, t))
         : (view.agents ?? []).map((agent) => menuItem(`workflows-pick-${agent.name}`, { icon: "bot", label: agent.name, detail: agent.installed ? "" : "not installed", check: (node.agent?.[0] ?? "") === agent.run?.[0], onClick: (cx) => view.pickAgent(node.id, agent.run, cx) }, t));
     return menuBox("workflows-agent-menu", anchor, scene.viewport, MENU_W, 16 + Math.max(items.length, 1) * 30, listBox(t, MENU_W, items, "No agent found"));
+  }
+  if (menu.kind === "target") {
+    const node = scene.workflow.nodes.find((one) => one.id === menu.node);
+    if (!node) return null;
+    const items = view.targets().map((target) => menuItem(`workflows-target-pick-${target.name}`, { icon: target.icon, label: target.label, check: node.comment === target.name, onClick: (cx) => view.edit(node.id, "comment", target.name, cx, true) }, t));
+    return menuBox("workflows-target-menu", anchor, scene.viewport, 220, 12 + items.length * 30, listBox(t, 220, items, ""));
   }
   if (menu.kind === "answer") {
     return menuBox(

@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
-import { runSummary, warnings } from "../lib/workflow.js";
+import { nodeKind, runSummary, warnings } from "../lib/workflow.js";
 import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
+import { commentTargets } from "./workflow-targets";
 import { decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
@@ -47,6 +48,15 @@ on the canvas, and exactly one of:
                                 the matching ones go on. Operators: = != > >= < <= contains, "set" and "unset"
                                 after a value, joined with and / or; a value alone is true unless empty, 0 or false.
 
+Outputs send a result out. Nothing connects out of them.
+- "notify": "{{brief.output}}" shows a notification in Herdr. Optional "title" (the workflow's title when left
+                                out) and "level": "info", "success", "warning" or "error".
+- "write": "~/notes/brief.md"  writes "text" to a file in the home folder, making its folders. "mode": "append" adds
+                                to the end instead of replacing it.
+- "comment": "github"          comments "text" on an issue or pull request: "on" is its number (in the run's
+                                repository) or its URL. Other names are comment targets an extra adds (workflow paths
+                                lists them); they get "on" and the text.
+
 A step whose connections in all lead nowhere (a condition chose the other branch) is skipped, and so are
 the steps after it that have nothing else to wait for.
 
@@ -58,7 +68,7 @@ Agent and continue steps:
   An answer that is missing or invalid gets one more request, then the step fails.
 - "cwd" (agent only) and "timeout" (seconds) are optional.
 
-Templates, in task, approve, show, cwd, condition and the run argv, can use the steps before:
+Templates, in task, approve, show, cwd, condition, the run argv and the outputs' fields, can use the steps before:
 - {{input.task}}               an input of the run
 - {{<step>.output}}             a step's answer text, a command's output, a condition's yes or no
 - {{<step>.exit}}               a command's exit code
@@ -173,7 +183,9 @@ export async function main(args: string[], dirs: Dirs): Promise<number> {
           continue;
         }
         console.log(`${name}: ok`);
-        for (const warning of warnings(loaded.workflow)) console.log(`${name}: warning: ${warning}`);
+        const targets = commentTargets().targets.map((target) => target.name);
+        const lost = loaded.workflow.nodes.filter((node: any) => nodeKind(node) === "comment" && !targets.includes(node.comment)).map((node: any) => `step "${node.id}" comments to "${node.comment}", which no extra adds: the targets are ${targets.join(", ")}`);
+        for (const warning of [...warnings(loaded.workflow), ...lost]) console.log(`${name}: warning: ${warning}`);
       }
       return bad ? 1 : 0;
     }
@@ -183,7 +195,7 @@ export async function main(args: string[], dirs: Dirs): Promise<number> {
     case "paths":
       mkdirSync(dirs.workflows, { recursive: true });
       mkdirSync(dirs.runs, { recursive: true });
-      console.log(JSON.stringify({ workflows: dirs.workflows, runs: dirs.runs, script: import.meta.path }));
+      console.log(JSON.stringify({ workflows: dirs.workflows, runs: dirs.runs, script: import.meta.path, targets: commentTargets().targets.map(({ name, label, icon }) => ({ name, label, icon })) }));
       return 0;
     case "run":
       console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only }), parsed.json));

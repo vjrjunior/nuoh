@@ -115,6 +115,7 @@ describe("nuoh", () => {
       "nuoh-sync",
       "nuoh-tabs",
       "nuoh-topbar",
+      "nuoh-workflow-worker",
       "nuoh-workflows",
     ]);
     expect(modsIn(nuohLayout()).filter((mod) => mod.startsWith("vjr-"))).toEqual([]);
@@ -172,6 +173,11 @@ describe("nuoh", () => {
     ]);
   });
 
+  test("the workflow worker floats unseen, with the way to the Workflows view for its notifications", () => {
+    const worker = (nuohLayout().floating as { id: string }[]).find((node) => node.id === "workflow-worker");
+    expect(worker).toEqual({ id: "workflow-worker", content: { mod: "nuoh-workflow-worker", props: { repo, bun: "/bin/bun", open: { stack: "views", child: "workflows" } } }, edge: "left", align: "end" });
+  });
+
   test("the fields only the root reads stay on the root, with the traffic lights centered in the band", () => {
     const root = nuohLayout();
     expect(root.titlebar).toBe("none");
@@ -179,7 +185,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["comeback", "move-tab", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {

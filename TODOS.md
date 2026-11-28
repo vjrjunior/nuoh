@@ -398,13 +398,13 @@
 
 ## Workflows
 
-### Start workflows from triggers and send their results out
+### Start workflows from triggers
 
-**What:** Trigger nodes that start a run without a click (a schedule, with a "Next run" line on the node and runs missed while Herdr was closed shown as missed; a webhook; a Herdr notification; a file appearing), and output nodes that send a result somewhere (a notification, a file, a comment on a task).
+**What:** Trigger nodes that start a run without a click: a schedule, with a "Next run" line on the node and runs missed while Herdr was closed shown as missed; a webhook; an agent finishing or needing you; a file appearing.
 
-**Why:** Many workflows are routine, a morning review of open PRs or a nightly dependency check, and today each run is started by hand and read in the view.
+**Why:** Many workflows are routine, a morning review of open PRs or a nightly dependency check, and today each run is started by hand.
 
-**Context:** The scheduler is a floating block that draws nothing, like `comeback`, and runs `workflow run <name> --space <id>` when a slot comes; a trigger needs a space, given on its node. Keep each workflow's last slot in shared state, written before the run starts, so two copies don't start it twice. A trigger is another kind of start node in `lib/workflow.js`, the slot arithmetic a pure module with its tests, and the nodes' look comes from the design system first. A webhook needs a listener, which reaches the network: say so in INSTALL.md.
+**Context:** The Workflow worker (`mods/workflow-worker/`) already floats unseen and shows the notifications output steps send; it is where the scheduler goes, running `workflow run <name> --space <id>` when a slot comes, under its `localStorage` lease. Keep each workflow's last slot written before the run starts, so two copies don't start it twice. A trigger is another kind of start node in `lib/workflow.js`, the slot arithmetic a pure module with its tests. A webhook needs a listener, which reaches the network: say so in INSTALL.md.
 
 **Effort:** L
 **Priority:** P2

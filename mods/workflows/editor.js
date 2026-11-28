@@ -1,11 +1,11 @@
-import { graphOf, nodeKind, parseType } from "../../lib/workflow.js";
+import { graphOf, isOutput, nodeKind, parseType } from "../../lib/workflow.js";
 
 export const SNAP = 8;
 export const HISTORY = 100;
 export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
-const NODE_ORDER = ["id", "start", "agent", "continue", "run", "approve", "condition", "task", "show", "answer", "allowFail", "cwd", "timeout", "at", "size"];
+const NODE_ORDER = ["id", "start", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
 const TOP_ORDER = ["title", "about", "inputs", "nodes", "edges"];
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
@@ -15,6 +15,9 @@ export const ADD_KINDS = [
   { group: "Steps", kind: "run", icon: "terminal", label: "Command", note: "runs in the folder" },
   { group: "Flow", kind: "condition", icon: "git-fork", label: "Condition", note: "yes or no" },
   { group: "Flow", kind: "approve", icon: "flag", label: "Approval", note: "waits for you" },
+  { group: "Outputs", kind: "notify", icon: "bell", label: "Notify", note: "a toast in Herdr" },
+  { group: "Outputs", kind: "write", icon: "file-pen", label: "Write file", note: "into a file" },
+  { group: "Outputs", kind: "comment", icon: "message-square", label: "Comment", note: "on a PR or a task" },
 ];
 
 export function snap(value) {
@@ -74,11 +77,15 @@ export function nodeFor(kind, workflow, id, from) {
   if (kind === "continue") return { id, continue: nearestAgent(workflow, from) ?? "", task: "" };
   if (kind === "run") return { id, run: ["echo", "done"] };
   if (kind === "condition") return { id, condition: from ? `{{${from}.output}} set` : "" };
+  const result = from ? `{{${from}.output}}` : "";
+  if (kind === "notify") return { id, notify: result };
+  if (kind === "write") return { id, write: "~/notes/{{run.workflow}}.md", text: result, mode: "append" };
+  if (kind === "comment") return { id, comment: "github", on: "", text: result };
   return { id, approve: "Go on?" };
 }
 
 export function addNode(workflow, kind, at, link = null) {
-  const id = newId(workflow, { agent: "agent", continue: "again", run: "command", condition: "check", approve: "approve" }[kind] ?? kind);
+  const id = newId(workflow, { agent: "agent", continue: "again", run: "command", condition: "check", approve: "approve", notify: "notify", write: "write", comment: "comment" }[kind] ?? kind);
   const node = { ...nodeFor(kind, workflow, id, link?.from), at: [snap(at.x), snap(at.y)] };
   let next = { ...workflow, nodes: [...workflow.nodes, node] };
   if (link) {
@@ -104,6 +111,7 @@ export function connectProblem(workflow, from, to, branch) {
   if (!source || !target) return "Connect an output to an input";
   if (from === to) return "A node cannot connect to itself";
   if (nodeKind(target) === "start") return "Nothing connects into start";
+  if (isOutput(source)) return "An output sends nothing on";
   if (nodeKind(source) === "condition" && !["yes", "no"].includes(branch)) return "Pick yes or no";
   if ((workflow.edges ?? []).some((edge) => edge.from === from && edge.to === to && (edge.branch ?? null) === (branch ?? null))) return "Already connected";
   return null;
@@ -161,7 +169,7 @@ export function renameNode(workflow, from, to) {
   if (!/^[a-z][a-z0-9_-]*$/i.test(id)) return { error: "Use a letter, then letters, digits, - and _" };
   if (["input", "run"].includes(id)) return { error: `"${id}" is taken` };
   if (id !== from && workflow.nodes.some((node) => node.id === id)) return { error: "Another step has this name" };
-  const fields = ["task", "show", "approve", "condition", "cwd"];
+  const fields = ["task", "show", "approve", "condition", "cwd", "notify", "title", "write", "text", "on"];
   const nodes = workflow.nodes.map((node) => {
     const next = { ...node, id: node.id === from ? id : node.id };
     for (const field of fields) if (Object.hasOwn(next, field)) next[field] = renameInText(next[field], from, id);
@@ -236,7 +244,7 @@ export function setField(workflow, id, field, value) {
       else if (field === "allowFail") {
         if (value) next.allowFail = true;
         else delete next.allowFail;
-      } else if (field === "show" && !value) delete next.show;
+      } else if ((field === "show" || field === "title") && !value) delete next[field];
       else if (field === "answer") {
         if (value && Object.keys(value).length) next.answer = value;
         else delete next.answer;

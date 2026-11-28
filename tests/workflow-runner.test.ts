@@ -31,7 +31,9 @@ function makeWorld(folder: string) {
     terminals: new Map<string, Fake>(),
     agents: {} as Record<string, Behave>,
     commands: {} as Record<string, { exit: number; output: string }[]>,
-    spawned: [] as { argv: string[]; cwd: string }[],
+    spawned: [] as { argv: string[]; cwd: string; input?: string }[],
+    home: "",
+    targets: [] as { name: string; label: string; argv: string[]; dir: string | null }[],
     lines: [] as string[],
     printed: [] as string[],
     reports: [] as string[],
@@ -90,8 +92,8 @@ function fakeIo(world: World): Io {
     async screen(address) {
       return world.terminals.get(address)?.screen ?? "";
     },
-    async spawn(argv, cwd) {
-      world.spawned.push({ argv, cwd });
+    async spawn(argv, cwd, _timeout, input) {
+      world.spawned.push(input === undefined ? { argv, cwd } : { argv, cwd, input });
       return world.commands[argv.join(" ")]?.shift() ?? { exit: 0, output: "" };
     },
     async act(name, args) {
@@ -102,6 +104,8 @@ function fakeIo(world: World): Io {
     input: () => world.lines.shift() ?? null,
     enter: async () => {},
     self: () => world.self,
+    home: () => world.home,
+    targets: async () => world.targets,
     runner: (id, runs) => ["bun", "workflow.ts", "exec", id, "--runs", runs],
   };
 }
@@ -114,6 +118,7 @@ function setup(workflows: Record<string, unknown> = {}) {
   mkdirSync(folder, { recursive: true });
   for (const [name, value] of Object.entries(workflows)) writeFileSync(join(dirs.workflows, `${name}.json`), JSON.stringify(value));
   const world = makeWorld(folder);
+  world.home = root;
   world.terminals.set("t0", { address: "t0", state: "live", turn: 0, status: "working", reported: true, labels: { "herdr.space": "s1" }, argv: ["claude"], child: false, messages: [], screen: "", later: null });
   return { root, dirs, folder, world, io: fakeIo(world) };
 }
@@ -267,6 +272,71 @@ describe("running a graph", () => {
     const run = await startAndRun(context, "build");
     expect(run).toMatchObject({ status: "failed", error: "build: make build-1 exited with 2" });
     expect(steps(run)).toEqual(["start:done", "build:failed"]);
+  });
+});
+
+describe("outputs", () => {
+  const brief = { id: "brief", run: ["echo", "brief"] };
+  const flow = (output: Record<string, unknown>) => ({ flow: graph([brief, { id: "out", ...output }], [edge("start", "brief"), edge("brief", "out")]) });
+
+  test("notify leaves a notice for Herdr with the workflow's title when it has none", async () => {
+    const context = setup(flow({ notify: "Brief: {{brief.output}}", level: "success" }));
+    context.world.commands["echo brief"] = [{ exit: 0, output: "3 PRs wait" }];
+    const run = await startAndRun(context, "flow", {}, { space: "s1" });
+    expect(run.status).toBe("done");
+    const notices = JSON.parse(readFileSync(join(run.dir, "notices.json"), "utf8"));
+    expect(notices).toEqual([{ id: `${run.id}:out:1:0`, title: "Flow", body: "Brief: 3 PRs wait", level: "success", node: "out", at: expect.any(Number) }]);
+    expect(run.steps.find((record) => record.id === "out")?.output).toBe("Brief: 3 PRs wait");
+  });
+
+  test("write replaces or adds to a file in the home folder, and refuses one outside it", async () => {
+    const context = setup({
+      ...flow({ write: "~/notes/{{run.workflow}}.md", text: "{{brief.output}}", mode: "append" }),
+      over: graph([brief, { id: "out", write: "~/notes/over.md", text: "first" }], [edge("start", "brief"), edge("brief", "out")]),
+      away: graph([brief, { id: "out", write: "~/{{brief.output}}/x.md", text: "no" }], [edge("start", "brief"), edge("brief", "out")]),
+    });
+    context.world.commands["echo brief"] = [{ exit: 0, output: "one" }, { exit: 0, output: "two\n" }, { exit: 0, output: "" }, { exit: 0, output: "../.." }];
+    await startAndRun(context, "flow", {}, { space: "s1" });
+    const second = await startAndRun(context, "flow", {}, { space: "s1" });
+    expect(readFileSync(join(context.root, "notes/flow.md"), "utf8")).toBe("one\ntwo\n");
+    expect(second.steps.find((record) => record.id === "out")?.output).toBe(join(context.root, "notes/flow.md"));
+    writeFileSync(join(context.root, "notes/over.md"), "old");
+    await startAndRun(context, "over", {}, { space: "s1" });
+    expect(readFileSync(join(context.root, "notes/over.md"), "utf8")).toBe("first");
+    const away = await startAndRun(context, "away", {}, { space: "s1" });
+    expect(away.status).toBe("failed");
+    expect(away.error).toContain("is not in the home folder");
+  });
+
+  test("a GitHub comment goes through gh's API with the text on stdin, by number or URL", async () => {
+    const context = setup({
+      ...flow({ comment: "github", on: "{{brief.output}}", text: "Looks good" }),
+      url: graph([brief, { id: "out", comment: "github", on: "https://github.com/acme/app/pull/42", text: "Hi" }], [edge("start", "brief"), edge("brief", "out")]),
+    });
+    context.world.commands["echo brief"] = [{ exit: 0, output: "#41" }, { exit: 0, output: "" }];
+    context.world.commands["gh api repos/{owner}/{repo}/issues/41/comments -F body=@- --jq .html_url"] = [{ exit: 0, output: "https://github.com/acme/app/pull/41#issuecomment-1\n" }];
+    context.world.commands["gh api repos/acme/app/issues/42/comments -F body=@- --jq .html_url"] = [{ exit: 1, output: "gh: Not Found (HTTP 404)\n" }];
+    const run = await startAndRun(context, "flow", {}, { space: "s1" });
+    expect(run.status).toBe("done");
+    expect(run.steps.find((record) => record.id === "out")?.output).toBe("https://github.com/acme/app/pull/41#issuecomment-1");
+    expect(context.world.spawned.at(-1)).toEqual({ argv: ["gh", "api", "repos/{owner}/{repo}/issues/41/comments", "-F", "body=@-", "--jq", ".html_url"], cwd: context.folder, input: "Looks good" });
+    const failed = await startAndRun(context, "url", {}, { space: "s1" });
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toBe("out: gh exited with 1: gh: Not Found (HTTP 404)");
+  });
+
+  test("a comment to an extra's target runs its argv in its folder; an unknown target fails with the list", async () => {
+    const context = setup({
+      ...flow({ comment: "tasks", on: "CU-9", text: "PR is ready" }),
+      lost: graph([brief, { id: "out", comment: "nowhere", on: "1", text: "x" }], [edge("start", "brief"), edge("brief", "out")]),
+    });
+    context.world.targets = [{ name: "tasks", label: "Tasks", argv: ["bun", "scripts/comment.ts", "{{on}}"], dir: "/extra" }];
+    context.world.commands["bun scripts/comment.ts CU-9"] = [{ exit: 0, output: "posted\nhttps://tasks.example/CU-9#c1\n" }];
+    const run = await startAndRun(context, "flow", {}, { space: "s1" });
+    expect(run.steps.find((record) => record.id === "out")?.output).toBe("https://tasks.example/CU-9#c1");
+    expect(context.world.spawned.at(-1)).toEqual({ argv: ["bun", "scripts/comment.ts", "CU-9"], cwd: "/extra", input: "PR is ready" });
+    const lost = await startAndRun(context, "lost", {}, { space: "s1" });
+    expect(lost.error).toBe('out: there is no comment target "nowhere": the targets are tasks');
   });
 });
 
@@ -483,8 +553,25 @@ describe("the command line", () => {
     expect(runScript(repo, "workflow.ts", ["ls"], made.env).stdout).toContain("implement-review  Implement, review, fix · 8 steps");
     expect(runScript(repo, "workflow.ts", ["format"], made.env).stdout).toContain('{ "from": "fix", "to": "test", "max": 3 }');
     const paths = JSON.parse(runScript(repo, "workflow.ts", ["paths"], made.env).stdout);
-    expect(paths).toEqual({ workflows: made.workflows, runs: made.runs, script: join(repo, "scripts/workflow.ts") });
+    expect(paths).toEqual({ workflows: made.workflows, runs: made.runs, script: join(repo, "scripts/workflow.ts"), targets: [{ name: "github", label: "GitHub", icon: "github" }] });
     expect(existsSync(paths.runs)).toBe(true);
+    expect(runScript(repo, "workflow.ts", ["format"], made.env).stdout).toContain('"comment": "github"');
+  });
+
+  test("an extra's comment targets show in paths, and check warns about a target no extra adds", () => {
+    const made = homes();
+    const extra = tempDir();
+    mkdirSync(join(extra, "workflows"), { recursive: true });
+    writeFileSync(join(extra, "workflows/targets.json"), JSON.stringify({ tasks: { label: "Tasks", icon: "square-kanban", argv: ["bun", "scripts/comment.ts", "{{on}}"] }, github: { argv: ["x"] } }));
+    writeFileSync(join(made.env.XDG_CONFIG_HOME, "vjr-herdr/config.json"), JSON.stringify({ extras: [extra] }));
+    const paths = JSON.parse(runScript(repo, "workflow.ts", ["paths"], made.env).stdout);
+    expect(paths.targets).toEqual([
+      { name: "github", label: "GitHub", icon: "github" },
+      { name: "tasks", label: "Tasks", icon: "square-kanban" },
+    ]);
+    const flow = { title: "Post", nodes: [{ id: "start", start: {} }, { id: "post", comment: "nowhere", on: "1", text: "x" }], edges: [{ from: "start", to: "post" }] };
+    writeFileSync(join(made.workflows, "post.json"), JSON.stringify(flow));
+    expect(runScript(repo, "workflow.ts", ["check", "post"], made.env).stdout).toContain('post: warning: step "post" comments to "nowhere", which no extra adds: the targets are github, tasks');
   });
 
   test("approve writes the decision with its step; mistakes exit 1 with a message", () => {

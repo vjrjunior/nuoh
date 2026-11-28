@@ -77,6 +77,21 @@ describe("nodes", () => {
     expect(newId(FLOW, "test")).toBe("test-2");
   });
 
+  test("an output added from a step takes its result; nothing connects out of an output", () => {
+    const notify = addNode(FLOW, "notify", { x: 0, y: 0 }, { from: "test" });
+    expect(notify.workflow.nodes.at(-1)).toMatchObject({ id: "notify", notify: "{{test.output}}" });
+    expect(checkWorkflow(notify.workflow)).toEqual([]);
+    const write = addNode(notify.workflow, "write", { x: 0, y: 0 }, { from: "test" });
+    expect(write.workflow.nodes.at(-1)).toMatchObject({ id: "write", write: "~/notes/{{run.workflow}}.md", text: "{{test.output}}", mode: "append" });
+    const comment = addNode(write.workflow, "comment", { x: 0, y: 0 }, { from: "test" });
+    expect(comment.workflow.nodes.at(-1)).toMatchObject({ id: "comment", comment: "github", on: "", text: "{{test.output}}" });
+    expect(connect(comment.workflow, "notify", "fix").error).toBe("An output sends nothing on");
+    const renamed = renameNode(comment.workflow, "test", "tests").workflow;
+    expect(renamed.nodes.find((node: { id: string }) => node.id === "write")).toMatchObject({ text: "{{tests.output}}" });
+    expect(renamed.nodes.find((node: { id: string }) => node.id === "notify")).toMatchObject({ notify: "{{tests.output}}" });
+    expect(setField(renamed, "notify", "title", "").nodes.find((node: { id: string }) => node.id === "notify")).not.toHaveProperty("title");
+  });
+
   test("a same-agent step continues the nearest agent above it", () => {
     const made = addNode(FLOW, "continue", { x: 0, y: 0 }, { from: "check", branch: "yes" });
     expect(made.workflow.nodes.at(-1)).toMatchObject({ continue: "implement", task: "" });

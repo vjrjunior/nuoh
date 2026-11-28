@@ -67,8 +67,10 @@ const SAVE_MS = 400;
 const MOVE_PX = 4;
 const PORT_REACH = 18;
 const WHEEL_ZOOM = 0.004;
-const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"] };
-const AREAS = ["task"];
+const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"] };
+const AREAS = { task: 3, notify: 2, text: 2 };
+const PLACEHOLDERS = { show: "What to show (optional)", model: "default", title: "Title (the workflow's when empty)", notify: "What to show", write: "~/notes/file.md", on: "42, #42 or its URL", text: "What to send" };
+const GITHUB = { name: "github", label: "GitHub", icon: "github" };
 
 function viewState() {
   const value = shared(VIEW_KEY);
@@ -776,8 +778,8 @@ export default class Workflows extends View {
         if (!same(field, existing.value(), node)) existing.set_value(fieldValue(node, field));
         continue;
       }
-      const options = { value: fieldValue(node, field), placeholder: field === "show" ? "What to show (optional)" : field === "model" ? "default" : "" };
-      const state = AREAS.includes(field) ? TextareaState.new({ ...options, rows: 3 }) : InputState.new(options);
+      const options = { value: fieldValue(node, field), placeholder: PLACEHOLDERS[field] ?? "" };
+      const state = AREAS[field] ? TextareaState.new({ ...options, rows: AREAS[field] }) : InputState.new(options);
       const id = node.id;
       state.on("change", (_e, cx) => this.typed(id, field, state.value(), cx));
       state.on("focus", (_e, cx) => {
@@ -1178,6 +1180,15 @@ export default class Workflows extends View {
   edit(id, field, value, cx, close = false) {
     this.commit(setField(this.doc.workflow, id, field, value), cx);
     if (close) this.closeMenu(cx);
+  }
+
+  targets() {
+    const listed = Array.isArray(this.paths?.targets) ? this.paths.targets : [];
+    return listed.some((one) => one.name === GITHUB.name) ? listed : [GITHUB, ...listed];
+  }
+
+  target(name) {
+    return this.targets().find((one) => one.name === name) ?? { name, label: name ?? "Pick", icon: "message-square" };
   }
 
   pickAgent(id, argv, cx) {
