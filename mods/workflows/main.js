@@ -62,7 +62,8 @@ import {
   worktreeLine,
 } from "./logic.js";
 
-const ROLES = ["bar", "body", "run", "switcher", "move", "folder"];
+const ROLES = ["bar", "body", "run", "switcher", "move", "folder", "new"];
+const NEW_POPUP = { width: 380, row: 56, head: 22, rule: 9, padding: 12 };
 const MONO = "JetBrains Mono";
 const VIEW_KEY = "workflows.view";
 const MAP_KEY = "workflows.minimap";
@@ -183,6 +184,7 @@ export default class Workflows extends View {
     this.overlay = own.overlay ?? null;
     if (this.role === "run") return this.initRun(own);
     if (this.role === "move" || this.role === "folder") return this.initPlace(own);
+    if (this.role === "new") return this.initNew(own);
     this.paths = null;
     this.workflows = [];
     this.runs = {};
@@ -399,18 +401,62 @@ export default class Workflows extends View {
   }
 
   createBlank(cx) {
-    if (!this.paths) return;
-    const name = fileName("New workflow", this.workflows.map((item) => item.name));
+    if (!this.paths || this.busy === "new") return;
+    this.busy = "new";
     cx.spawn(async (cx) => {
+      const result = await this.command(["templates", "--json"]).catch(() => null);
+      this.busy = null;
+      let templates = [];
       try {
-        await writeTextFile(this.fileOf(name), serialize(blank("New workflow")), null);
-        setView({ workflow: name, run: "newest" });
-        if (this.overlay) closeOverlay(this.overlay);
+        templates = JSON.parse(result?.stdout ?? "[]");
+      } catch {
+        templates = [];
+      }
+      if (this.overlay) closeOverlay(this.overlay);
+      const height = NEW_POPUP.padding + NEW_POPUP.row + (templates.length ? NEW_POPUP.rule + NEW_POPUP.head + templates.length * NEW_POPUP.row : 0);
+      openOverlay({ mod: "workflows", kind: "popup", width: NEW_POPUP.width, height, props: { role: "new", templates, here: this.focusedFolder(), repo: this.repo, bun: this.bun } });
+      cx.notify();
+    });
+  }
+
+  initNew(own) {
+    this.templates = Array.isArray(own.templates) ? own.templates : [];
+    this.here = own.here ?? null;
+    this.making = null;
+  }
+
+  make(template, cx) {
+    if (this.making) return;
+    this.making = template ?? "blank";
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const args = ["new", ...(template ? ["--template", template] : []), ...(this.here ? ["--here", this.here] : []), "--json"];
+      const result = await this.command(args).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
+      this.making = null;
+      try {
+        if (result.code !== 0) throw new Error((result.stderr ?? "").replace(/^workflow: /, "").trim() || "it wasn't written");
+        setView({ workflow: JSON.parse(result.stdout).key, run: "newest" });
+        closeOverlay(this.overlay);
       } catch (error) {
-        notify({ title: "Workflows", body: `Could not write ${name}.json: ${error?.message ?? error}`, level: "error" });
+        notify({ title: "Workflows", body: `Could not make the workflow: ${error?.message ?? error}`, level: "error" });
       }
       cx.notify();
     });
+  }
+
+  newPopup(t) {
+    return v_flex()
+      .id("workflows-new-popup")
+      .size_full()
+      .p(6)
+      .gap(2)
+      .child(menuItem("workflows-new-blank", { icon: this.making === "blank" ? "loader-circle" : "plus", label: "Blank canvas", description: "a start and nothing else", onClick: (cx) => this.make(null, cx) }, t))
+      .when(this.templates.length > 0, (el) =>
+        el
+          .child(div().h(1).mx(4).my(4).bg(t.foreground + "14"))
+          .child(menuHead("Templates", {}, t))
+          .children(this.templates.map((one) => menuItem(`workflows-new-${one.id}`, { icon: this.making === one.id ? "loader-circle" : one.icon, label: one.title, description: one.about || null, detail: one.from ? "extra" : null, onClick: (cx) => this.make(one.id, cx) }, t))),
+      );
   }
 
   openRunPopup(item, { from = null, only = null, inputs: given = null } = {}) {
@@ -577,6 +623,7 @@ export default class Workflows extends View {
     const t = theme();
     if (this.role === "run") return this.runPopup(t);
     if (this.role === "move" || this.role === "folder") return this.placePopup(t);
+    if (this.role === "new") return this.newPopup(t);
     this.follows(cx);
     if (this.role === "switcher") return this.switcher(t);
     if (this.role === "bar") return this.band(t);
@@ -639,7 +686,7 @@ export default class Workflows extends View {
           .child(button("workflows-runs", { label: "Runs", icon: "activity", variant: drawer ? "tinted" : "ghost", size: "sm", stop: true, onClick: () => setView({ drawer: !drawer }) }, t))
           .child(button("workflows-run", { label: "Run workflow", icon: "play", variant: "primary", size: "sm", disabled: !item.workflow || item.problems.length > 0, stop: true, onClick: () => this.openRunPopup(item) }, t)),
       )
-      .when(item == null && this.paths != null, (el) => el.child(pill("workflows-new", { icon: "plus", label: "New workflow", tooltip: "Write one with an agent", onClick: () => this.author() }, t)));
+      .when(item == null && this.paths != null, (el) => el.child(pill("workflows-new", { icon: "plus", label: "New workflow", tooltip: "Blank, or from a template", onClick: (cx) => this.createBlank(cx) }, t)));
   }
 
   titleField(item, t) {
@@ -738,7 +785,7 @@ export default class Workflows extends View {
       .gap(2)
       .child(v_flex().id("workflows-switcher-rows").max_h(SWITCHER.max * SWITCHER.row).overflow_y_scrollbar().gap(1).children(rows))
       .child(div().h(1).mx(4).my(4).bg(t.foreground + "14"))
-      .child(menuItem("workflows-switcher-blank", { icon: "plus", label: "New workflow", description: "a blank canvas with a start", onClick: (cx) => this.createBlank(cx) }, t))
+      .child(menuItem("workflows-switcher-blank", { icon: "plus", label: "New workflow", description: "blank, or from a template", onClick: (cx) => this.createBlank(cx) }, t))
       .child(
         menuItem(
           "workflows-switcher-folder",

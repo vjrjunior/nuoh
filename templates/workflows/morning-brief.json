@@ -1,0 +1,16 @@
+{
+  "title": "Morning brief",
+  "about": "Weekdays at 09:00: open PRs and red CI, as a notification",
+  "inputs": { "task": { "label": "What to look at", "default": "the open pull requests waiting on my review, and CI that failed since yesterday" } },
+  "nodes": [
+    { "id": "start", "start": {}, "at": [0, 0] },
+    { "id": "morning", "schedule": { "at": ["09:00"], "days": ["mon", "tue", "wed", "thu", "fri"] }, "folder": "~/code/app", "at": [0, 240] },
+    { "id": "brief", "agent": ["claude"], "task": "Use gh to find {{input.task}}. Answer in at most five short lines, the most urgent first.", "at": [400, 120] },
+    { "id": "tell", "notify": "{{brief.output}}", "title": "Morning brief", "at": [800, 120] }
+  ],
+  "edges": [
+    { "from": "start", "to": "brief" },
+    { "from": "morning", "to": "brief" },
+    { "from": "brief", "to": "tell" }
+  ]
+}

@@ -803,6 +803,27 @@ describe("the command line", () => {
     expect(runScript(repo, "workflow.ts", ["format"], made.env).stdout).toContain('"comment": "github"');
   });
 
+  test("templates list this repo's and an extra's; new writes one with its triggers here and a webhook secret of its own", () => {
+    const made = homes();
+    const extra = join(tempDir(), "team-extra");
+    mkdirSync(join(extra, "workflows/templates"), { recursive: true });
+    writeFileSync(join(extra, "workflows/templates/ping.json"), JSON.stringify({ title: "Ping", about: "says hi", nodes: [{ id: "start", start: {} }], edges: [] }));
+    writeFileSync(join(extra, "workflows/templates/broken.json"), "{");
+    writeFileSync(join(made.env.XDG_CONFIG_HOME, "vjr-herdr/config.json"), JSON.stringify({ extras: [extra] }));
+    const list = JSON.parse(runScript(repo, "workflow.ts", ["templates", "--json"], made.env).stdout);
+    expect(list.map((one: { id: string }) => one.id)).toEqual(["implement-review", "morning-brief", "nightly-dependencies", "review-after-agent", "review-pr", "team-extra/ping"]);
+    expect(list.find((one: { id: string }) => one.id === "morning-brief")).toEqual({ id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00: open PRs and red CI, as a notification", icon: "clock", from: null });
+    const key = JSON.parse(runScript(repo, "workflow.ts", ["new", "--template", "review-pr", "--folder", "daily", "--here", join(made.env.HOME, "code/app"), "--json"], made.env).stdout).key;
+    expect(key).toBe("daily/review-a-pr-on-request");
+    const written = JSON.parse(readFileSync(join(made.workflows, "daily/review-a-pr-on-request.json"), "utf8"));
+    const hook = written.nodes.find((node: { id: string }) => node.id === "hook");
+    expect(hook.folder).toBe("~/code/app");
+    expect(hook.webhook.secret).toMatch(/^[A-Za-z0-9]{24}$/);
+    expect(JSON.parse(runScript(repo, "workflow.ts", ["new", "--json"], made.env).stdout).key).toBe("new-workflow");
+    expect(JSON.parse(runScript(repo, "workflow.ts", ["new", "--json"], made.env).stdout).key).toBe("new-workflow-2");
+    expect(runScript(repo, "workflow.ts", ["new", "--template", "nope"], made.env)).toMatchObject({ code: 1, stderr: "workflow: no template nope: see workflow templates\n" });
+  });
+
   test("an extra's comment targets show in paths, and check warns about a target no extra adds", () => {
     const made = homes();
     const extra = tempDir();

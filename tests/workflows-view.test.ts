@@ -86,7 +86,8 @@ beforeEach(() => {
     return null;
   }) as never;
   herdr.terminals = () => terminalsNow as never;
-  herdr.spaces = () => [{ id: "s1", name: "app", machine: null }, { id: "s2", name: "vps", machine: "vps" }, { id: "s3", name: "api", machine: null }] as never;
+  herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: "/home/me/app" }, { id: "s2", name: "vps", machine: "vps", folder: "/srv" }, { id: "s3", name: "api", machine: null, folder: "/home/me/x" }] as never;
+  herdr.home = () => "/home/me";
   herdr.focused = () => ({ space: "s3" }) as never;
   herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
   herdr.openOverlay = ((spec: Record<string, any>) => overlays.push(spec)) as never;
@@ -134,10 +135,12 @@ describe("the canvas", () => {
     await flush();
     expect(commands[0]).toMatchObject({ name: "tab.new", args: { space: "s3", name: "New workflow", folder: dirs.workflows, argv: ["claude"] } });
     expect((commands[0].args as { task: string }).task).toContain(`${BUN} ${REPO}/scripts/workflow.ts format`);
+    answer = (args) => (args[0] === "templates" ? { code: 0, stdout: "[]", stderr: "" } : { code: 0, stdout: "{}", stderr: "" });
     click(byKey(draw(), "workflows-empty-blank"), cx);
     await flush();
-    expect(readWorkflow("new-workflow")).toEqual({ title: "New workflow", inputs: {}, nodes: [{ id: "start", start: {}, at: [0, 0] }], edges: [] });
-    expect(sharedState["workflows.view"]).toEqual({ workflow: "new-workflow", run: "newest" });
+    expect(overlays.at(-1)).toMatchObject({ kind: "popup", props: { role: "new", templates: [], here: "~/x" } });
+    writeWorkflow("new-workflow", { title: "New workflow", inputs: {}, nodes: [{ id: "start", start: {}, at: [0, 0] }], edges: [] });
+    sharedState["workflows.view"] = { workflow: "new-workflow", run: "newest" };
     await view.load();
     view.openDoc();
     expect(find(draw(), (node) => node.key === "workflows-node-start")).not.toBeNull();
@@ -526,7 +529,7 @@ describe("editing on the canvas", () => {
     view.openMenu({ kind: "add", at: { x: 200, y: 400 } }, cx);
     view.add("webhook", cx);
     const made = view.doc.workflow.nodes.at(-1);
-    expect(made).toMatchObject({ id: "webhook", folder: "~/" });
+    expect(made).toMatchObject({ id: "webhook", folder: "~/x" });
     expect(made.webhook.secret).toMatch(/^[A-Za-z0-9]{24}$/);
   });
 
@@ -775,13 +778,28 @@ describe("the switcher", () => {
     expect(closed).toEqual(["o2"]);
   });
 
-  test("New workflow writes a blank one and shows it", async () => {
+  test("New workflow offers a blank canvas and the templates, and makes the one picked in the shown space's folder", async () => {
     writeWorkflow("flow", FLOW);
+    const templates = [
+      { id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00", icon: "clock", from: null },
+      { id: "work/task-comment", title: "Comment on the task", about: "when the PR is ready", icon: "route", from: "work" },
+    ];
+    answer = (args) => (args[0] === "templates" ? { code: 0, stdout: JSON.stringify(templates), stderr: "" } : args[0] === "new" ? { code: 0, stdout: JSON.stringify({ key: "morning-brief" }), stderr: "" } : { code: 0, stdout: "{}", stderr: "" });
     const { draw, cx } = await open("switcher", { overlay: "o2" });
     click(byKey(draw(), "workflows-switcher-blank"), cx);
     await flush();
-    expect(readWorkflow("new-workflow").nodes).toEqual([{ id: "start", start: {}, at: [0, 0] }]);
-    expect(sharedState["workflows.view"]).toEqual({ workflow: "new-workflow", run: "newest" });
     expect(closed).toEqual(["o2"]);
+    const spec = overlays.at(-1);
+    expect(spec).toMatchObject({ kind: "popup", height: 12 + 56 + 9 + 22 + 2 * 56, props: { role: "new", here: "~/x" } });
+    const popup = await open("new", { ...spec.props, overlay: "o3" });
+    expect(texts(popup.draw())).toEqual(["Blank canvas", "a start and nothing else", "TEMPLATES", "Morning brief", "Weekdays at 09:00", "Comment on the task", "when the PR is ready", "extra"]);
+    click(byKey(popup.draw(), "workflows-new-morning-brief"), popup.cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["new", "--template", "morning-brief", "--here", "~/x", "--json"]);
+    expect(sharedState["workflows.view"]).toEqual({ workflow: "morning-brief", run: "newest" });
+    expect(closed).toContain("o3");
+    click(byKey(popup.draw(), "workflows-new-blank"), popup.cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["new", "--here", "~/x", "--json"]);
   });
 });

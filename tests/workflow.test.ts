@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   activeIn,
@@ -182,6 +182,13 @@ describe("checkWorkflow", () => {
     const graph = graphOf(value);
     expect(graph.entries).toEqual(["start", "hook"]);
     expect(readyNodes(graph, { steps: [], epoch: {}, trigger: "hook", only: "a" })).toEqual(["hook"]);
+  });
+
+  test("every template in templates/workflows is a valid workflow", () => {
+    const dir = join(repo, "templates/workflows");
+    const files = readdirSync(dir).filter((file) => file.endsWith(".json"));
+    expect(files.length).toBeGreaterThanOrEqual(5);
+    for (const file of files) expect([file, checkWorkflow(JSON.parse(readFileSync(join(dir, file), "utf8")))]).toEqual([file, []]);
   });
 
   test("a worktree is on or off, or a branch name from the run's workflow, number and inputs", () => {

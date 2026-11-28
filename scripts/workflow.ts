@@ -5,11 +5,15 @@ import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
 import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
+import { listTemplates, newWorkflow } from "./workflow-templates";
 import { Busy, cleanupRun, decide, type Dirs, executeRun, folders, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
   ls [--json]                         the workflows (folder/name in a folder) and their problems
   folders [--json]                    the folders of workflows
+  templates [--json]                  the templates a new workflow can start from, this repo's and the extras'
+  new [--template <id>] [--folder <f>] [--here <dir>] [--json]
+                                      write a new workflow, blank or from a template; its triggers run in <dir>
   folder <name>                       make a folder of workflows
   move <name> <to>                    move a workflow, and its runs, to folder/name or back to name
   paths                               the folders of workflows and runs, made if missing, as JSON
@@ -150,7 +154,7 @@ changed), or one step alone with --only <step>.
 After writing a file, run: workflow check <name>
 A workflow is code its owner chooses to run: the agents get the argv as written, with no permission flags added.`;
 
-type Parsed = { file?: string; positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
+type Parsed = { template?: string; folder?: string; here?: string; file?: string; positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
 
 function parseArgs(args: string[]): Parsed {
   const parsed: Parsed = { positional: [], inputs: {}, json: false };
@@ -171,6 +175,9 @@ function parseArgs(args: string[]): Parsed {
     else if (arg === "--workflows") parsed.workflows = value();
     else if (arg === "--trigger") parsed.trigger = value();
     else if (arg === "--file") parsed.file = value();
+    else if (arg === "--template") parsed.template = value();
+    else if (arg === "--folder") parsed.folder = value();
+    else if (arg === "--here") parsed.here = value();
     else if (arg === "--port") {
       const port = Number(value());
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port takes a port from 1024 to 65535");
@@ -292,6 +299,18 @@ export async function main(args: string[], given: Dirs): Promise<number> {
     case "folders":
       console.log(parsed.json ? JSON.stringify(folders(dirs)) : folders(dirs).join("\n"));
       return 0;
+    case "templates": {
+      const list = listTemplates();
+      console.log(parsed.json ? JSON.stringify(list.map(({ file: _file, ...rest }) => rest)) : list.map((one) => `${one.id}  ${one.title}`).join("\n"));
+      return 0;
+    }
+    case "new": {
+      const template = parsed.template ? listTemplates().find((one) => one.id === parsed.template) : null;
+      if (parsed.template && !template) throw new Error(`no template ${parsed.template}: see workflow templates`);
+      const key = newWorkflow(dirs, { template, folder: parsed.folder ?? null, here: parsed.here ?? null });
+      console.log(parsed.json ? JSON.stringify({ key }) : `wrote ${key}`);
+      return 0;
+    }
     case "folder":
       makeFolder(dirs, need(first, "folder's name"));
       console.log(`made ${first}`);

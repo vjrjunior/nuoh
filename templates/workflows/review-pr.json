@@ -1,0 +1,16 @@
+{
+  "title": "Review a PR on request",
+  "about": "A POST with the PR, a review comment back",
+  "inputs": { "pr": { "label": "Pull request", "required": true } },
+  "nodes": [
+    { "id": "start", "start": {}, "at": [0, 0] },
+    { "id": "hook", "webhook": { "secret": "replaced-when-the-workflow-is-made" }, "folder": "~/code/app", "at": [0, 300] },
+    { "id": "review", "agent": ["claude"], "task": "Review pull request {{input.pr}} with gh pr diff {{input.pr}}. First what blocks merging, then the smaller things.", "at": [400, 120] },
+    { "id": "post", "comment": "github", "on": "{{input.pr}}", "text": "{{review.output}}", "at": [800, 120] }
+  ],
+  "edges": [
+    { "from": "start", "to": "review" },
+    { "from": "hook", "to": "review" },
+    { "from": "review", "to": "post" }
+  ]
+}

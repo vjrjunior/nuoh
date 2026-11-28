@@ -1,0 +1,15 @@
+{
+  "title": "When an agent finishes, review its diff",
+  "about": "A second agent reads what changed",
+  "nodes": [
+    { "id": "start", "start": {}, "at": [0, 0] },
+    { "id": "after", "event": { "on": ["done"], "program": "claude" }, "folder": "~/code/app", "at": [0, 240] },
+    { "id": "review", "agent": ["claude"], "task": "An agent just finished in {{after.folder}}. Read the uncommitted diff there with git diff and say what to fix, most important first.", "at": [400, 120] },
+    { "id": "tell", "notify": "{{review.output}}", "title": "Review of the last change", "at": [800, 120] }
+  ],
+  "edges": [
+    { "from": "start", "to": "review" },
+    { "from": "after", "to": "review" },
+    { "from": "review", "to": "tell" }
+  ]
+}

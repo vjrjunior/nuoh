@@ -1,0 +1,19 @@
+{
+  "title": "Nightly dependency check",
+  "about": "At 02:00: outdated packages, summed up into a note",
+  "nodes": [
+    { "id": "start", "start": {}, "at": [0, 0] },
+    { "id": "nightly", "schedule": { "at": ["02:00"] }, "folder": "~/code/app", "at": [0, 240] },
+    { "id": "outdated", "run": ["sh", "-c", "bun outdated 2>/dev/null || npm outdated 2>/dev/null || echo 'no package manager answered'"], "allowFail": true, "at": [400, 120] },
+    { "id": "summary", "agent": ["claude"], "task": "These dependencies are behind:\n{{outdated.output}}\nSay which ones matter and why, in a short list.", "at": [800, 120] },
+    { "id": "save", "write": "~/notes/dependencies-{{run.number}}.md", "text": "{{summary.output}}", "at": [1200, 0] },
+    { "id": "tell", "notify": "{{summary.output}}", "title": "Dependencies", "at": [1200, 300] }
+  ],
+  "edges": [
+    { "from": "start", "to": "outdated" },
+    { "from": "nightly", "to": "outdated" },
+    { "from": "outdated", "to": "summary" },
+    { "from": "summary", "to": "save" },
+    { "from": "summary", "to": "tell" }
+  ]
+}
