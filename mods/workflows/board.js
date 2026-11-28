@@ -10,10 +10,12 @@ import {
   edgeBadge,
   edgeLook,
   emptyState,
+  groupBox,
   heading,
   icon,
   iconButton,
   input,
+  lockNotice,
   menuItem,
   minimap,
   nodeButton,
@@ -29,6 +31,7 @@ import {
   nodeToolbar,
   port,
   refusal,
+  selectionToolbar,
   TEXT,
   taskRow,
   textareaField,
@@ -38,12 +41,14 @@ import {
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
-import { edgeRoutes, gridLines, inPort, minimapOf, NODE_W, outPort, toScreen } from "./canvas.js";
-import { ADD_KINDS } from "./editor.js";
+import { bounds, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, outPort, rectOf, toScreen } from "./canvas.js";
+import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, ago, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
+const SELECTION_W = 196;
+const ALIGN_W = 220;
 const MENU_W = 260;
 const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -156,7 +161,7 @@ function holdField(view, id, el) {
 }
 
 function fieldFor(view, id, field, t, z, options) {
-  const state = view.preview ? null : view.field(id, field);
+  const state = view.preview || view.isLocked() ? null : view.field(id, field);
   const focused = view.typing === `${id}:${field}`;
   const content = !state ? nodeField(options.text ?? "", t, { z, ...options }) : options.line ? nodeField(Input.new(state), t, { z, focused, ...options }) : textareaField(state, t, { z, focused, ...options });
   return holdField(view, id, div().id(`workflows-field-${id}-${field}`).w_full()).child(content);
@@ -345,7 +350,7 @@ export function nodeLayer(view, scene, t) {
     const at = toScreen(place, scene.camera);
     const nodeView = scene.views[id];
     const missed = isTrigger(node) && nodeView.state === "idle" ? view.missed(scene.name, id) : null;
-    const state = view.sel.node === id && ["idle", "done", "skipped"].includes(nodeView.state) ? "selected" : missed ? "missed" : nodeView.state;
+    const state = view.sel.nodes.includes(id) && ["idle", "done", "skipped"].includes(nodeView.state) ? "selected" : missed ? "missed" : nodeView.state;
     const { body, actions } = nodeBody(view, node, scene, nodeView, t);
     const result = resultOf(node, nodeView);
     const name = view.renaming === id ? div().w(160 * z).child(input(view.renameState, t, { height: 18 * z })) : id;
@@ -392,7 +397,38 @@ function portAt(key, point, state, handlers, z, t) {
     .child(port(`workflows-port-dot-${key}`, { state, ...handlers }, t, z));
 }
 
+export function groupLayer(view, scene, t) {
+  const z = scene.camera.z;
+  const places = view.drag?.moved ? { ...scene.places, ...Object.fromEntries(Object.keys(view.drag.from).map((id) => [id, view.dragging(id)])) } : scene.places;
+  return groupBoxes(scene.workflow.groups, places, scene.heights).map((box) => {
+    const at = toScreen(box, scene.camera);
+    const selected = box.nodes.every((id) => view.sel.nodes.includes(id));
+    const title = view.renamingGroup === box.id ? div().w(160 * z).child(input(view.groupState, t, { height: 18 * z })) : box.title;
+    return div()
+      .id(`workflows-group-${box.id}`)
+      .absolute()
+      .left(at.x)
+      .top(at.y)
+      .child(groupBox(`workflows-group-box-${box.id}`, { title, w: box.w * z, h: box.h * z, selected, onTitleDown: (event, cx) => view.pressGroup(box.id, event, cx) }, t, z));
+  });
+}
+
+export function overLayer(view, scene, t) {
+  const out = [];
+  if (view.marquee) {
+    const rect = rectOf(view.marquee.from, view.marquee.to);
+    out.push(div().id("workflows-marquee").absolute().left(rect.x).top(rect.y).w(rect.w).h(rect.h).rounded(2).bg(t.accent + "1F").border_1().border_color(t.accent));
+  }
+  for (const [index, line] of (view.guideLines ?? []).entries()) {
+    const at = toScreen(line.axis === "x" ? { x: line.at, y: line.from } : { x: line.from, y: line.at }, scene.camera);
+    const length = (line.to - line.from) * scene.camera.z;
+    out.push(div().id(`workflows-guide-${index}`).absolute().left(at.x).top(at.y).w(line.axis === "x" ? 1 : length).h(line.axis === "x" ? length : 1).bg(t.accent));
+  }
+  return out;
+}
+
 export function portLayer(view, scene, t) {
+  if (view.isLocked()) return [];
   const z = scene.camera.z;
   const graph = graphOf(scene.workflow);
   const out = [];
@@ -421,7 +457,44 @@ export function portLayer(view, scene, t) {
   return out;
 }
 
+function selectionLayer(view, scene, t) {
+  if (view.drag?.moved || view.marquee) return null;
+  const z = scene.camera.z;
+  const box = bounds(view.sel.nodes.map((id) => ({ id })), scene.places, scene.heights);
+  if (!box) return null;
+  const groups = scene.workflow.groups ?? [];
+  const grouped = view.sel.nodes.every((id) => groups.some((group) => group.nodes.includes(id)));
+  const at = toScreen(box, scene.camera);
+  const left = at.x + (box.w * z) / 2 - SELECTION_W / 2;
+  const top = Math.max(8, at.y - 44 - (grouped ? (GROUP.pad + GROUP.title) * z : 0));
+  return div()
+    .id("workflows-selection")
+    .absolute()
+    .left(left)
+    .top(top)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(
+      selectionToolbar(
+        "workflows-selection-toolbar",
+        {
+          count: view.sel.nodes.length,
+          grouped,
+          aligning: view.menu?.kind === "align",
+          hot: view.deleteHot,
+          onGroup: (cx) => view.toggleGroup(cx),
+          onAlign: (cx) => (view.menu?.kind === "align" ? view.closeMenu(cx) : view.openMenu({ kind: "align", at: { x: left, y: top + 40 } }, cx)),
+          onDuplicate: (cx) => view.duplicate(cx),
+          onDelete: (cx) => view.remove(cx),
+          onDeleteHover: (on, cx) => view.hotDelete(on, cx),
+        },
+        t,
+      ),
+    );
+}
+
 export function toolbarLayer(view, scene, t) {
+  if (view.isLocked()) return null;
+  if (view.sel.nodes.length > 1) return selectionLayer(view, scene, t);
   const id = view.sel.node;
   const node = id ? (scene.workflow.nodes ?? []).find((one) => one.id === id) : null;
   if (!node || view.drag?.moved || view.renaming || nodeKind(node) === "start") return null;
@@ -486,6 +559,10 @@ export function menuLayer(view, scene, t) {
       }))
       .filter((group) => group.items.length);
     return menuBox("workflows-add-menu", anchor, scene.viewport, MENU_W, 50 + kinds.length * 30 + groups.length * 20, addNodeMenu("workflows-add", { search: view.addSearch, groups }, t));
+  }
+  if (menu.kind === "align") {
+    const items = ALIGN.map((entry) => menuItem(`workflows-align-${entry.id}`, { icon: entry.icon, label: entry.label, onClick: (cx) => view.align(entry.id, cx) }, t));
+    return menuBox("workflows-align-menu", anchor, scene.viewport, ALIGN_W, 16 + ALIGN.length * 30, card(v_flex().w(ALIGN_W).p(6).gap(2), t).children(items));
   }
   if (menu.kind === "find") {
     const query = (view.findState.value() ?? "").trim().toLowerCase();
@@ -587,7 +664,7 @@ function mapBlocks(view, scene, map, t) {
   return (scene.workflow.nodes ?? []).map((node) => {
     const place = scene.places[node.id];
     const state = scene.views[node.id].state;
-    const color = view.sel.node === node.id ? t.accent : state === "done" ? t.done + "99" : state === "running" ? t.working : state === "waiting" || state === "failed" ? t.blocked : t.muted + "66";
+    const color = view.sel.nodes.includes(node.id) ? t.accent : state === "done" ? t.done + "99" : state === "running" ? t.working : state === "waiting" || state === "failed" ? t.blocked : t.muted + "66";
     return { x: place.x * map.scale + map.offset.x, y: place.y * map.scale + map.offset.y, w: NODE_W * map.scale, h: (scene.heights[node.id] ?? 100) * map.scale, color };
   });
 }
@@ -606,6 +683,8 @@ export function barsLayer(view, scene, t) {
           {
             percent: scene.camera.z * 100,
             minimap: view.showMap,
+            locked: view.preview ? null : Boolean(scene.workflow.locked),
+            onLock: (cx) => view.toggleLock(cx),
             onOut: (cx) => view.zoomBy(1 / 1.2, cx),
             onIn: (cx) => view.zoomBy(1.2, cx),
             onPercent: (cx) => view.fitView(cx),
@@ -642,6 +721,17 @@ export function barsLayer(view, scene, t) {
           ),
       ),
   ];
+  if (view.isLocked())
+    items.push(
+      h_flex()
+        .id("workflows-locked-row")
+        .absolute()
+        .left(0)
+        .right(0)
+        .bottom(72)
+        .justify_center()
+        .child(div().id("workflows-locked-hold").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(lockNotice("workflows-locked", { onUnlock: (cx) => view.toggleLock(cx) }, t))),
+    );
   if (view.showMap && scene.box) {
     const map = minimapOf(scene.box, scene.viewport, scene.camera);
     items.push(div().id("workflows-map").absolute().left(16).bottom(58).child(minimap("workflows-minimap", { blocks: mapBlocks(view, scene, map, t), view: map.view, onClick: (event, cx) => view.mapClick(event, map, cx) }, t)));

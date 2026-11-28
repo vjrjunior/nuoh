@@ -161,6 +161,66 @@ export function bounds(nodes, places, heights) {
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
+export const GROUP = { pad: 24, title: 28 };
+export const GUIDE_PX = 6;
+
+export function boxesOf(nodes, places, heights) {
+  const out = {};
+  for (const node of nodes) {
+    const place = placeOf(node, places);
+    out[node.id] = { x: place.x, y: place.y, w: NODE_W, h: heights[node.id] ?? 0 };
+  }
+  return out;
+}
+
+export function groupBoxes(groups, places, heights) {
+  return (groups ?? []).flatMap((group) => {
+    const members = group.nodes.filter((id) => places[id]).map((id) => ({ id }));
+    const box = bounds(members, places, heights);
+    if (!box) return [];
+    return [{ id: group.id, title: group.title ?? group.id, nodes: group.nodes, x: box.x - GROUP.pad, y: box.y - GROUP.pad - GROUP.title, w: box.w + 2 * GROUP.pad, h: box.h + 2 * GROUP.pad + GROUP.title }];
+  });
+}
+
+export function rectOf(a, b) {
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+}
+
+export function touching(rect, boxes) {
+  return Object.entries(boxes)
+    .filter(([, box]) => box.x < rect.x + rect.w && box.x + box.w > rect.x && box.y < rect.y + rect.h && box.y + box.h > rect.y)
+    .map(([id]) => id);
+}
+
+function nearest(lines, targets, reach) {
+  let pick = null;
+  for (const at of lines)
+    for (const target of targets) {
+      const d = target - at;
+      if (Math.abs(d) <= reach && (!pick || Math.abs(d) < Math.abs(pick.d))) pick = { d, at: target };
+    }
+  return pick;
+}
+
+export function guides(moving, others, z) {
+  const reach = GUIDE_PX / z;
+  const xs = (box) => [box.x, box.x + box.w / 2, box.x + box.w];
+  const ys = (box) => [box.y, box.y + box.h / 2, box.y + box.h];
+  const gx = nearest(xs(moving), others.flatMap(xs), reach);
+  const gy = nearest(ys(moving), others.flatMap(ys), reach);
+  const moved = { ...moving, x: moving.x + (gx?.d ?? 0), y: moving.y + (gy?.d ?? 0) };
+  const lines = [];
+  if (gx) {
+    const on = [moved, ...others.filter((box) => xs(box).some((at) => Math.abs(at - gx.at) < 0.5))];
+    lines.push({ axis: "x", at: gx.at, from: Math.min(...on.map((box) => box.y)), to: Math.max(...on.map((box) => box.y + box.h)) });
+  }
+  if (gy) {
+    const on = [moved, ...others.filter((box) => ys(box).some((at) => Math.abs(at - gy.at) < 0.5))];
+    lines.push({ axis: "y", at: gy.at, from: Math.min(...on.map((box) => box.x)), to: Math.max(...on.map((box) => box.x + box.w)) });
+  }
+  return { dx: gx?.d ?? 0, dy: gy?.d ?? 0, lines };
+}
+
 export function fit(box, viewport) {
   if (!box || !viewport.width || !viewport.height) return { x: FIT_MARGIN, y: FIT_MARGIN, z: 1 };
   const z = clampZoom(Math.min(1, (viewport.width - 2 * FIT_MARGIN) / Math.max(box.w, 1), (viewport.height - 2 * FIT_MARGIN) / Math.max(box.h, 1)));

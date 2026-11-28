@@ -5,17 +5,19 @@ import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, 
 import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { spaceColor } from "../../lib/space-colors.js";
 import { agentTerminal, DEFAULT_BRANCH, FINAL, isTrigger, nodeKind } from "../../lib/workflow.js";
-import { barsLayer, drawerLayer, edgesLayer, gridLayer, menuLayer, nodeLayer, noticesLayer, portLayer, toolbarLayer } from "./board.js";
-import { bounds, clampZoom, fit, freeSpot, fromMinimap, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, tidy, toScreen, toWorld, zoomAt, ZOOM } from "./canvas.js";
+import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noticesLayer, overLayer, portLayer, toolbarLayer } from "./board.js";
+import { bounds, boxesOf, clampZoom, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
   addNode,
+  alignNodes,
   answerText,
   blank,
   connect,
   connectProblem,
   disconnect,
-  duplicateNode,
+  duplicateNodes,
   fileName,
+  groupNodes,
   history,
   joinArgs,
   modelOf,
@@ -24,15 +26,18 @@ import {
   placeAll,
   record,
   redo,
-  removeNode,
+  removeNodes,
+  renameGroup,
   renameNode,
   serialize,
   setAgent,
   setField,
+  setLocked,
   setLoopMax,
   setWorktree,
   splitArgs,
   undo,
+  ungroupNodes,
 } from "./editor.js";
 import {
   authorPrompt,
@@ -214,7 +219,7 @@ export default class Workflows extends View {
     this.camera = null;
     this.viewport = { width: 0, height: 0 };
     this.origin = null;
-    this.sel = { node: null, edge: null };
+    this.select();
     this.drag = null;
     this.pan = null;
     this.pull = null;
@@ -227,6 +232,9 @@ export default class Workflows extends View {
     this.renameState = InputState.new({ placeholder: "Step name" });
     this.renameState.on("submit", (_e, cx) => this.finishRename(cx));
     this.renameState.on("blur", (_e, cx) => this.renaming && this.finishRename(cx));
+    this.groupState = InputState.new({ placeholder: "Group name" });
+    this.groupState.on("submit", (_e, cx) => this.finishGroupRename(cx));
+    this.groupState.on("blur", (_e, cx) => this.renamingGroup && this.finishGroupRename(cx));
     this.answerState = InputState.new({ placeholder: "verdict: approve|changes, notes: text?" });
     this.answerState.on("submit", (_e, cx) => this.saveAnswer(cx));
     this.answerProblem = null;
@@ -277,7 +285,11 @@ export default class Workflows extends View {
     if (command === "focus") this.handle?.focus();
     else if (command === "zoom-in") this.zoomBy(ZOOM.step, cx);
     else if (command === "zoom-out") this.zoomBy(1 / ZOOM.step, cx);
-    else if (command === "duplicate" && this.doc && !this.typing && !this.renaming && !this.menu) this.duplicate(cx);
+    else if (!this.doc || this.typing || this.renaming || this.renamingGroup || this.menu) return;
+    else if (command === "duplicate") this.duplicate(cx);
+    else if (command === "select-all") this.selectAll(cx);
+    else if (command === "group") this.group(cx);
+    else if (command === "ungroup") this.ungroup(cx);
   }
 
   async start(cx) {
@@ -929,21 +941,31 @@ export default class Workflows extends View {
       .size_full()
       .overflow_hidden()
       .when(this.handle != null, (el) => el.track_focus(this.handle))
-      .when(this.tool === "hand" || this.pan != null, (el) => (this.pan ? el.cursor_grabbing() : el.cursor_grab()))
+      .when(this.tool === "hand" || this.spaceHeld || this.pan != null, (el) => (this.pan ? el.cursor_grabbing() : el.cursor_grab()))
       .on_size_change((size, cx) => this.resized(size, cx))
       .on_mouse_down("left", (event, cx) => this.pressCanvas(event, cx))
+      .on_mouse_down("middle", (event, cx) => this.pressPan(event, cx))
       .on_window_mouse_move((event, cx) => this.moved(event, cx))
       .on_window_mouse_up("left", (event, cx) => this.released(event, cx))
+      .on_window_mouse_up("middle", (event, cx) => this.released(event, cx))
+      .on_key_up((event, cx) => {
+        if (event.key === "space" && this.spaceHeld) {
+          this.spaceHeld = false;
+          cx.notify();
+        }
+      })
       .on_scroll_wheel((event, cx) => this.wheel(event, cx))
       .on_pinch((event, cx) => this.pinch(event, cx))
       .on_key_down((event, cx) => this.key(event, cx))
       .children(
         [
           gridLayer(scene.viewport, scene.camera, t),
+          ...groupLayer(this, scene, t),
           ...edges.paths,
           ...edges.badges,
           ...nodeLayer(this, scene, t),
           ...portLayer(this, scene, t),
+          ...overLayer(this, scene, t),
           toolbarLayer(this, scene, t),
           noticesLayer(this, scene, t),
           ...barsLayer(this, scene, t),
@@ -979,7 +1001,7 @@ export default class Workflows extends View {
     if (this.doc && this.doc.name === name) return this.reconcile(item);
     if (this.doc?.dirty) this.write(this.doc).catch(() => {});
     this.releaseFields();
-    this.sel = { node: null, edge: null };
+    this.select();
     this.menu = null;
     this.renaming = null;
     this.pull = null;
@@ -1042,7 +1064,7 @@ export default class Workflows extends View {
         return;
       }
       this.preview = { at: version.at, why: version.why, workflow: this.placed(item.workflow) };
-      this.sel = { node: null, edge: null };
+      this.select();
       this.menu = null;
       cx.notify();
     });
@@ -1156,7 +1178,7 @@ export default class Workflows extends View {
       state.on("change", (_e, cx) => this.typed(id, field, state.value(), cx));
       state.on("focus", (_e, cx) => {
         this.typing = key;
-        if (this.sel.node !== id) this.sel = { node: id, edge: null };
+        if (this.sel.node !== id) this.select([id]);
         cx.notify();
       });
       state.on("blur", (_e, cx) => {
@@ -1187,6 +1209,7 @@ export default class Workflows extends View {
     const doc = this.doc;
     if (this.preview) return;
     if (!doc || next === doc.workflow) return;
+    if (doc.workflow.locked && next.locked) return;
     doc.history = record(doc.history, doc.workflow, key);
     doc.workflow = next;
     doc.dirty = true;
@@ -1258,8 +1281,7 @@ export default class Workflows extends View {
 
   afterHistory(cx) {
     const ids = new Set(this.doc.workflow.nodes.map((node) => node.id));
-    if (this.sel.node && !ids.has(this.sel.node)) this.sel = { node: null, edge: null };
-    if (this.sel.edge != null && !this.doc.workflow.edges[this.sel.edge]) this.sel = { ...this.sel, edge: null };
+    this.select(this.sel.nodes.filter((id) => ids.has(id)), this.sel.edge != null && this.doc.workflow.edges[this.sel.edge] ? this.sel.edge : null);
     this.doc.dirty = true;
     this.syncFields();
     this.schedule(cx);
@@ -1310,14 +1332,103 @@ export default class Workflows extends View {
       this.selectEdge(hit, cx);
       return;
     }
-    this.sel = { node: null, edge: null };
-    this.pan = { from: point, camera };
+    if (this.tool === "hand" || this.spaceHeld) {
+      this.select();
+      this.pan = { from: point, camera, button: "left" };
+    } else {
+      const add = Boolean(event.modifiers?.shift);
+      if (!add) this.select();
+      this.marquee = { from: point, to: point, base: add ? [...this.sel.nodes] : [] };
+    }
     cx.notify();
+  }
+
+  pressPan(event, cx) {
+    if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
+    const camera = this.camera ?? this.lastScene?.camera;
+    if (!camera) return;
+    this.pan = { from: this.local(event), camera, button: "middle" };
+    cx.notify();
+  }
+
+  select(nodes = [], edge = null) {
+    this.sel = { node: nodes.length === 1 ? nodes[0] : null, edge, nodes };
+  }
+
+  isLocked() {
+    return Boolean(this.doc?.workflow.locked) && !this.preview;
+  }
+
+  toggleLock(cx) {
+    if (!this.doc || this.preview) return;
+    this.commit(setLocked(this.doc.workflow, !this.doc.workflow.locked), cx);
+  }
+
+  selectAll(cx) {
+    this.select(this.doc.workflow.nodes.map((node) => node.id));
+    cx.notify();
+  }
+
+  group(cx) {
+    if (this.isLocked() || !this.sel.nodes.length) return;
+    const made = groupNodes(this.doc.workflow, this.sel.nodes);
+    if (made.id) this.commit(made.workflow, cx);
+  }
+
+  ungroup(cx) {
+    if (this.isLocked()) return;
+    const next = ungroupNodes(this.doc.workflow, this.sel.nodes);
+    if ((next.groups ?? []).length !== (this.doc.workflow.groups ?? []).length) this.commit(next, cx);
+  }
+
+  toggleGroup(cx) {
+    const groups = this.doc.workflow.groups ?? [];
+    const grouped = this.sel.nodes.length > 0 && this.sel.nodes.every((id) => groups.some((group) => group.nodes.includes(id)));
+    if (grouped) this.ungroup(cx);
+    else this.group(cx);
+  }
+
+  align(how, cx) {
+    this.menu = null;
+    if (this.isLocked() || this.sel.nodes.length < 2) return;
+    const scene = this.lastScene;
+    this.commit(alignNodes(this.doc.workflow, this.sel.nodes, how, boxesOf(scene.workflow.nodes, scene.places, scene.heights)), cx);
+  }
+
+  pressGroup(id, event, cx) {
+    this.handle?.focus();
+    const group = (this.doc.workflow.groups ?? []).find((one) => one.id === id);
+    if (!group) return;
+    this.menu = null;
+    if (event.click_count >= 2 && !this.isLocked()) {
+      this.renamingGroup = id;
+      this.groupState.set_value(group.title ?? "");
+      this.groupState.focus();
+      cx.notify();
+      return;
+    }
+    this.select(group.nodes);
+    if (!this.isLocked()) this.startDrag(group.nodes[0], group.nodes, this.local(event));
+    cx.notify();
+  }
+
+  finishGroupRename(cx) {
+    const id = this.renamingGroup;
+    if (!id) return;
+    this.renamingGroup = null;
+    this.commit(renameGroup(this.doc.workflow, id, this.groupState.value()), cx);
+    this.handle?.focus();
+    cx.notify();
+  }
+
+  startDrag(id, ids, point) {
+    const places = this.lastScene.places;
+    this.drag = { id, ids, from: Object.fromEntries(ids.filter((one) => places[one]).map((one) => [one, places[one]])), pointer: point, delta: { x: 0, y: 0 }, exact: {}, moved: false };
   }
 
   selectEdge(index, cx) {
     this.handle?.focus();
-    this.sel = { node: null, edge: index };
+    this.select([], index);
     this.menu = null;
     cx.notify();
   }
@@ -1326,29 +1437,37 @@ export default class Workflows extends View {
     this.handle?.focus();
     const point = this.local(event);
     if (this.menu) this.menu = null;
-    if (this.tool === "hand") {
-      this.pan = { from: point, camera: this.camera ?? this.lastScene.camera };
+    if (this.tool === "hand" || this.spaceHeld) {
+      this.pan = { from: point, camera: this.camera ?? this.lastScene.camera, button: "left" };
       return;
     }
-    if (event.click_count >= 2 && nodeKind(this.doc.workflow.nodes.find((one) => one.id === id)) !== "start") {
+    if (event.modifiers?.shift) {
+      this.select(this.sel.nodes.includes(id) ? this.sel.nodes.filter((one) => one !== id) : [...this.sel.nodes, id]);
+      cx.notify();
+      return;
+    }
+    if (event.click_count >= 2 && !this.isLocked() && nodeKind(this.doc.workflow.nodes.find((one) => one.id === id)) !== "start") {
       this.startRename(id, cx);
       return;
     }
-    this.sel = { node: id, edge: null };
-    this.drag = { id, from: this.lastScene.places[id], pointer: point, place: this.lastScene.places[id], moved: false };
+    const ids = this.sel.nodes.length > 1 && this.sel.nodes.includes(id) ? this.sel.nodes : [id];
+    if (ids.length === 1) this.select([id]);
+    else this.select(ids);
+    if (!this.isLocked()) this.startDrag(id, ids, point);
     cx.notify();
   }
 
   pressField(id, cx) {
     if (this.sel.node !== id) {
-      this.sel = { node: id, edge: null };
+      this.select([id]);
       this.menu = null;
       cx.notify();
     }
   }
 
   dragging(id) {
-    return this.drag?.id === id && this.drag.moved ? this.drag.place : null;
+    const from = this.drag?.moved ? this.drag.from[id] : null;
+    return from ? { x: from.x + this.drag.delta.x, y: from.y + this.drag.delta.y } : null;
   }
 
   hoverNode(id, on, cx) {
@@ -1360,10 +1479,19 @@ export default class Workflows extends View {
 
   moved(event, cx) {
     if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
-    if (!this.drag && !this.pan && !this.pull) return;
+    if (!this.drag && !this.pan && !this.pull && !this.marquee) return;
     const point = this.local(event);
-    if (event.pressed_button !== "left") {
+    if (event.pressed_button !== (this.pan?.button ?? "left")) {
       this.finishPointer(point, cx, true);
+      return;
+    }
+    if (this.marquee) {
+      const scene = this.lastScene;
+      const camera = this.camera ?? scene.camera;
+      this.marquee.to = point;
+      const hits = touching(rectOf(toWorld(this.marquee.from, camera), toWorld(point, camera)), boxesOf(scene.workflow.nodes, scene.places, scene.heights));
+      this.select([...new Set([...this.marquee.base, ...hits])]);
+      cx.notify();
       return;
     }
     if (this.pan) {
@@ -1377,7 +1505,14 @@ export default class Workflows extends View {
       const dy = point.y - this.drag.pointer.y;
       if (!this.drag.moved && Math.hypot(dx, dy) < MOVE_PX) return;
       this.drag.moved = true;
-      this.drag.place = { x: this.drag.from.x + dx / camera.z, y: this.drag.from.y + dy / camera.z };
+      const scene = this.lastScene;
+      const start = this.drag.from[this.drag.id];
+      const moving = { x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_W, h: scene.heights[this.drag.id] ?? 0 };
+      const others = Object.entries(boxesOf(scene.workflow.nodes, scene.places, scene.heights)).filter(([one]) => !this.drag.from[one]).map(([, box]) => box);
+      const guide = guides(moving, others, camera.z);
+      this.drag.delta = { x: dx / camera.z + guide.dx, y: dy / camera.z + guide.dy };
+      this.drag.exact = { x: guide.lines.some((line) => line.axis === "x"), y: guide.lines.some((line) => line.axis === "y") };
+      this.guideLines = guide.lines;
       cx.notify();
       return;
     }
@@ -1403,18 +1538,19 @@ export default class Workflows extends View {
 
   startPull(id, branch, event, cx) {
     this.handle?.focus();
+    if (this.isLocked()) return;
     const node = this.doc.workflow.nodes.find((one) => one.id === id);
     const place = this.lastScene.places[id];
     const point = this.local(event);
     this.menu = null;
-    this.sel = { node: id, edge: null };
+    this.select([id]);
     const start = nodeKind(node) === "condition" ? { x: place.x + NODE_W, y: toWorld(point, this.camera ?? this.lastScene.camera).y } : { x: place.x + NODE_W, y: place.y + LABEL + PORT_Y };
     this.pull = { from: id, branch, start, point, target: null, refused: null };
     cx.notify();
   }
 
   released(event, cx) {
-    if (!this.drag && !this.pan && !this.pull) return;
+    if (!this.drag && !this.pan && !this.pull && !this.marquee) return;
     this.finishPointer(this.local(event), cx, false);
   }
 
@@ -1424,8 +1560,10 @@ export default class Workflows extends View {
     this.drag = null;
     this.pan = null;
     this.pull = null;
+    this.marquee = null;
+    this.guideLines = null;
     this.refusal = null;
-    if (!cancel && drag?.moved) this.commit(moveNode(this.doc.workflow, drag.id, drag.place), cx);
+    if (!cancel && drag?.moved) this.commit(placeAll(this.doc.workflow, Object.fromEntries(Object.entries(drag.from).map(([id, from]) => [id, { x: from.x + drag.delta.x, y: from.y + drag.delta.y }])), drag.exact), cx);
     if (!cancel && pull) {
       if (pull.target && !pull.refused) this.link(pull.from, pull.target, pull.branch, cx);
       else if (!pull.target) this.openMenu({ kind: "add", at: point, link: { from: pull.from, branch: pull.branch } }, cx);
@@ -1437,7 +1575,7 @@ export default class Workflows extends View {
     const made = connect(this.doc.workflow, from, to, branch);
     if (made.error) return;
     this.commit(made.workflow, cx);
-    if (made.loop) this.sel = { node: null, edge: made.workflow.edges.length - 1 };
+    if (made.loop) this.select([], made.workflow.edges.length - 1);
   }
 
   wheel(event, cx) {
@@ -1473,7 +1611,7 @@ export default class Workflows extends View {
     const camera = this.camera ?? scene.camera;
     const z = Math.max(camera.z, 0.75);
     this.camera = { z, x: this.viewport.width / 2 - (place.x + NODE_W / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z };
-    this.sel = { node: id, edge: null };
+    this.select([id]);
     this.remember();
   }
 
@@ -1513,6 +1651,7 @@ export default class Workflows extends View {
   }
 
   openMenu(menu, cx) {
+    if (menu.kind === "add" && this.isLocked()) return;
     this.menu = menu;
     if (menu.kind === "add") {
       this.addSearch.set_value("");
@@ -1554,7 +1693,7 @@ export default class Workflows extends View {
     const made = addNode(this.doc.workflow, kind, at, menu?.link ?? null, { folder: this.focusedFolder(), secret: makeSecret() });
     this.menu = null;
     this.commit(made.workflow, cx);
-    this.sel = { node: made.id, edge: null };
+    this.select([made.id]);
     const node = made.workflow.nodes.find((one) => one.id === made.id);
     const first = node ? fieldsOf(node, made.workflow)[0] : null;
     if (first) this.field(made.id, first)?.focus();
@@ -1596,31 +1735,32 @@ export default class Workflows extends View {
     this.menu = null;
     if (id == null && this.sel.edge != null) {
       this.commit(disconnect(this.doc.workflow, this.sel.edge), cx);
-      this.sel = { node: null, edge: null };
+      this.select();
       return;
     }
-    const target = id ?? this.sel.node;
-    if (!target) return;
-    const next = removeNode(this.doc.workflow, target);
+    const targets = id != null ? [id] : this.sel.nodes;
+    if (!targets.length || this.isLocked()) return;
+    const next = removeNodes(this.doc.workflow, targets);
     if (next === this.doc.workflow) return;
     this.deleteHot = false;
     this.hotEdges = null;
-    this.sel = { node: null, edge: null };
+    this.select();
     this.commit(next, cx);
   }
 
   duplicate(cx, id = null) {
     this.menu = null;
-    const made = duplicateNode(this.doc.workflow, id ?? this.sel.node, makeSecret());
-    if (!made.id) return;
+    if (this.isLocked()) return;
+    const made = duplicateNodes(this.doc.workflow, id != null ? [id] : this.sel.nodes, makeSecret);
+    if (!made.ids.length) return;
     this.commit(made.workflow, cx);
-    this.sel = { node: made.id, edge: null };
+    this.select(made.ids);
   }
 
   hotDelete(on, cx) {
     this.deleteHot = on;
-    const id = this.sel.node;
-    this.hotEdges = on && id ? new Set(this.doc.workflow.edges.flatMap((edge, index) => (edge.from === id || edge.to === id ? [index] : []))) : null;
+    const ids = new Set(this.sel.nodes);
+    this.hotEdges = on && ids.size ? new Set(this.doc.workflow.edges.flatMap((edge, index) => (ids.has(edge.from) || ids.has(edge.to) ? [index] : []))) : null;
     cx.notify();
   }
 
@@ -1632,6 +1772,7 @@ export default class Workflows extends View {
   }
 
   startRename(id, cx) {
+    if (this.isLocked()) return;
     this.menu = null;
     this.renaming = id;
     this.renameProblem = null;
@@ -1650,7 +1791,7 @@ export default class Workflows extends View {
       if (made.error) notify({ title: "Workflows", body: made.error, level: "warning" });
       else {
         this.commit(made.workflow, cx);
-        if (this.sel.node === from) this.sel = { node: to, edge: null };
+        if (this.sel.node === from) this.select([to]);
       }
     }
     this.handle?.focus();
@@ -1793,7 +1934,7 @@ export default class Workflows extends View {
         this.fields.get(this.typing)?.blur();
         this.handle?.focus();
       } else {
-        this.sel = { node: null, edge: null };
+        this.select();
         cx.notify();
       }
       return;
@@ -1803,8 +1944,18 @@ export default class Workflows extends View {
     const cmd = mods.platform;
     if (cmd && key === "z") return mods.shift ? this.redo(cx) : this.undo(cx);
     if (cmd && key === "y") return this.redo(cx);
+    if (cmd && key === "a") return this.selectAll(cx);
+    if (cmd && key === "d") return this.duplicate(cx);
+    if (cmd && key === "g") return mods.shift ? this.ungroup(cx) : this.group(cx);
     if (cmd && key === "f") return this.openMenu({ kind: "find", at: { x: this.viewport.width / 2 - 130, y: this.viewport.height - 330 } }, cx);
     if (cmd) return;
+    if (key === "space") {
+      if (!this.spaceHeld) {
+        this.spaceHeld = true;
+        cx.notify();
+      }
+      return;
+    }
     if (key === "backspace" || key === "delete") return this.remove(cx);
     if (mods.shift && (key === "1" || key === "!")) return this.fitView(cx);
     if (mods.shift && key === "t") return this.tidyUp(cx);

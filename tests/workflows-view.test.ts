@@ -347,7 +347,7 @@ describe("editing on the canvas", () => {
     expect(view.sel.node).toBe("implement-2");
     view.key({ key: "backspace", modifiers: MODS }, cx);
     expect(view.doc.workflow.nodes.map((node: { id: string }) => node.id)).toEqual(["start", "implement", "ship"]);
-    view.sel = { node: "implement", edge: null };
+    view.select(["implement"]);
     view.key({ key: "delete", modifiers: MODS }, cx);
     expect(view.doc.workflow.edges).toEqual([]);
     view.key({ key: "z", modifiers: { ...MODS, platform: true } }, cx);
@@ -360,7 +360,7 @@ describe("editing on the canvas", () => {
     herdr.nextCommand = (() => (commandsIn.length ? Promise.resolve(commandsIn.shift()) : new Promise(() => {}))) as never;
     const { view, cx } = await open();
     expect(view.doc.workflow.nodes.at(-1).id).toBe("ship");
-    view.sel = { node: "implement", edge: null };
+    view.select(["implement"]);
     view.order("duplicate", cx);
     expect(view.doc.workflow.nodes.at(-1)).toMatchObject({ id: "implement-2" });
     view.order("zoom-out", cx);
@@ -374,7 +374,7 @@ describe("editing on the canvas", () => {
   test("keys don't edit the graph while a field has the keyboard", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx } = await open();
-    view.sel = { node: "implement", edge: null };
+    view.select(["implement"]);
     view.field("implement", "task").emit("focus", cx);
     view.key({ key: "backspace", modifiers: MODS }, cx);
     expect(view.doc.workflow.nodes).toHaveLength(3);
@@ -536,7 +536,7 @@ describe("editing on the canvas", () => {
   test("answer fields are typed in the toolbar's popover and checked", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx, draw } = await open();
-    view.sel = { node: "implement", edge: null };
+    view.select(["implement"]);
     click(byKey(draw(), "workflows-node-toolbar-answer"), cx);
     view.answerState.set_value("verdict: yes|maybe, count: nope");
     click(byKey(draw(), "workflows-answer-save"), cx);
@@ -608,6 +608,113 @@ describe("versions", () => {
     expect(view.preview).toBeNull();
     view.undo(cx);
     expect(view.doc.workflow.nodes[1].task).toBe("Do {{input.task}}");
+  });
+});
+
+describe("several steps, groups and lock", () => {
+  const SHIFT = { ...MODS, shift: true };
+  const ids = (view: { sel: { nodes: string[] } }) => [...view.sel.nodes].sort();
+
+  test("Select draws a marquee that picks what it touches; Shift adds to it and Shift-click takes one out", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    press(byKey(draw(), "workflows-canvas"), at(390, 300), cx);
+    expect(view.pan).toBeFalsy();
+    view.moved(at(1150, 10), cx);
+    expect(byKey(draw(), "workflows-marquee")).toBeTruthy();
+    expect(ids(view)).toEqual(["implement", "ship"]);
+    view.released(at(1150, 10), cx);
+    expect(find(draw(), (node) => node.key === "workflows-marquee")).toBeNull();
+    expect(texts(byKey(draw(), "workflows-selection-toolbar"))).toContain("2 selected");
+    press(byKey(draw(), "workflows-place-implement"), at(410, 10, { modifiers: SHIFT }), cx);
+    expect(ids(view)).toEqual(["ship"]);
+    press(byKey(draw(), "workflows-canvas"), at(-40, 300, { modifiers: SHIFT }), cx);
+    view.moved(at(10, 10), cx);
+    view.released(at(10, 10), cx);
+    expect(ids(view)).toEqual(["ship", "start"]);
+    view.order("select-all", cx);
+    expect(ids(view)).toEqual(["implement", "ship", "start"]);
+  });
+
+  test("the selection moves together, and a guide lines a step up with another, beating the grid", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    view.select(["implement", "ship"]);
+    press(byKey(draw(), "workflows-place-ship"), at(810, 10), cx);
+    view.moved(at(913, 121), cx);
+    expect(view.dragging("implement")).toEqual({ x: 503, y: 112 });
+    view.released(at(913, 121), cx);
+    await saved(cx);
+    expect(readWorkflow("flow").nodes.map((node: { at: number[] }) => node.at)).toEqual([[0, 0], [504, 112], [904, 112]]);
+    view.select(["ship"]);
+    press(byKey(draw(), "workflows-place-ship"), at(914, 122), cx);
+    view.moved(at(953, 13), cx);
+    expect(view.dragging("ship")).toEqual({ x: 943, y: 0 });
+    expect(byKey(draw(), "workflows-guide-0")).toBeTruthy();
+    view.released(at(953, 13), cx);
+    expect(view.doc.workflow.nodes[2].at).toEqual([944, 0]);
+    expect(find(draw(), (node) => node.key === "workflows-guide-0")).toBeNull();
+  });
+
+  test("Cmd-G groups the selection in a titled box that drags its steps and renames on a double click", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    view.select(["implement", "ship"]);
+    view.order("group", cx);
+    expect(view.doc.workflow.groups).toEqual([{ id: "group-1", title: "Group 1", nodes: ["implement", "ship"] }]);
+    expect(texts(byKey(draw(), "workflows-group-box-group-1"))).toContain("Group 1");
+    view.select();
+    press(byKey(draw(), "workflows-group-box-group-1-title"), at(390, -40), cx);
+    expect(ids(view)).toEqual(["implement", "ship"]);
+    view.moved(at(430, 0), cx);
+    view.released(at(430, 0), cx);
+    expect(view.doc.workflow.nodes.map((node: { at: number[] }) => node.at)).toEqual([[0, 0], [440, 40], [840, 40]]);
+    press(byKey(draw(), "workflows-group-box-group-1-title"), at(430, 0, { click_count: 2 }), cx);
+    expect(view.renamingGroup).toBe("group-1");
+    view.groupState.set_value("Review loop");
+    view.groupState.emit("submit", cx);
+    expect(view.doc.workflow.groups[0].title).toBe("Review loop");
+    click(byKey(draw(), "workflows-selection-toolbar-group"), cx);
+    expect(view.doc.workflow.groups).toBeUndefined();
+  });
+
+  test("the selection toolbar aligns, duplicates and deletes them all", async () => {
+    writeWorkflow("flow", { ...FLOW, nodes: [FLOW.nodes[0], { ...FLOW.nodes[1], at: [400, 96] }, FLOW.nodes[2]] });
+    const { view, cx, draw } = await open();
+    view.select(["implement", "ship"]);
+    click(byKey(draw(), "workflows-selection-toolbar-align"), cx);
+    expect(view.menu).toMatchObject({ kind: "align" });
+    click(byKey(draw(), "workflows-align-top"), cx);
+    expect(view.doc.workflow.nodes.map((node: { at: number[] }) => node.at[1])).toEqual([0, 0, 0]);
+    click(byKey(draw(), "workflows-selection-toolbar-duplicate"), cx);
+    expect(ids(view)).toEqual(["implement-2", "ship-2"]);
+    expect(view.doc.workflow.edges.at(-1)).toEqual({ from: "implement-2", to: "ship-2" });
+    click(byKey(draw(), "workflows-selection-toolbar-delete"), cx);
+    expect(view.doc.workflow.nodes.map((node: { id: string }) => node.id)).toEqual(["start", "implement", "ship"]);
+  });
+
+  test("Lock refuses every edit and still lets the workflow run; Unlock gives it back", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    click(byKey(draw(), "workflows-zoom-bar-lock"), cx);
+    expect(view.doc.workflow.locked).toBe(true);
+    expect(texts(draw())).toContain("Locked: nothing moves or changes");
+    expect(find(draw(), (node) => String(node.key).startsWith("workflows-port-dot-"))).toBeNull();
+    press(byKey(draw(), "workflows-place-ship"), at(810, 10), cx);
+    expect(view.drag).toBeFalsy();
+    expect(find(draw(), (node) => node.key === "workflows-node-toolbar")).toBeNull();
+    view.key({ key: "backspace", modifiers: MODS }, cx);
+    view.order("duplicate", cx);
+    view.openMenu({ kind: "add", at: { x: 10, y: 10 } }, cx);
+    expect(view.menu).toBeNull();
+    expect(view.doc.workflow.nodes).toHaveLength(3);
+    view.runNode("implement", "only", cx);
+    expect(overlays.at(-1).props).toMatchObject({ role: "run", only: "implement" });
+    await saved(cx);
+    expect(readWorkflow("flow").locked).toBe(true);
+    click(byKey(draw(), "workflows-locked-unlock"), cx);
+    expect(view.doc.workflow.locked).toBeUndefined();
+    expect(texts(draw())).not.toContain("Locked: nothing moves or changes");
   });
 });
 

@@ -51,6 +51,19 @@ const problems = (value: unknown) => checkWorkflow(value).join("\n");
 const record = (id: string, status: string, extra = {}) => ({ id, status, attempt: 1, epoch: 0, started: 0, ...extra });
 
 describe("checkWorkflow", () => {
+  test("groups name steps that exist, each step in one group, and locked is true or false", () => {
+    const base = { nodes: [{ id: "start", start: {} }, { id: "a", run: ["x"] }, { id: "b", run: ["y"] }], edges: [{ from: "start", to: "a" }, { from: "a", to: "b" }] };
+    expect(checkWorkflow({ ...base, locked: true, groups: [{ id: "g", title: "Pair", nodes: ["a", "b"] }] })).toEqual([]);
+    expect(checkWorkflow({ ...base, locked: "yes", groups: [{ id: "g", nodes: ["a", "zzz"] }, { id: "g", nodes: ["a"] }, { nodes: ["b"] }, { id: "h", nodes: [] }] })).toEqual([
+      'group "g": there is no step "zzz"',
+      'two groups are called "g"',
+      'step "a" is in two groups, "g" and "g"',
+      "group 3 needs an id",
+      'group "h": nodes must list at least one step',
+      "locked must be true or false",
+    ]);
+  });
+
   test("the implement-review example is valid", () => {
     expect(parseWorkflow(fixture("implement-review.json"))).toMatchObject({ ok: true });
   });

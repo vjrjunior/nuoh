@@ -107,6 +107,9 @@ describe("apply", () => {
 
     expect(keys()["mod:nuoh-workflows"]).toEqual({
       "cmd-d": "nuoh-workflows.duplicate",
+      "cmd-a": "nuoh-workflows.select-all",
+      "cmd-g": "nuoh-workflows.group",
+      "cmd-shift-g": "nuoh-workflows.ungroup",
       "cmd-=": "nuoh-workflows.zoom-in",
       "cmd-+": "nuoh-workflows.zoom-in",
       "cmd--": "nuoh-workflows.zoom-out",

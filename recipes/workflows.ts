@@ -25,7 +25,7 @@ export const workflowsView: Recipe = {
         { id: "workflows-body", type: "block", content: view("body") },
       ],
     });
-    modKeys[WORKFLOWS] = { "cmd-d": "duplicate", "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
+    modKeys[WORKFLOWS] = { "cmd-d": "duplicate", "cmd-a": "select-all", "cmd-g": "group", "cmd-shift-g": "ungroup", "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
     const views = (findNode(layout, "rail").content as { props: { views: { id: string }[] } }).props.views;
     views.splice(views.findIndex((entry) => entry.id === WORKSPACE) + 1, 0, { id: WORKFLOWS, label: "Workflows", icon: "route" });
     const worker = { id: WORKER, content: { mod: WORKER, props: { repo, bun, open: { stack: VIEWS, child: WORKFLOWS } } }, edge: "left", align: "end" };

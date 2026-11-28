@@ -7,7 +7,7 @@ export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
 const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
-const TOP_ORDER = ["title", "about", "inputs", "worktree", "nodes", "edges"];
+const TOP_ORDER = ["title", "about", "inputs", "worktree", "locked", "nodes", "edges", "groups"];
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
 export const ADD_KINDS = [
@@ -118,8 +118,116 @@ export function moveNode(workflow, id, at) {
   return { ...workflow, nodes: workflow.nodes.map((node) => (node.id === id ? { ...node, at: [snap(at.x), snap(at.y)] } : node)) };
 }
 
-export function placeAll(workflow, places) {
-  return { ...workflow, nodes: workflow.nodes.map((node) => (places[node.id] ? { ...node, at: [snap(places[node.id].x), snap(places[node.id].y)] } : node)) };
+export function placeAll(workflow, places, exact = {}) {
+  const x = (value) => (exact.x ? Math.round(value) : snap(value));
+  const y = (value) => (exact.y ? Math.round(value) : snap(value));
+  return { ...workflow, nodes: workflow.nodes.map((node) => (places[node.id] ? { ...node, at: [x(places[node.id].x), y(places[node.id].y)] } : node)) };
+}
+
+function withoutGroupMembers(groups, ids) {
+  const gone = new Set(ids);
+  const kept = (groups ?? []).map((group) => ({ ...group, nodes: group.nodes.filter((id) => !gone.has(id)) })).filter((group) => group.nodes.length);
+  return kept;
+}
+
+function setGroups(workflow, groups) {
+  const next = { ...workflow };
+  if (groups.length) next.groups = groups;
+  else delete next.groups;
+  return next;
+}
+
+export function removeNodes(workflow, ids) {
+  const gone = new Set(ids.filter((id) => nodeKind(workflow.nodes.find((node) => node.id === id)) !== "start"));
+  if (!gone.size) return workflow;
+  const next = { ...workflow, nodes: workflow.nodes.filter((node) => !gone.has(node.id)), edges: workflow.edges.filter((edge) => !gone.has(edge.from) && !gone.has(edge.to)) };
+  return setGroups(next, withoutGroupMembers(workflow.groups, [...gone]));
+}
+
+export function duplicateNodes(workflow, ids, secret = () => null) {
+  let next = workflow;
+  const made = new Map();
+  for (const id of ids) {
+    const copy = duplicateNode(next, id, secret());
+    if (copy.id) {
+      made.set(id, copy.id);
+      next = copy.workflow;
+    }
+  }
+  const inside = workflow.edges.filter((edge) => made.has(edge.from) && made.has(edge.to)).map((edge) => ({ ...edge, from: made.get(edge.from), to: made.get(edge.to) }));
+  return { workflow: { ...next, edges: [...next.edges, ...inside] }, ids: [...made.values()] };
+}
+
+export const ALIGN = [
+  { id: "left", icon: "align-horizontal-justify-start", label: "Left edges" },
+  { id: "center", icon: "align-horizontal-justify-center", label: "Centres, across" },
+  { id: "right", icon: "align-horizontal-justify-end", label: "Right edges" },
+  { id: "top", icon: "align-vertical-justify-start", label: "Top edges" },
+  { id: "middle", icon: "align-vertical-justify-center", label: "Middles, down" },
+  { id: "bottom", icon: "align-vertical-justify-end", label: "Bottom edges" },
+  { id: "across", icon: "align-horizontal-space-between", label: "Spread across" },
+  { id: "down", icon: "align-vertical-space-between", label: "Spread down" },
+];
+
+export function alignNodes(workflow, ids, how, boxes) {
+  const list = ids.map((id) => ({ id, ...boxes[id] })).filter((box) => box.w != null);
+  if (list.length < 2) return workflow;
+  const left = Math.min(...list.map((box) => box.x));
+  const right = Math.max(...list.map((box) => box.x + box.w));
+  const top = Math.min(...list.map((box) => box.y));
+  const bottom = Math.max(...list.map((box) => box.y + box.h));
+  const places = {};
+  const spread = (axis, size, start, end) => {
+    const sorted = [...list].sort((a, b) => a[axis] - b[axis]);
+    const gap = (end - start - sorted.reduce((sum, box) => sum + box[size], 0)) / (sorted.length - 1);
+    let at = start;
+    for (const box of sorted) {
+      places[box.id] = axis === "x" ? { x: at, y: box.y } : { x: box.x, y: at };
+      at += box[size] + gap;
+    }
+  };
+  if (how === "across") spread("x", "w", left, right);
+  else if (how === "down") spread("y", "h", top, bottom);
+  else
+    for (const box of list) {
+      const x = how === "left" ? left : how === "center" ? (left + right) / 2 - box.w / 2 : how === "right" ? right - box.w : box.x;
+      const y = how === "top" ? top : how === "middle" ? (top + bottom) / 2 - box.h / 2 : how === "bottom" ? bottom - box.h : box.y;
+      places[box.id] = { x, y };
+    }
+  return placeAll(workflow, places, { x: true, y: true });
+}
+
+export function groupNodes(workflow, ids, title = null) {
+  const members = ids.filter((id) => workflow.nodes.some((node) => node.id === id));
+  if (!members.length) return { workflow, id: null };
+  const taken = new Set((workflow.groups ?? []).map((group) => group.id));
+  let n = 1;
+  while (taken.has(`group-${n}`)) n += 1;
+  const id = `group-${n}`;
+  const groups = [...withoutGroupMembers(workflow.groups, members), { id, title: title ?? `Group ${n}`, nodes: members }];
+  return { workflow: setGroups(workflow, groups), id };
+}
+
+export function ungroupNodes(workflow, ids) {
+  const hit = new Set(ids);
+  return setGroups(workflow, (workflow.groups ?? []).filter((group) => !group.nodes.some((id) => hit.has(id))));
+}
+
+export function renameGroup(workflow, id, title) {
+  const text = String(title).trim();
+  if (!text) return workflow;
+  return setGroups(workflow, (workflow.groups ?? []).map((group) => (group.id === id ? { ...group, title: text } : group)));
+}
+
+export function groupOf(workflow, id) {
+  return (workflow.groups ?? []).find((group) => group.nodes.includes(id)) ?? null;
+}
+
+export function setLocked(workflow, locked) {
+  const next = { ...workflow };
+  if (locked) next.locked = true;
+  else delete next.locked;
+  return next;
 }
 
 export function connectProblem(workflow, from, to, branch) {
@@ -167,9 +275,7 @@ export function setLoopMax(workflow, index, max) {
 }
 
 export function removeNode(workflow, id) {
-  const node = workflow.nodes.find((one) => one.id === id);
-  if (!node || nodeKind(node) === "start") return workflow;
-  return { ...workflow, nodes: workflow.nodes.filter((one) => one.id !== id), edges: workflow.edges.filter((edge) => edge.from !== id && edge.to !== id) };
+  return removeNodes(workflow, [id]);
 }
 
 export function duplicateNode(workflow, id, secret = null) {
@@ -198,7 +304,9 @@ export function renameNode(workflow, from, to) {
     return next;
   });
   const edges = workflow.edges.map((edge) => ({ ...edge, from: edge.from === from ? id : edge.from, to: edge.to === from ? id : edge.to }));
-  return { workflow: { ...workflow, nodes, edges } };
+  const renamed = { ...workflow, nodes, edges };
+  if (workflow.groups) renamed.groups = workflow.groups.map((group) => ({ ...group, nodes: group.nodes.map((one) => (one === from ? id : one)) }));
+  return { workflow: renamed };
 }
 
 export function splitArgs(text) {

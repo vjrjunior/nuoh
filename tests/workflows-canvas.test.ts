@@ -11,6 +11,11 @@ import {
   FIT_MARGIN,
   fit,
   freeSpot,
+  GROUP,
+  groupBoxes,
+  guides,
+  rectOf,
+  touching,
   fromMinimap,
   gridLines,
   hitEdge,
@@ -196,5 +201,29 @@ describe("placing nodes", () => {
     const centre = toWorld({ x: 500, y: 350 }, moved);
     expect(centre.x).toBeCloseTo(500);
     expect(centre.y).toBeCloseTo(100);
+  });
+});
+
+describe("selecting and lining up", () => {
+  test("a group's box wraps its steps with a margin and room for its title", () => {
+    const places = { a: { x: 0, y: 0 }, b: { x: 400, y: 100 } };
+    expect(groupBoxes([{ id: "g", title: "Pair", nodes: ["a", "b", "gone"] }], places, { a: 120, b: 80 })).toEqual([{ id: "g", title: "Pair", nodes: ["a", "b", "gone"], x: -GROUP.pad, y: -GROUP.pad - GROUP.title, w: 700 + 2 * GROUP.pad, h: 180 + 2 * GROUP.pad + GROUP.title }]);
+    expect(groupBoxes([{ id: "g", nodes: ["gone"] }], places, {})).toEqual([]);
+  });
+
+  test("the marquee picks what it touches, from either corner", () => {
+    const boxes = { a: { x: 0, y: 0, w: 300, h: 100 }, b: { x: 400, y: 0, w: 300, h: 100 } };
+    expect(touching(rectOf({ x: 350, y: 50 }, { x: 290, y: 200 }), boxes)).toEqual(["a"]);
+    expect(touching(rectOf({ x: -10, y: -10 }, { x: 800, y: 20 }), boxes)).toEqual(["a", "b"]);
+    expect(touching(rectOf({ x: 320, y: 0 }, { x: 380, y: 300 }), boxes)).toEqual([]);
+  });
+
+  test("a guide shows within 6 screen pixels of an edge or a centre and says how far to move", () => {
+    const others = [{ x: 0, y: 0, w: 300, h: 100 }];
+    const near = guides({ x: 4, y: 300, w: 300, h: 60 }, others, 1);
+    expect(near).toEqual({ dx: -4, dy: 0, lines: [{ axis: "x", at: 0, from: 0, to: 360 }] });
+    expect(guides({ x: 500, y: 23, w: 300, h: 60 }, others, 1)).toEqual({ dx: 0, dy: -3, lines: [{ axis: "y", at: 50, from: 0, to: 800 }] });
+    expect(guides({ x: 9, y: 300, w: 300, h: 60 }, others, 1).lines).toEqual([]);
+    expect(guides({ x: 9, y: 300, w: 300, h: 60 }, others, 0.5).dx).toBe(-9);
   });
 });

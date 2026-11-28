@@ -2,11 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { checkWorkflow } from "../lib/workflow.js";
 import {
   addNode,
+  alignNodes,
   answerText,
   blank,
   connect,
   duplicateNode,
+  duplicateNodes,
   fileName,
+  groupNodes,
+  groupOf,
   HISTORY,
   history,
   joinArgs,
@@ -18,13 +22,17 @@ import {
   record,
   redo,
   removeNode,
+  removeNodes,
+  renameGroup,
   renameNode,
   serialize,
   setAgent,
   setField,
+  setLocked,
   setLoopMax,
   splitArgs,
   undo,
+  ungroupNodes,
 } from "../mods/workflows/editor.js";
 
 const FLOW = {
@@ -236,5 +244,69 @@ describe("the file", () => {
     expect(checkWorkflow(blank("New workflow"))).toEqual([]);
     expect(fileName("New workflow", ["new-workflow", "new-workflow-2"])).toBe("new-workflow-3");
     expect(fileName("!!!", [])).toBe("workflow");
+  });
+});
+
+describe("several steps at once", () => {
+  const flow = () => ({
+    title: "Pair",
+    nodes: [
+      { id: "start", start: {}, at: [0, 0] },
+      { id: "a", run: ["x"], at: [0, 200] },
+      { id: "b", run: ["y"], at: [400, 240] },
+      { id: "c", run: ["z"], at: [1000, 90] },
+    ],
+    edges: [
+      { from: "start", to: "a" },
+      { from: "a", to: "b" },
+      { from: "b", to: "c" },
+    ],
+  });
+  const boxes = { a: { x: 0, y: 200, w: 300, h: 100 }, b: { x: 400, y: 240, w: 300, h: 60 }, c: { x: 1000, y: 90, w: 300, h: 140 } };
+
+  test("delete takes every step but start, with its connections and its place in a group", () => {
+    const grouped = groupNodes(flow(), ["a", "b"]).workflow;
+    const next = removeNodes(grouped, ["start", "a"]);
+    expect(next.nodes.map((node) => node.id)).toEqual(["start", "b", "c"]);
+    expect(next.edges).toEqual([{ from: "b", to: "c" }]);
+    expect(next.groups).toEqual([{ id: "group-1", title: "Group 1", nodes: ["b"] }]);
+    expect(removeNodes(next, ["b"]).groups).toBeUndefined();
+  });
+
+  test("duplicate copies the steps and the connections between them", () => {
+    const made = duplicateNodes(flow(), ["a", "b"]);
+    expect(made.ids).toEqual(["a-2", "b-2"]);
+    expect(made.workflow.edges.slice(-1)).toEqual([{ from: "a-2", to: "b-2" }]);
+    expect(made.workflow.nodes.find((node) => node.id === "b-2")?.at).toEqual([432, 272]);
+  });
+
+  test("align lines up edges and centres exactly, and spreads with equal gaps", () => {
+    const at = (workflow: { nodes: { id: string; at?: number[] }[] }) => Object.fromEntries(workflow.nodes.filter((node) => node.id !== "start").map((node) => [node.id, node.at]));
+    expect(at(alignNodes(flow(), ["a", "b", "c"], "top", boxes))).toEqual({ a: [0, 90], b: [400, 90], c: [1000, 90] });
+    expect(at(alignNodes(flow(), ["a", "b", "c"], "middle", boxes))).toEqual({ a: [0, 145], b: [400, 165], c: [1000, 125] });
+    expect(at(alignNodes(flow(), ["a", "b", "c"], "bottom", boxes))).toEqual({ a: [0, 200], b: [400, 240], c: [1000, 160] });
+    expect(at(alignNodes(flow(), ["a", "b", "c"], "right", boxes))).toEqual({ a: [1000, 200], b: [1000, 240], c: [1000, 90] });
+    expect(at(alignNodes(flow(), ["a", "b", "c"], "across", boxes))).toEqual({ a: [0, 200], b: [500, 240], c: [1000, 90] });
+    expect(alignNodes(flow(), ["a"], "left", boxes)).toEqual(flow());
+  });
+
+  test("a group takes its steps out of any other group, keeps their names when renamed, and goes away on ungroup", () => {
+    const first = groupNodes(flow(), ["a", "b"], "Build");
+    const second = groupNodes(first.workflow, ["b", "c"]);
+    expect(second.workflow.groups).toEqual([
+      { id: "group-1", title: "Build", nodes: ["a"] },
+      { id: "group-2", title: "Group 2", nodes: ["b", "c"] },
+    ]);
+    expect(groupOf(second.workflow, "c")?.id).toBe("group-2");
+    const renamed = renameNode(renameGroup(second.workflow, "group-2", "  Ship  "), "c", "deploy").workflow;
+    expect(renamed.groups[1]).toEqual({ id: "group-2", title: "Ship", nodes: ["b", "deploy"] });
+    expect(ungroupNodes(renamed, ["b"]).groups).toEqual([{ id: "group-1", title: "Build", nodes: ["a"] }]);
+    expect(checkWorkflow(renamed)).toEqual([]);
+  });
+
+  test("locked is written only when on, after worktree, and groups after the edges", () => {
+    const locked = setLocked(groupNodes(flow(), ["a"]).workflow, true);
+    expect(Object.keys(JSON.parse(serialize(locked)))).toEqual(["title", "locked", "nodes", "edges", "groups"]);
+    expect(Object.hasOwn(setLocked(locked, false), "locked")).toBe(false);
   });
 });

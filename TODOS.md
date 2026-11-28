@@ -398,18 +398,6 @@
 
 ## Workflows
 
-### Select, group and align nodes on the canvas
-
-**What:** A marquee that selects several nodes to move, duplicate or delete together; groups with a title that move as one; Lock, which keeps a workflow from being changed by a stray drag; alignment guides while dragging.
-
-**Why:** Past ten nodes, moving one at a time and lining them up by eye is slow.
-
-**Context:** The selection becomes a set in `main.js`, and `editor.js` takes lists of ids. A group is a box in the file (`groups: [{ title, nodes }]`) that `checkWorkflow` must accept and the runner ignores. Guides compare the dragged node's edges and centre with its neighbours' in `canvas.js`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Animate the canvas
 
 **What:** The camera glides to a step (Fit, Find, the band's "Waiting at ship"), Tidy moves the nodes to their new places, and a bright dot travels along a connection while data goes through it.

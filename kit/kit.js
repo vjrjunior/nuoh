@@ -12,6 +12,14 @@ const STATUS_LABEL = { blocked: "Needs you", working: "Working", done: "Done" };
 const STATUS_FILL = { blocked: "1F", working: "1F", done: "1A" };
 export const ICONS = [
   "activity",
+  "align-horizontal-justify-center",
+  "align-horizontal-justify-end",
+  "align-horizontal-justify-start",
+  "align-horizontal-space-between",
+  "align-vertical-justify-center",
+  "align-vertical-justify-end",
+  "align-vertical-justify-start",
+  "align-vertical-space-between",
   "arrow-left",
   "arrow-up-right",
   "bell",
@@ -52,6 +60,8 @@ export const ICONS = [
   "git-fork",
   "git-pull-request",
   "github",
+  "grip-vertical",
+  "group",
   "hand",
   "image",
   "layers",
@@ -60,6 +70,8 @@ export const ICONS = [
   "list-checks",
   "list-filter",
   "loader-circle",
+  "lock",
+  "lock-open",
   "map",
   "maximize",
   "maximize-2",
@@ -70,6 +82,7 @@ export const ICONS = [
   "mouse-pointer-2",
   "network",
   "panel-left",
+  "pen-line",
   "pin",
   "pin-off",
   "play",
@@ -85,8 +98,11 @@ export const ICONS = [
   "settings",
   "square",
   "square-kanban",
+  "sticky-note",
   "terminal",
   "trash-2",
+  "type",
+  "ungroup",
   "webhook",
   "x",
   "zap",
@@ -1485,7 +1501,7 @@ export function canvasBar(id, { tool = "select", onSelect, onHand, onSearch, onA
     .child(button(`${id}-add`, { label: "Add node", icon: "plus", variant: "primary", size: "lg", stop: true, onClick: onAdd }, t));
 }
 
-export function zoomBar(id, { percent, minimap = false, onOut, onIn, onPercent, onFit, onTidy, onMinimap }, t) {
+export function zoomBar(id, { percent, minimap = false, locked = null, onOut, onIn, onPercent, onFit, onTidy, onMinimap, onLock }, t) {
   return h_flex()
     .id(id)
     .flex_none()
@@ -1518,7 +1534,90 @@ export function zoomBar(id, { percent, minimap = false, onOut, onIn, onPercent, 
     .child(barRule(t))
     .child(barButton(`${id}-fit`, { icon: "maximize", tooltip: "Fit  ⇧1", onClick: onFit }, t))
     .child(barButton(`${id}-tidy`, { icon: "network", tooltip: "Tidy up  ⇧T", onClick: onTidy }, t))
-    .child(barButton(`${id}-map`, { icon: "map", selected: minimap, tooltip: "Minimap", onClick: onMinimap }, t));
+    .child(barButton(`${id}-map`, { icon: "map", selected: minimap, tooltip: "Minimap", onClick: onMinimap }, t))
+    .when(locked != null, (el) => el.child(barRule(t)).child(barButton(`${id}-lock`, { icon: locked ? "lock" : "lock-open", selected: locked, tooltip: locked ? "Unlock" : "Lock", onClick: onLock }, t)));
+}
+
+export function selectionToolbar(id, { count, grouped = false, aligning = false, hot = false, onGroup, onAlign, onDuplicate, onDelete, onDeleteHover }, t) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(34)
+    .px(4)
+    .gap(2)
+    .items_center()
+    .rounded(10)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.foreground + "1F")
+    .shadow_md()
+    .child(div().px(8).text_size(TEXT.base).text_color(t.muted).child(`${count} selected`))
+    .child(barRule(t))
+    .child(barButton(`${id}-group`, { icon: grouped ? "ungroup" : "group", tooltip: grouped ? "Ungroup  ⇧⌘G" : "Group  ⌘G", onClick: onGroup }, t))
+    .child(barButton(`${id}-align`, { icon: "align-horizontal-justify-start", selected: aligning, tooltip: "Align", onClick: onAlign }, t))
+    .child(barButton(`${id}-duplicate`, { icon: "copy-plus", tooltip: "Duplicate  ⌘D", onClick: onDuplicate }, t))
+    .child(barRule(t))
+    .child(
+      h_flex()
+        .id(`${id}-delete`)
+        .size(26)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(7)
+        .when(hot, (el) => el.bg(t.blocked + "1F"))
+        .tooltip("Delete")
+        .on_hover((on, cx) => onDeleteHover?.(on, cx))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => onDelete?.(cx))
+        .child(icon("trash-2", { size: 14, color: t.blocked })),
+    );
+}
+
+export function groupBox(id, { title, w, h, selected = false, onTitleDown }, t, z = 1) {
+  return div()
+    .id(id)
+    .w(w)
+    .h(h)
+    .rounded(14 * z)
+    .bg(t.foreground + "0A")
+    .border_1()
+    .border_color(selected ? t.accent + "66" : t.foreground + "1A")
+    .child(
+      h_flex()
+        .id(`${id}-title`)
+        .absolute()
+        .left(12 * z)
+        .top(8 * z)
+        .h(20 * z)
+        .gap(6 * z)
+        .items_center()
+        .cursor_grab()
+        .on_mouse_down("left", (event, cx) => {
+          cx.stop_propagation();
+          onTitleDown?.(event, cx);
+        })
+        .child(icon("grip-vertical", { size: 12 * z, color: t.dim }))
+        .child(typeof title === "string" ? div().text_size(TEXT.md * z).font_medium().text_color(t.muted).child(title) : title),
+    );
+}
+
+export function lockNotice(id, { onUnlock }, t) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(34)
+    .gap(8)
+    .pl(10)
+    .pr(4)
+    .items_center()
+    .rounded(8)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.accent + "66")
+    .child(icon("lock", { size: 12, color: t.accent }))
+    .child(div().text_size(TEXT.base).text_color(t.foreground).child("Locked: nothing moves or changes"))
+    .child(button(`${id}-unlock`, { label: "Unlock", variant: "ghost", size: "sm", stop: true, onClick: onUnlock }, t));
 }
 
 export const MINIMAP = { width: 200, height: 128 };
