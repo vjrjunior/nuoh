@@ -434,18 +434,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Notes and shapes on the canvas
-
-**What:** Sticky notes, free text, rectangles and ink on the canvas, saved with the workflow and ignored by the runner.
-
-**Why:** A workflow someone else reads needs its why written next to its steps.
-
-**Context:** A `notes` list in the file, kept by `checkWorkflow`; the design system draws them first.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Typed ports
 
 **What:** Ports that carry an image or a file as well as text, drawn by type, with a connection refused when the types don't match.

@@ -1481,7 +1481,82 @@ export function nodeToolbar(id, { answer = false, answerLabel = "Answer fields",
     );
 }
 
-export function canvasBar(id, { tool = "select", onSelect, onHand, onSearch, onAdd }, t) {
+export const NOTE_TOOLS = [
+  { id: "note", icon: "sticky-note", tooltip: "Note  N" },
+  { id: "text", icon: "type", tooltip: "Text  T" },
+  { id: "rect", icon: "square", tooltip: "Rectangle  R" },
+  { id: "pen", icon: "pen-line", tooltip: "Pen  P" },
+];
+
+export function noteTone(tone, t) {
+  const color = t[tone] ?? t.accent;
+  return { color, fill: tone === "muted" ? t.foreground + "0F" : color + "1F", line: color + "66" };
+}
+
+export function stickyNote(id, { text, tone = "accent", w, h, selected = false, editor = null }, t, z = 1) {
+  const look = noteTone(tone, t);
+  return v_flex()
+    .id(id)
+    .w(w)
+    .h(h)
+    .p(10 * z)
+    .rounded(8 * z)
+    .bg(look.fill)
+    .border_1()
+    .border_color(selected ? t.accent : look.line)
+    .when(selected, (el) => el.border_2())
+    .child(editor ?? div().w_full().text_size(TEXT.base * z).line_height(17 * z).text_color(text ? t.foreground : t.dim).child(text || "Write a note"));
+}
+
+export function noteToolbar(id, { tone = "accent", hot = false, onTone, onDuplicate, onDelete, onDeleteHover }, t) {
+  const tones = ["accent", "working", "done", "blocked", "muted"];
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(34)
+    .px(6)
+    .gap(4)
+    .items_center()
+    .rounded(10)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.foreground + "1F")
+    .shadow_md()
+    .children(
+      tones.map((one) =>
+        h_flex()
+          .id(`${id}-tone-${one}`)
+          .size(22)
+          .items_center()
+          .justify_center()
+          .rounded(11)
+          .when(one === tone, (el) => el.border_1().border_color(t.foreground + "66"))
+          .tooltip(one)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => onTone?.(one, cx))
+          .child(div().size(14).rounded(7).bg(noteTone(one, t).color)),
+      ),
+    )
+    .child(barRule(t))
+    .child(barButton(`${id}-duplicate`, { icon: "copy-plus", tooltip: "Duplicate  ⌘D", onClick: onDuplicate }, t))
+    .child(
+      h_flex()
+        .id(`${id}-delete`)
+        .size(26)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(7)
+        .when(hot, (el) => el.bg(t.blocked + "1F"))
+        .tooltip("Delete")
+        .on_hover((on, cx) => onDeleteHover?.(on, cx))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => onDelete?.(cx))
+        .child(icon("trash-2", { size: 14, color: hot ? t.blocked : t.muted })),
+    );
+}
+
+export function canvasBar(id, { tool = "select", onSelect, onHand, onTool, onSearch, onAdd }, t) {
   return h_flex()
     .id(id)
     .flex_none()
@@ -1496,6 +1571,7 @@ export function canvasBar(id, { tool = "select", onSelect, onHand, onSearch, onA
     .shadow_lg()
     .child(barButton(`${id}-select`, { icon: "mouse-pointer-2", selected: tool === "select", tooltip: "Select  V", onClick: onSelect, size: 34, iconSize: 16 }, t))
     .child(barButton(`${id}-hand`, { icon: "hand", selected: tool === "hand", tooltip: "Hand  H", onClick: onHand, size: 34, iconSize: 16 }, t))
+    .when(onTool != null, (el) => el.children(NOTE_TOOLS.map((one) => barButton(`${id}-${one.id}`, { icon: one.icon, selected: tool === one.id, tooltip: one.tooltip, onClick: (cx) => onTool(one.id, cx), size: 34, iconSize: 16 }, t))))
     .child(barButton(`${id}-search`, { icon: "search", tooltip: "Search  ⌘F", onClick: onSearch, size: 34, iconSize: 16 }, t))
     .child(barRule(t, 20))
     .child(button(`${id}-add`, { label: "Add node", icon: "plus", variant: "primary", size: "lg", stop: true, onClick: onAdd }, t));

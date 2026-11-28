@@ -18,6 +18,8 @@ import {
   lockNotice,
   menuItem,
   minimap,
+  noteTone,
+  noteToolbar,
   nodeButton,
   nodeField,
   nodeResult,
@@ -32,6 +34,7 @@ import {
   port,
   refusal,
   selectionToolbar,
+  stickyNote,
   TEXT,
   taskRow,
   textareaField,
@@ -41,7 +44,7 @@ import {
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
-import { bounds, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, outPort, rectOf, toScreen } from "./canvas.js";
+import { bounds, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, ago, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
@@ -400,9 +403,9 @@ function portAt(key, point, state, handlers, z, t) {
 export function groupLayer(view, scene, t) {
   const z = scene.camera.z;
   const places = view.drag?.moved ? { ...scene.places, ...Object.fromEntries(Object.keys(view.drag.from).map((id) => [id, view.dragging(id)])) } : scene.places;
-  return groupBoxes(scene.workflow.groups, places, scene.heights).map((box) => {
+  return groupBoxes(scene.workflow.groups, places, scene.heights, noteBoxes(scene.workflow.notes, (id) => view.noteOffset(id))).map((box) => {
     const at = toScreen(box, scene.camera);
-    const selected = box.nodes.every((id) => view.sel.nodes.includes(id));
+    const selected = box.nodes.every((id) => view.selected().includes(id));
     const title = view.renamingGroup === box.id ? div().w(160 * z).child(input(view.groupState, t, { height: 18 * z })) : box.title;
     return div()
       .id(`workflows-group-${box.id}`)
@@ -411,6 +414,83 @@ export function groupLayer(view, scene, t) {
       .top(at.y)
       .child(groupBox(`workflows-group-box-${box.id}`, { title, w: box.w * z, h: box.h * z, selected, onTitleDown: (event, cx) => view.pressGroup(box.id, event, cx) }, t, z));
   });
+}
+
+function noteHolder(view, id, at, el) {
+  return div()
+    .id(`workflows-note-${id}`)
+    .absolute()
+    .left(at.x)
+    .top(at.y)
+    .on_mouse_down("left", (event, cx) => {
+      cx.stop_propagation();
+      view.pressNote(id, event, cx);
+    })
+    .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
+    .child(el);
+}
+
+function inkPath(points, color, z, camera) {
+  let builder = PathBuilder.stroke(2 * z);
+  points.forEach(([x, y], index) => {
+    const at = toScreen({ x, y }, camera);
+    builder = index ? builder.line_to(at.x, at.y) : builder.move_to(at.x, at.y);
+  });
+  return window.paint_path(builder.build(), color).absolute().left(0).top(0).size_full();
+}
+
+export function shapeLayer(view, scene, t) {
+  const z = scene.camera.z;
+  const boxes = noteBoxes(scene.workflow.notes, (id) => view.noteOffset(id));
+  const out = [];
+  for (const note of scene.workflow.notes ?? []) {
+    if (note.kind !== "rect" && note.kind !== "ink") continue;
+    const box = boxes[note.id];
+    const look = noteTone(note.tone, t);
+    const selected = view.sel.notes.includes(note.id);
+    const at = toScreen(box, scene.camera);
+    if (note.kind === "rect") {
+      out.push(noteHolder(view, note.id, at, div().id(`workflows-rect-${note.id}`).w(box.w * z).h(box.h * z).rounded(8 * z).border_color(selected ? t.accent : look.color + "99").when(selected, (el) => el.border_2()).when(!selected, (el) => el.border_1())));
+      continue;
+    }
+    const delta = view.noteOffset(note.id) ?? { x: 0, y: 0 };
+    out.push(inkPath(note.points.map(([x, y]) => [x + delta.x, y + delta.y]), selected ? t.accent : look.color, z, scene.camera));
+    out.push(noteHolder(view, note.id, at, div().id(`workflows-ink-${note.id}`).w(Math.max(box.w * z, 8)).h(Math.max(box.h * z, 8))));
+  }
+  if (view.shape) {
+    const rect = rectOf(view.shape.from, view.shape.to);
+    const at = toScreen(rect, scene.camera);
+    out.push(div().id("workflows-drawing-rect").absolute().left(at.x).top(at.y).w(rect.w * z).h(rect.h * z).rounded(8 * z).border_1().border_color(t.accent));
+  }
+  if (view.ink?.points.length > 1) out.push(inkPath(view.ink.points, t.accent, z, scene.camera));
+  return out;
+}
+
+export function noteLayer(view, scene, t) {
+  const z = scene.camera.z;
+  const boxes = noteBoxes(scene.workflow.notes, (id) => view.noteOffset(id));
+  return (scene.workflow.notes ?? [])
+    .filter((note) => note.kind === "note" || note.kind === "text")
+    .map((note) => {
+      const box = boxes[note.id];
+      const at = toScreen(box, scene.camera);
+      const selected = view.sel.notes.includes(note.id);
+      const editing = view.editingNote === note.id;
+      if (note.kind === "note") {
+        const editor = editing ? textareaField(view.noteState, t, { z, focused: true }) : null;
+        return noteHolder(view, note.id, at, stickyNote(`workflows-sticky-${note.id}`, { text: note.text ?? "", tone: note.tone ?? "accent", w: box.w * z, h: box.h * z, selected, editor }, t, z));
+      }
+      const look = noteTone(note.tone ?? "muted", t);
+      const body = editing
+        ? div().w(Math.max(box.w, 200) * z).child(textareaField(view.noteState, t, { z, focused: true }))
+        : v_flex()
+            .id(`workflows-text-${note.id}`)
+            .px(2 * z)
+            .rounded(4 * z)
+            .when(selected, (el) => el.border_1().border_color(t.accent))
+            .children(String(note.text ?? "").split("\n").map((line) => div().h(TEXT_LINE * z).text_size(16 * z).font_semibold().text_color(note.tone ? look.color : t.foreground).child(line)));
+      return noteHolder(view, note.id, at, body);
+    });
 }
 
 export function overLayer(view, scene, t) {
@@ -457,13 +537,51 @@ export function portLayer(view, scene, t) {
   return out;
 }
 
+function selectionBox(view, scene) {
+  const notes = noteBoxes(scene.workflow.notes);
+  const boxes = [...view.sel.nodes.filter((id) => scene.places[id]).map((id) => ({ ...scene.places[id], w: NODE_W, h: scene.heights[id] ?? 0 })), ...view.sel.notes.filter((id) => notes[id]).map((id) => notes[id])];
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+}
+
+function noteToolbarLayer(view, scene, t) {
+  if (view.drag?.moved || view.marquee || view.editingNote) return null;
+  const id = view.sel.notes[0];
+  const note = (scene.workflow.notes ?? []).find((one) => one.id === id);
+  const box = selectionBox(view, scene);
+  if (!note || !box) return null;
+  const at = toScreen(box, scene.camera);
+  return div()
+    .id("workflows-note-bar")
+    .absolute()
+    .left(at.x + (box.w * scene.camera.z) / 2 - 110)
+    .top(Math.max(8, at.y - 44))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .child(
+      noteToolbar(
+        "workflows-note-toolbar",
+        {
+          tone: note.tone ?? (note.kind === "text" ? "muted" : "accent"),
+          hot: view.deleteHot,
+          onTone: (tone, cx) => view.toneNotes(tone, cx),
+          onDuplicate: (cx) => view.duplicate(cx),
+          onDelete: (cx) => view.remove(cx),
+          onDeleteHover: (on, cx) => view.hotDelete(on, cx),
+        },
+        t,
+      ),
+    );
+}
+
 function selectionLayer(view, scene, t) {
   if (view.drag?.moved || view.marquee) return null;
   const z = scene.camera.z;
-  const box = bounds(view.sel.nodes.map((id) => ({ id })), scene.places, scene.heights);
+  const box = selectionBox(view, scene);
   if (!box) return null;
   const groups = scene.workflow.groups ?? [];
-  const grouped = view.sel.nodes.every((id) => groups.some((group) => group.nodes.includes(id)));
+  const grouped = view.selected().every((id) => groups.some((group) => group.nodes.includes(id)));
   const at = toScreen(box, scene.camera);
   const left = at.x + (box.w * z) / 2 - SELECTION_W / 2;
   const top = Math.max(8, at.y - 44 - (grouped ? (GROUP.pad + GROUP.title) * z : 0));
@@ -477,7 +595,7 @@ function selectionLayer(view, scene, t) {
       selectionToolbar(
         "workflows-selection-toolbar",
         {
-          count: view.sel.nodes.length,
+          count: view.selected().length,
           grouped,
           aligning: view.menu?.kind === "align",
           hot: view.deleteHot,
@@ -494,7 +612,8 @@ function selectionLayer(view, scene, t) {
 
 export function toolbarLayer(view, scene, t) {
   if (view.isLocked()) return null;
-  if (view.sel.nodes.length > 1) return selectionLayer(view, scene, t);
+  if (view.selected().length > 1) return selectionLayer(view, scene, t);
+  if (view.sel.notes.length === 1) return noteToolbarLayer(view, scene, t);
   const id = view.sel.node;
   const node = id ? (scene.workflow.nodes ?? []).find((one) => one.id === id) : null;
   if (!node || view.drag?.moved || view.renaming || nodeKind(node) === "start") return null;
@@ -713,6 +832,7 @@ export function barsLayer(view, scene, t) {
                 tool: view.tool,
                 onSelect: (cx) => view.setTool("select", cx),
                 onHand: (cx) => view.setTool("hand", cx),
+                onTool: (tool, cx) => view.setTool(tool, cx),
                 onSearch: (cx) => view.openMenu({ kind: "find", at: { x: scene.viewport.width / 2 - MENU_W / 2, y: scene.viewport.height - 370 } }, cx),
                 onAdd: (cx) => view.openMenu({ kind: "add", fromBar: true, at: { x: scene.viewport.width / 2 - MENU_W / 2, y: scene.viewport.height - 320 } }, cx),
               },

@@ -5,10 +5,11 @@ import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, 
 import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { spaceColor } from "../../lib/space-colors.js";
 import { agentTerminal, DEFAULT_BRANCH, FINAL, isTrigger, nodeKind } from "../../lib/workflow.js";
-import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noticesLayer, overLayer, portLayer, toolbarLayer } from "./board.js";
-import { bounds, boxesOf, clampZoom, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
+import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
+import { bounds, boxesOf, clampZoom, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
   addNode,
+  addNote,
   alignNodes,
   answerText,
   blank,
@@ -16,17 +17,20 @@ import {
   connectProblem,
   disconnect,
   duplicateNodes,
+  duplicateNotes,
   fileName,
   groupNodes,
   history,
   joinArgs,
   modelOf,
   moveNode,
+  moveNotes,
   parseAnswer,
   placeAll,
   record,
   redo,
   removeNodes,
+  removeNotes,
   renameGroup,
   renameNode,
   serialize,
@@ -34,6 +38,7 @@ import {
   setField,
   setLocked,
   setLoopMax,
+  setNote,
   setWorktree,
   splitArgs,
   undo,
@@ -232,6 +237,12 @@ export default class Workflows extends View {
     this.renameState = InputState.new({ placeholder: "Step name" });
     this.renameState.on("submit", (_e, cx) => this.finishRename(cx));
     this.renameState.on("blur", (_e, cx) => this.renaming && this.finishRename(cx));
+    this.noteState = TextareaState.new({ placeholder: "Write a note", rows: 4 });
+    this.noteState.on("focus", (_e, cx) => {
+      this.typing = "note";
+      cx.notify();
+    });
+    this.noteState.on("blur", (_e, cx) => this.editingNote && this.finishNote(cx));
     this.groupState = InputState.new({ placeholder: "Group name" });
     this.groupState.on("submit", (_e, cx) => this.finishGroupRename(cx));
     this.groupState.on("blur", (_e, cx) => this.renamingGroup && this.finishGroupRename(cx));
@@ -961,8 +972,10 @@ export default class Workflows extends View {
         [
           gridLayer(scene.viewport, scene.camera, t),
           ...groupLayer(this, scene, t),
+          ...shapeLayer(this, scene, t),
           ...edges.paths,
           ...edges.badges,
+          ...noteLayer(this, scene, t),
           ...nodeLayer(this, scene, t),
           ...portLayer(this, scene, t),
           ...overLayer(this, scene, t),
@@ -1281,7 +1294,8 @@ export default class Workflows extends View {
 
   afterHistory(cx) {
     const ids = new Set(this.doc.workflow.nodes.map((node) => node.id));
-    this.select(this.sel.nodes.filter((id) => ids.has(id)), this.sel.edge != null && this.doc.workflow.edges[this.sel.edge] ? this.sel.edge : null);
+    const notes = new Set((this.doc.workflow.notes ?? []).map((note) => note.id));
+    this.select(this.sel.nodes.filter((id) => ids.has(id)), this.sel.edge != null && this.doc.workflow.edges[this.sel.edge] ? this.sel.edge : null, this.sel.notes.filter((id) => notes.has(id)));
     this.doc.dirty = true;
     this.syncFields();
     this.schedule(cx);
@@ -1332,13 +1346,24 @@ export default class Workflows extends View {
       this.selectEdge(hit, cx);
       return;
     }
+    const world = toWorld(point, camera);
     if (this.tool === "hand" || this.spaceHeld) {
       this.select();
       this.pan = { from: point, camera, button: "left" };
+    } else if ((this.tool === "note" || this.tool === "text") && !this.isLocked()) {
+      const id = this.makeNote(this.tool, world, {}, cx);
+      this.tool = "select";
+      if (id) this.editNote(id, cx);
+    } else if (this.tool === "rect" && !this.isLocked()) {
+      this.select();
+      this.shape = { from: world, to: world };
+    } else if (this.tool === "pen" && !this.isLocked()) {
+      this.select();
+      this.ink = { points: [[world.x, world.y]] };
     } else {
       const add = Boolean(event.modifiers?.shift);
       if (!add) this.select();
-      this.marquee = { from: point, to: point, base: add ? [...this.sel.nodes] : [] };
+      this.marquee = { from: point, to: point, base: add ? [...this.sel.nodes] : [], baseNotes: add ? [...this.sel.notes] : [] };
     }
     cx.notify();
   }
@@ -1351,8 +1376,83 @@ export default class Workflows extends View {
     cx.notify();
   }
 
-  select(nodes = [], edge = null) {
-    this.sel = { node: nodes.length === 1 ? nodes[0] : null, edge, nodes };
+  select(nodes = [], edge = null, notes = []) {
+    this.sel = { node: nodes.length === 1 && !notes.length ? nodes[0] : null, edge, nodes, notes };
+  }
+
+  selected() {
+    return [...this.sel.nodes, ...this.sel.notes];
+  }
+
+  splitIds(ids) {
+    const notes = new Set((this.doc.workflow.notes ?? []).map((note) => note.id));
+    return { nodes: ids.filter((id) => !notes.has(id)), notes: ids.filter((id) => notes.has(id)) };
+  }
+
+  noteOffset(id) {
+    return this.drag?.moved && this.drag.notes.includes(id) ? this.drag.delta : null;
+  }
+
+  pressNote(id, event, cx) {
+    this.handle?.focus();
+    const point = this.local(event);
+    this.menu = null;
+    if (this.renaming) this.finishRename(cx);
+    if (this.tool === "hand" || this.spaceHeld) {
+      this.pan = { from: point, camera: this.camera ?? this.lastScene.camera, button: "left" };
+      return;
+    }
+    if (event.modifiers?.shift) {
+      this.select(this.sel.nodes, null, this.sel.notes.includes(id) ? this.sel.notes.filter((one) => one !== id) : [...this.sel.notes, id]);
+      cx.notify();
+      return;
+    }
+    const note = (this.doc.workflow.notes ?? []).find((one) => one.id === id);
+    if (event.click_count >= 2 && !this.isLocked() && (note?.kind === "note" || note?.kind === "text")) {
+      this.select([], null, [id]);
+      this.editNote(id, cx);
+      return;
+    }
+    const many = this.selected().length > 1 && this.sel.notes.includes(id);
+    if (!many) this.select([], null, [id]);
+    if (!this.isLocked()) this.startDrag(null, this.sel.nodes, point, this.sel.notes);
+    cx.notify();
+  }
+
+  editNote(id, cx) {
+    const note = (this.doc.workflow.notes ?? []).find((one) => one.id === id);
+    if (!note || this.isLocked()) return;
+    this.editingNote = id;
+    this.noteState.set_value(note.text ?? "");
+    this.noteState.focus();
+    cx.notify();
+  }
+
+  finishNote(cx) {
+    const id = this.editingNote;
+    if (!id) return;
+    this.editingNote = null;
+    this.typing = null;
+    const note = (this.doc.workflow.notes ?? []).find((one) => one.id === id);
+    const text = this.noteState.value();
+    if (note && text !== (note.text ?? "")) this.commit(setNote(this.doc.workflow, id, { text }), cx);
+    this.handle?.focus();
+    cx.notify();
+  }
+
+  toneNotes(tone, cx) {
+    if (this.isLocked()) return;
+    let next = this.doc.workflow;
+    for (const id of this.sel.notes) next = setNote(next, id, { tone });
+    this.commit(next, cx);
+  }
+
+  makeNote(kind, world, extra, cx) {
+    if (this.isLocked()) return null;
+    const made = addNote(this.doc.workflow, kind, world, extra);
+    this.commit(made.workflow, cx);
+    this.select([], null, [made.id]);
+    return made.id;
   }
 
   isLocked() {
@@ -1365,25 +1465,29 @@ export default class Workflows extends View {
   }
 
   selectAll(cx) {
-    this.select(this.doc.workflow.nodes.map((node) => node.id));
+    this.select(
+      this.doc.workflow.nodes.map((node) => node.id),
+      null,
+      (this.doc.workflow.notes ?? []).map((note) => note.id),
+    );
     cx.notify();
   }
 
   group(cx) {
-    if (this.isLocked() || !this.sel.nodes.length) return;
-    const made = groupNodes(this.doc.workflow, this.sel.nodes);
+    if (this.isLocked() || !this.selected().length) return;
+    const made = groupNodes(this.doc.workflow, this.selected());
     if (made.id) this.commit(made.workflow, cx);
   }
 
   ungroup(cx) {
     if (this.isLocked()) return;
-    const next = ungroupNodes(this.doc.workflow, this.sel.nodes);
+    const next = ungroupNodes(this.doc.workflow, this.selected());
     if ((next.groups ?? []).length !== (this.doc.workflow.groups ?? []).length) this.commit(next, cx);
   }
 
   toggleGroup(cx) {
     const groups = this.doc.workflow.groups ?? [];
-    const grouped = this.sel.nodes.length > 0 && this.sel.nodes.every((id) => groups.some((group) => group.nodes.includes(id)));
+    const grouped = this.selected().length > 0 && this.selected().every((id) => groups.some((group) => group.nodes.includes(id)));
     if (grouped) this.ungroup(cx);
     else this.group(cx);
   }
@@ -1407,8 +1511,9 @@ export default class Workflows extends View {
       cx.notify();
       return;
     }
-    this.select(group.nodes);
-    if (!this.isLocked()) this.startDrag(group.nodes[0], group.nodes, this.local(event));
+    const parts = this.splitIds(group.nodes);
+    this.select(parts.nodes, null, parts.notes);
+    if (!this.isLocked()) this.startDrag(parts.nodes[0] ?? null, parts.nodes, this.local(event), parts.notes);
     cx.notify();
   }
 
@@ -1421,9 +1526,9 @@ export default class Workflows extends View {
     cx.notify();
   }
 
-  startDrag(id, ids, point) {
+  startDrag(id, ids, point, notes = []) {
     const places = this.lastScene.places;
-    this.drag = { id, ids, from: Object.fromEntries(ids.filter((one) => places[one]).map((one) => [one, places[one]])), pointer: point, delta: { x: 0, y: 0 }, exact: {}, moved: false };
+    this.drag = { id, ids, notes, from: Object.fromEntries(ids.filter((one) => places[one]).map((one) => [one, places[one]])), pointer: point, delta: { x: 0, y: 0 }, exact: {}, moved: false };
   }
 
   selectEdge(index, cx) {
@@ -1450,10 +1555,9 @@ export default class Workflows extends View {
       this.startRename(id, cx);
       return;
     }
-    const ids = this.sel.nodes.length > 1 && this.sel.nodes.includes(id) ? this.sel.nodes : [id];
-    if (ids.length === 1) this.select([id]);
-    else this.select(ids);
-    if (!this.isLocked()) this.startDrag(id, ids, point);
+    const many = this.selected().length > 1 && this.sel.nodes.includes(id);
+    if (!many) this.select([id]);
+    if (!this.isLocked()) this.startDrag(id, this.sel.nodes, point, this.sel.notes);
     cx.notify();
   }
 
@@ -1479,7 +1583,7 @@ export default class Workflows extends View {
 
   moved(event, cx) {
     if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
-    if (!this.drag && !this.pan && !this.pull && !this.marquee) return;
+    if (!this.drag && !this.pan && !this.pull && !this.marquee && !this.shape && !this.ink) return;
     const point = this.local(event);
     if (event.pressed_button !== (this.pan?.button ?? "left")) {
       this.finishPointer(point, cx, true);
@@ -1489,8 +1593,21 @@ export default class Workflows extends View {
       const scene = this.lastScene;
       const camera = this.camera ?? scene.camera;
       this.marquee.to = point;
-      const hits = touching(rectOf(toWorld(this.marquee.from, camera), toWorld(point, camera)), boxesOf(scene.workflow.nodes, scene.places, scene.heights));
-      this.select([...new Set([...this.marquee.base, ...hits])]);
+      const rect = rectOf(toWorld(this.marquee.from, camera), toWorld(point, camera));
+      const hits = touching(rect, boxesOf(scene.workflow.nodes, scene.places, scene.heights));
+      const notes = touching(rect, noteBoxes(scene.workflow.notes));
+      this.select([...new Set([...this.marquee.base, ...hits])], null, [...new Set([...this.marquee.baseNotes, ...notes])]);
+      cx.notify();
+      return;
+    }
+    if (this.shape || this.ink) {
+      const camera = this.camera ?? this.lastScene.camera;
+      const world = toWorld(point, camera);
+      if (this.shape) this.shape.to = world;
+      else {
+        const last = this.ink.points.at(-1);
+        if (Math.hypot(world.x - last[0], world.y - last[1]) * camera.z >= 1.5) this.ink.points.push([world.x, world.y]);
+      }
       cx.notify();
       return;
     }
@@ -1507,9 +1624,8 @@ export default class Workflows extends View {
       this.drag.moved = true;
       const scene = this.lastScene;
       const start = this.drag.from[this.drag.id];
-      const moving = { x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_W, h: scene.heights[this.drag.id] ?? 0 };
-      const others = Object.entries(boxesOf(scene.workflow.nodes, scene.places, scene.heights)).filter(([one]) => !this.drag.from[one]).map(([, box]) => box);
-      const guide = guides(moving, others, camera.z);
+      const others = start ? Object.entries(boxesOf(scene.workflow.nodes, scene.places, scene.heights)).filter(([one]) => !this.drag.from[one]).map(([, box]) => box) : [];
+      const guide = start ? guides({ x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_W, h: scene.heights[this.drag.id] ?? 0 }, others, camera.z) : { dx: 0, dy: 0, lines: [] };
       this.drag.delta = { x: dx / camera.z + guide.dx, y: dy / camera.z + guide.dy };
       this.drag.exact = { x: guide.lines.some((line) => line.axis === "x"), y: guide.lines.some((line) => line.axis === "y") };
       this.guideLines = guide.lines;
@@ -1550,7 +1666,7 @@ export default class Workflows extends View {
   }
 
   released(event, cx) {
-    if (!this.drag && !this.pan && !this.pull && !this.marquee) return;
+    if (!this.drag && !this.pan && !this.pull && !this.marquee && !this.shape && !this.ink) return;
     this.finishPointer(this.local(event), cx, false);
   }
 
@@ -1560,10 +1676,25 @@ export default class Workflows extends View {
     this.drag = null;
     this.pan = null;
     this.pull = null;
+    const shape = this.shape;
+    const ink = this.ink;
     this.marquee = null;
+    this.shape = null;
+    this.ink = null;
     this.guideLines = null;
     this.refusal = null;
-    if (!cancel && drag?.moved) this.commit(placeAll(this.doc.workflow, Object.fromEntries(Object.entries(drag.from).map(([id, from]) => [id, { x: from.x + drag.delta.x, y: from.y + drag.delta.y }])), drag.exact), cx);
+    if (!cancel && drag?.moved) {
+      let next = placeAll(this.doc.workflow, Object.fromEntries(Object.entries(drag.from).map(([id, from]) => [id, { x: from.x + drag.delta.x, y: from.y + drag.delta.y }])), drag.exact);
+      if (drag.notes.length) next = moveNotes(next, drag.notes, drag.delta, drag.exact);
+      this.commit(next, cx);
+    }
+    if (!cancel && shape) {
+      const box = rectOf(shape.from, shape.to);
+      const drawn = box.w >= 8 && box.h >= 8;
+      this.makeNote("rect", drawn ? box : shape.from, drawn ? { w: box.w, h: box.h } : {}, cx);
+      this.tool = "select";
+    }
+    if (!cancel && ink && ink.points.length > 1) this.makeNote("ink", { x: 0, y: 0 }, { points: simplify(ink.points, 1.5) }, cx);
     if (!cancel && pull) {
       if (pull.target && !pull.refused) this.link(pull.from, pull.target, pull.branch, cx);
       else if (!pull.target) this.openMenu({ kind: "add", at: point, link: { from: pull.from, branch: pull.branch } }, cx);
@@ -1739,8 +1870,9 @@ export default class Workflows extends View {
       return;
     }
     const targets = id != null ? [id] : this.sel.nodes;
-    if (!targets.length || this.isLocked()) return;
-    const next = removeNodes(this.doc.workflow, targets);
+    const notes = id != null ? [] : this.sel.notes;
+    if ((!targets.length && !notes.length) || this.isLocked()) return;
+    const next = removeNotes(removeNodes(this.doc.workflow, targets), notes);
     if (next === this.doc.workflow) return;
     this.deleteHot = false;
     this.hotEdges = null;
@@ -1752,9 +1884,10 @@ export default class Workflows extends View {
     this.menu = null;
     if (this.isLocked()) return;
     const made = duplicateNodes(this.doc.workflow, id != null ? [id] : this.sel.nodes, makeSecret);
-    if (!made.ids.length) return;
-    this.commit(made.workflow, cx);
-    this.select(made.ids);
+    const notes = duplicateNotes(made.workflow, id != null ? [] : this.sel.notes);
+    if (!made.ids.length && !notes.ids.length) return;
+    this.commit(notes.workflow, cx);
+    this.select(made.ids, null, notes.ids);
   }
 
   hotDelete(on, cx) {
@@ -1927,7 +2060,9 @@ export default class Workflows extends View {
     const key = event.key;
     const mods = event.modifiers ?? {};
     if (key === "escape") {
-      if (this.preview) this.backFromVersion(cx);
+      if (this.editingNote) this.finishNote(cx);
+      else if (this.preview) this.backFromVersion(cx);
+      else if (!["select", "hand"].includes(this.tool)) this.setTool("select", cx);
       else if (this.menu) this.closeMenu(cx);
       else if (this.pull || this.drag) this.finishPointer(this.pull?.point ?? { x: 0, y: 0 }, cx, true);
       else if (this.typing) {
@@ -1961,6 +2096,7 @@ export default class Workflows extends View {
     if (mods.shift && key === "t") return this.tidyUp(cx);
     if (key === "v") return this.setTool("select", cx);
     if (key === "h") return this.setTool("hand", cx);
+    if (["n", "t", "r", "p"].includes(key) && !this.isLocked()) return this.setTool({ n: "note", t: "text", r: "rect", p: "pen" }[key], cx);
     if (key === "enter" && this.sel.node) {
       const node = this.doc.workflow.nodes.find((one) => one.id === this.sel.node);
       const first = FIELDS[nodeKind(node)]?.[0];

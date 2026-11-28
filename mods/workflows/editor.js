@@ -7,7 +7,10 @@ export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
 const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
-const TOP_ORDER = ["title", "about", "inputs", "worktree", "locked", "nodes", "edges", "groups"];
+const TOP_ORDER = ["title", "about", "inputs", "worktree", "locked", "nodes", "edges", "groups", "notes"];
+const NOTE_ORDER = ["id", "kind", "at", "size", "text", "tone", "points"];
+export const NOTE_SIZE = { w: 160, h: 104 };
+export const RECT_MIN = 16;
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
 export const ADD_KINDS = [
@@ -40,6 +43,7 @@ export function serialize(workflow) {
   const top = ordered(workflow, TOP_ORDER);
   top.nodes = (workflow.nodes ?? []).map((node) => ordered(node, NODE_ORDER));
   top.edges = (workflow.edges ?? []).map((edge) => ordered(edge, EDGE_ORDER));
+  if (workflow.notes) top.notes = workflow.notes.map((note) => ordered(note, NOTE_ORDER));
   return `${JSON.stringify(top, null, 2).replace(/\[\n\s+(-?\d+(?:\.\d+)?),\n\s+(-?\d+(?:\.\d+)?)\n\s+\]/g, "[$1, $2]")}\n`;
 }
 
@@ -198,7 +202,7 @@ export function alignNodes(workflow, ids, how, boxes) {
 }
 
 export function groupNodes(workflow, ids, title = null) {
-  const members = ids.filter((id) => workflow.nodes.some((node) => node.id === id));
+  const members = ids.filter((id) => workflow.nodes.some((node) => node.id === id) || (workflow.notes ?? []).some((note) => note.id === id));
   if (!members.length) return { workflow, id: null };
   const taken = new Set((workflow.groups ?? []).map((group) => group.id));
   let n = 1;
@@ -221,6 +225,76 @@ export function renameGroup(workflow, id, title) {
 
 export function groupOf(workflow, id) {
   return (workflow.groups ?? []).find((group) => group.nodes.includes(id)) ?? null;
+}
+
+function setNotes(workflow, notes) {
+  const next = { ...workflow };
+  if (notes.length) next.notes = notes;
+  else delete next.notes;
+  return next;
+}
+
+export function newNoteId(workflow, kind) {
+  const taken = new Set([...(workflow.nodes ?? []).map((node) => node.id), ...(workflow.notes ?? []).map((note) => note.id)]);
+  let n = 1;
+  while (taken.has(`${kind}-${n}`)) n += 1;
+  return `${kind}-${n}`;
+}
+
+export function addNote(workflow, kind, at, extra = {}) {
+  const id = newNoteId(workflow, kind);
+  const place = [snap(at.x), snap(at.y)];
+  const note =
+    kind === "note"
+      ? { id, kind, at: place, size: [NOTE_SIZE.w, NOTE_SIZE.h], text: "", tone: "accent" }
+      : kind === "text"
+        ? { id, kind, at: place, text: "Text" }
+        : kind === "rect"
+          ? { id, kind, at: place, size: [Math.max(RECT_MIN, snap(extra.w ?? NOTE_SIZE.w)), Math.max(RECT_MIN, snap(extra.h ?? NOTE_SIZE.h))], tone: "accent" }
+          : { id, kind: "ink", points: extra.points.map(([x, y]) => [Math.round(x), Math.round(y)]), tone: "accent" };
+  return { workflow: setNotes(workflow, [...(workflow.notes ?? []), note]), id };
+}
+
+export function setNote(workflow, id, patch) {
+  return setNotes(workflow, (workflow.notes ?? []).map((note) => (note.id === id ? { ...note, ...patch } : note)));
+}
+
+export function moveNotes(workflow, ids, delta, exact = {}) {
+  const hit = new Set(ids);
+  const x = (value) => (exact.x ? Math.round(value) : snap(value));
+  const y = (value) => (exact.y ? Math.round(value) : snap(value));
+  const dx = Math.round(delta.x);
+  const dy = Math.round(delta.y);
+  return setNotes(
+    workflow,
+    (workflow.notes ?? []).map((note) => {
+      if (!hit.has(note.id)) return note;
+      if (note.kind === "ink") return { ...note, points: note.points.map(([px, py]) => [px + dx, py + dy]) };
+      return { ...note, at: [x(note.at[0] + delta.x), y(note.at[1] + delta.y)] };
+    }),
+  );
+}
+
+export function removeNotes(workflow, ids) {
+  const gone = new Set(ids);
+  if (!(workflow.notes ?? []).some((note) => gone.has(note.id))) return workflow;
+  const next = setNotes(workflow, workflow.notes.filter((note) => !gone.has(note.id)));
+  return setGroups(next, withoutGroupMembers(workflow.groups, ids));
+}
+
+export function duplicateNotes(workflow, ids) {
+  let notes = [...(workflow.notes ?? [])];
+  const made = [];
+  for (const id of ids) {
+    const note = notes.find((one) => one.id === id);
+    if (!note) continue;
+    const copy = { ...JSON.parse(JSON.stringify(note)), id: newNoteId({ ...workflow, notes }, note.kind) };
+    if (copy.kind === "ink") copy.points = copy.points.map(([x, y]) => [x + DUPLICATE_OFFSET, y + DUPLICATE_OFFSET]);
+    else copy.at = [copy.at[0] + DUPLICATE_OFFSET, copy.at[1] + DUPLICATE_OFFSET];
+    notes = [...notes, copy];
+    made.push(copy.id);
+  }
+  return { workflow: setNotes(workflow, notes), ids: made };
 }
 
 export function setLocked(workflow, locked) {

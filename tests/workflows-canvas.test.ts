@@ -13,6 +13,8 @@ import {
   freeSpot,
   GROUP,
   groupBoxes,
+  noteBox,
+  simplify,
   guides,
   rectOf,
   touching,
@@ -225,5 +227,19 @@ describe("selecting and lining up", () => {
     expect(guides({ x: 500, y: 23, w: 300, h: 60 }, others, 1)).toEqual({ dx: 0, dy: -3, lines: [{ axis: "y", at: 50, from: 0, to: 800 }] });
     expect(guides({ x: 9, y: 300, w: 300, h: 60 }, others, 1).lines).toEqual([]);
     expect(guides({ x: 9, y: 300, w: 300, h: 60 }, others, 0.5).dx).toBe(-9);
+  });
+});
+
+describe("notes on the canvas", () => {
+  test("each kind has a box, ink around its points and text by its lines", () => {
+    expect(noteBox({ kind: "note", at: [8, 16], size: [160, 104] })).toEqual({ x: 8, y: 16, w: 160, h: 104 });
+    expect(noteBox({ kind: "ink", points: [[10, 40], [30, 0], [20, 10]] })).toEqual({ x: 10, y: 0, w: 20, h: 40 });
+    expect(noteBox({ kind: "text", at: [0, 0], text: "Review stage\nand ship" })).toEqual({ x: 0, y: 0, w: 108, h: 44 });
+    expect(groupBoxes([{ id: "g", nodes: ["n"] }], {}, {}, { n: { x: 0, y: 0, w: 100, h: 50 } })[0]).toMatchObject({ x: -GROUP.pad, w: 100 + 2 * GROUP.pad });
+  });
+
+  test("ink keeps the points that bend it more than 1.5px", () => {
+    expect(simplify([[0, 0], [5, 0.5], [10, 1], [10, 10]], 1.5)).toEqual([[0, 0], [10, 1], [10, 10]]);
+    expect(simplify([[0, 0], [5, 1], [10, 0]], 1.5)).toEqual([[0, 0], [10, 0]]);
   });
 });

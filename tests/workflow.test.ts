@@ -51,11 +51,30 @@ const problems = (value: unknown) => checkWorkflow(value).join("\n");
 const record = (id: string, status: string, extra = {}) => ({ id, status, attempt: 1, epoch: 0, started: 0, ...extra });
 
 describe("checkWorkflow", () => {
+  test("notes are notes, text, rectangles or ink with a place, a tone of the theme and an id no step has", () => {
+    const base = { nodes: [{ id: "start", start: {} }], edges: [] };
+    const notes = [
+      { id: "n1", kind: "note", at: [0, 0], size: [160, 104], text: "Ask Codex", tone: "accent" },
+      { id: "t1", kind: "text", at: [0, 200], text: "Review stage" },
+      { id: "r1", kind: "rect", at: [0, 300], size: [200, 120], tone: "muted" },
+      { id: "i1", kind: "ink", points: [[0, 0], [10, 4]], tone: "done" },
+    ];
+    expect(checkWorkflow({ ...base, notes, groups: [{ id: "g", nodes: ["n1", "start"] }] })).toEqual([]);
+    expect(checkWorkflow({ ...base, notes: [{ id: "start", kind: "blob", at: [0] }, { id: "i", kind: "ink", points: [[0, 0]], tone: "pink" }, { kind: "note" }] })).toEqual([
+      'note "start": another note or step has this id',
+      'note "start": kind must be note, text, rect or ink',
+      'note "start": at must be [x, y]',
+      'note "i": points must be a list of at least two [x, y]',
+      'note "i": tone must be one of accent, working, done, blocked, muted',
+      "note 3 needs an id",
+    ]);
+  });
+
   test("groups name steps that exist, each step in one group, and locked is true or false", () => {
     const base = { nodes: [{ id: "start", start: {} }, { id: "a", run: ["x"] }, { id: "b", run: ["y"] }], edges: [{ from: "start", to: "a" }, { from: "a", to: "b" }] };
     expect(checkWorkflow({ ...base, locked: true, groups: [{ id: "g", title: "Pair", nodes: ["a", "b"] }] })).toEqual([]);
     expect(checkWorkflow({ ...base, locked: "yes", groups: [{ id: "g", nodes: ["a", "zzz"] }, { id: "g", nodes: ["a"] }, { nodes: ["b"] }, { id: "h", nodes: [] }] })).toEqual([
-      'group "g": there is no step "zzz"',
+      'group "g": there is no step or note "zzz"',
       'two groups are called "g"',
       'step "a" is in two groups, "g" and "g"',
       "group 3 needs an id",

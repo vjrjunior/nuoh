@@ -2,6 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { checkWorkflow } from "../lib/workflow.js";
 import {
   addNode,
+  addNote,
+  duplicateNotes,
+  moveNotes,
+  removeNotes,
+  setNote,
   alignNodes,
   answerText,
   blank,
@@ -308,5 +313,41 @@ describe("several steps at once", () => {
     const locked = setLocked(groupNodes(flow(), ["a"]).workflow, true);
     expect(Object.keys(JSON.parse(serialize(locked)))).toEqual(["title", "locked", "nodes", "edges", "groups"]);
     expect(Object.hasOwn(setLocked(locked, false), "locked")).toBe(false);
+  });
+});
+
+describe("notes and shapes", () => {
+  const flow = () => ({ title: "Notes", nodes: [{ id: "start", start: {}, at: [0, 0] }], edges: [] });
+
+  test("each tool adds its kind on the grid with an id no step or note has", () => {
+    let workflow: any = flow();
+    for (const [kind, extra] of [["note", {}], ["text", {}], ["rect", { w: 203, h: 5 }], ["ink", { points: [[1.4, 2.6], [10, 20]] }]] as const) workflow = addNote(workflow, kind, { x: 13, y: 21 }, extra).workflow;
+    workflow = addNote(workflow, "note", { x: 0, y: 0 }).workflow;
+    expect(workflow.notes).toEqual([
+      { id: "note-1", kind: "note", at: [16, 24], size: [160, 104], text: "", tone: "accent" },
+      { id: "text-1", kind: "text", at: [16, 24], text: "Text" },
+      { id: "rect-1", kind: "rect", at: [16, 24], size: [200, 16], tone: "accent" },
+      { id: "ink-1", kind: "ink", points: [[1, 3], [10, 20]], tone: "accent" },
+      { id: "note-2", kind: "note", at: [0, 0], size: [160, 104], text: "", tone: "accent" },
+    ]);
+    expect(checkWorkflow(workflow)).toEqual([]);
+    expect(Object.keys(JSON.parse(serialize(workflow)))).toEqual(["title", "nodes", "edges", "notes"]);
+    expect(serialize(workflow)).toContain('"points": [\n        [1, 3],');
+  });
+
+  test("notes move, change, duplicate and go, and a note in a group leaves it", () => {
+    let workflow: any = addNote(addNote(flow(), "note", { x: 0, y: 0 }).workflow, "ink", { x: 0, y: 0 }, { points: [[0, 0], [8, 8]] }).workflow;
+    workflow = moveNotes(workflow, ["note-1", "ink-1"], { x: 13, y: 5 });
+    expect(workflow.notes.map((note: any) => note.at ?? note.points)).toEqual([[16, 8], [[13, 5], [21, 13]]]);
+    workflow = setNote(workflow, "note-1", { text: "Ask Codex", tone: "done" });
+    expect(workflow.notes[0]).toMatchObject({ text: "Ask Codex", tone: "done" });
+    const copied = duplicateNotes(workflow, ["note-1", "ink-1"]);
+    expect(copied.ids).toEqual(["note-2", "ink-2"]);
+    expect(copied.workflow.notes.at(-1).points).toEqual([[45, 37], [53, 45]]);
+    workflow = groupNodes(workflow, ["note-1", "start"]).workflow;
+    expect(workflow.groups[0].nodes).toEqual(["note-1", "start"]);
+    workflow = removeNotes(workflow, ["note-1", "ink-1"]);
+    expect(workflow.notes).toBeUndefined();
+    expect(workflow.groups[0].nodes).toEqual(["start"]);
   });
 });

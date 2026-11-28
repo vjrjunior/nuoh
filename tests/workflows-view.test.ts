@@ -718,6 +718,70 @@ describe("several steps, groups and lock", () => {
   });
 });
 
+describe("notes and shapes", () => {
+  test("Note, Text, Rectangle and Pen add their kind where you click or drag, and save with the workflow", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    click(byKey(draw(), "workflows-canvas-bar-note"), cx);
+    expect(view.tool).toBe("note");
+    press(byKey(draw(), "workflows-canvas"), at(96, 400), cx);
+    expect(view.tool).toBe("select");
+    expect(view.editingNote).toBe("note-1");
+    view.noteState.set_value("Ask Codex");
+    view.noteState.emit("blur", cx);
+    expect(view.doc.workflow.notes[0]).toEqual({ id: "note-1", kind: "note", at: [96, 400], size: [160, 104], text: "Ask Codex", tone: "accent" });
+    expect(texts(byKey(draw(), "workflows-sticky-note-1"))).toEqual(["Ask Codex"]);
+    click(byKey(draw(), "workflows-note-toolbar-tone-done"), cx);
+    expect(view.doc.workflow.notes[0].tone).toBe("done");
+    view.key({ key: "t", modifiers: MODS }, cx);
+    press(byKey(draw(), "workflows-canvas"), at(400, 400), cx);
+    view.noteState.emit("blur", cx);
+    expect(view.doc.workflow.notes[1]).toEqual({ id: "text-1", kind: "text", at: [400, 400], text: "Text" });
+    view.key({ key: "r", modifiers: MODS }, cx);
+    press(byKey(draw(), "workflows-canvas"), at(96, 600), cx);
+    view.moved(at(296, 704), cx);
+    expect(byKey(draw(), "workflows-drawing-rect")).toBeTruthy();
+    view.released(at(296, 704), cx);
+    expect(view.doc.workflow.notes[2]).toEqual({ id: "rect-1", kind: "rect", at: [96, 600], size: [200, 104], tone: "accent" });
+    view.key({ key: "p", modifiers: MODS }, cx);
+    press(byKey(draw(), "workflows-canvas"), at(500, 600), cx);
+    for (const [x, y] of [[505, 600.5], [510, 601], [520, 640]]) view.moved(at(x, y), cx);
+    view.released(at(520, 640), cx);
+    expect(view.doc.workflow.notes[3]).toEqual({ id: "ink-1", kind: "ink", points: [[500, 600], [510, 601], [520, 640]], tone: "accent" });
+    expect(view.tool).toBe("pen");
+    view.key({ key: "escape", modifiers: MODS }, cx);
+    expect(view.tool).toBe("select");
+    await saved(cx);
+    expect(readWorkflow("flow").notes.map((note: { id: string }) => note.id)).toEqual(["note-1", "text-1", "rect-1", "ink-1"]);
+  });
+
+  test("notes select, move, group and delete with the steps, and Lock keeps them too", async () => {
+    writeWorkflow("flow", { ...FLOW, notes: [{ id: "rect-1", kind: "rect", at: [96, 600], size: [200, 104], tone: "accent" }, { id: "note-1", kind: "note", at: [400, 600], size: [160, 104], text: "Hi", tone: "done" }] });
+    const { view, cx, draw } = await open();
+    press(byKey(draw(), "workflows-canvas"), at(80, 580), cx);
+    view.moved(at(420, 720), cx);
+    view.released(at(420, 720), cx);
+    expect(view.sel.notes).toEqual(["rect-1", "note-1"]);
+    expect(texts(byKey(draw(), "workflows-selection-toolbar"))).toContain("2 selected");
+    press(byKey(draw(), "workflows-note-rect-1"), at(100, 610), cx);
+    view.moved(at(140, 650), cx);
+    view.released(at(140, 650), cx);
+    expect(view.doc.workflow.notes.map((note: { at: number[] }) => note.at)).toEqual([[136, 640], [440, 640]]);
+    view.select(["ship"], null, ["note-1"]);
+    view.order("group", cx);
+    expect(view.doc.workflow.groups).toEqual([{ id: "group-1", title: "Group 1", nodes: ["ship", "note-1"] }]);
+    view.select([], null, ["note-1"]);
+    view.key({ key: "backspace", modifiers: MODS }, cx);
+    expect(view.doc.workflow.notes.map((note: { id: string }) => note.id)).toEqual(["rect-1"]);
+    expect(view.doc.workflow.groups[0].nodes).toEqual(["ship"]);
+    click(byKey(draw(), "workflows-zoom-bar-lock"), cx);
+    view.key({ key: "n", modifiers: MODS }, cx);
+    expect(view.tool).toBe("select");
+    press(byKey(draw(), "workflows-note-rect-1"), at(140, 650), cx);
+    expect(view.drag).toBeFalsy();
+  });
+});
+
 describe("a repository's workflows", () => {
   test("show under their repository, ask to be trusted before a run, and run with their file", async () => {
     const repoFile = join(dirs.runs, "release.json");

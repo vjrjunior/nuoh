@@ -173,10 +173,61 @@ export function boxesOf(nodes, places, heights) {
   return out;
 }
 
-export function groupBoxes(groups, places, heights) {
+export const TEXT_LINE = 22;
+
+export function noteBox(note) {
+  if (note.kind === "ink") {
+    const xs = note.points.map(([x]) => x);
+    const ys = note.points.map(([, y]) => y);
+    const x = Math.min(...xs);
+    const y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  if (note.kind === "text") {
+    const lines = String(note.text ?? "").split("\n");
+    return { x: note.at[0], y: note.at[1], w: Math.max(40, ...lines.map((line) => line.length * 9)), h: lines.length * TEXT_LINE };
+  }
+  return { x: note.at[0], y: note.at[1], w: note.size?.[0] ?? 160, h: note.size?.[1] ?? 104 };
+}
+
+export function noteBoxes(notes, offset = () => null) {
+  const out = {};
+  for (const note of notes ?? []) {
+    const box = noteBox(note);
+    const delta = offset(note.id);
+    out[note.id] = delta ? { ...box, x: box.x + delta.x, y: box.y + delta.y } : box;
+  }
+  return out;
+}
+
+function boxAround(boxes) {
+  if (!boxes.length) return null;
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+}
+
+export function simplify(points, tolerance = 1.5) {
+  if (points.length < 3) return points;
+  const [first, last] = [points[0], points.at(-1)];
+  const length = Math.hypot(last[0] - first[0], last[1] - first[1]);
+  let far = 0;
+  let index = 0;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const [px, py] = points[i];
+    const d = length === 0 ? Math.hypot(px - first[0], py - first[1]) : Math.abs((last[0] - first[0]) * (first[1] - py) - (first[0] - px) * (last[1] - first[1])) / length;
+    if (d > far) {
+      far = d;
+      index = i;
+    }
+  }
+  if (far <= tolerance) return [first, last];
+  return [...simplify(points.slice(0, index + 1), tolerance).slice(0, -1), ...simplify(points.slice(index), tolerance)];
+}
+
+export function groupBoxes(groups, places, heights, notes = {}) {
   return (groups ?? []).flatMap((group) => {
-    const members = group.nodes.filter((id) => places[id]).map((id) => ({ id }));
-    const box = bounds(members, places, heights);
+    const box = boxAround(group.nodes.flatMap((id) => (places[id] ? [{ x: places[id].x, y: places[id].y, w: NODE_W, h: heights[id] ?? 0 }] : notes[id] ? [notes[id]] : [])));
     if (!box) return [];
     return [{ id: group.id, title: group.title ?? group.id, nodes: group.nodes, x: box.x - GROUP.pad, y: box.y - GROUP.pad - GROUP.title, w: box.w + 2 * GROUP.pad, h: box.h + 2 * GROUP.pad + GROUP.title }];
   });
