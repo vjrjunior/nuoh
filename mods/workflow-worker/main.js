@@ -145,12 +145,22 @@ export default class WorkflowWorker extends View {
     return out;
   }
 
+  async repoFiles() {
+    const result = await this.command(["sources", "--json"]).catch(() => null);
+    try {
+      const list = JSON.parse(result?.stdout ?? "[]");
+      return Array.isArray(list) ? list.filter((one) => one.trusted).map((one) => ({ key: one.key, file: one.file, repo: true })) : [];
+    } catch {
+      return [];
+    }
+  }
+
   async loadTriggers(cx) {
     const items = [];
-    for (const source of await this.files()) {
+    for (const source of [...(await this.files()), ...(await this.repoFiles())]) {
       const text = await readTextFile(source.file).catch(() => null);
       const parsed = text ? parseWorkflow(text) : null;
-      if (parsed?.ok) items.push({ name: source.key, workflow: parsed.workflow });
+      if (parsed?.ok) items.push({ name: source.key, workflow: parsed.workflow, ...(source.repo ? { file: source.file } : {}) });
     }
     this.triggers = triggersOf(items, isTrigger);
     this.syncFolders(cx);
@@ -169,7 +179,7 @@ export default class WorkflowWorker extends View {
   }
 
   async fire(trigger, event) {
-    const result = await this.command(["run", trigger.name, "--trigger", trigger.node.id, "--event", JSON.stringify(event), "--json"]).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
+    const result = await this.command(["run", trigger.name, ...(trigger.file ? ["--file", trigger.file] : []), "--trigger", trigger.node.id, "--event", JSON.stringify(event), "--json"]).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
     if (result.code === BUSY) return false;
     if (result.code !== 0) {
       notify({ title: trigger.title, body: `${trigger.node.id} couldn't start a run: ${(result.stderr ?? "").replace(/^workflow: /, "").trim() || "the workflow command failed"}`, level: "error" });

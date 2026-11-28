@@ -231,6 +231,24 @@ test("a trigger in a workflow inside a folder fires with its folder/name", async
   expect(runs_()[0].slice(0, 4)).toEqual(["run", "daily/brief", "--trigger", "morning"]);
 });
 
+test("a trusted repository workflow's trigger fires with its file; an untrusted one never does", async () => {
+  const repoFile = join(homeDir, "repo-brief.json");
+  const otherFile = join(homeDir, "repo-other.json");
+  for (const file of [repoFile, otherFile]) writeFileSync(file, JSON.stringify({ title: "Repo", nodes: [START, { id: "morning", schedule: { at: ["09:00"] }, folder: "~/app" }, { id: "say", run: ["echo"] }], edges: [{ from: "morning", to: "say" }] }));
+  const plain = herdr.exec;
+  herdr.exec = (async (command: string, args: string[]) => {
+    if (args[1] === "sources") return { code: 0, stdout: JSON.stringify([{ key: "@app/brief", file: repoFile, trusted: true }, { key: "@app/other", file: otherFile, trusted: false }]), stderr: "" };
+    return (plain as (command: string, args: string[]) => unknown)(command, args);
+  }) as never;
+  const armed = { armed: Date.now() - 60_000, signature: "at:09:00|sun,mon,tue,wed,thu,fri,sat", last: null };
+  stored.set("schedule", JSON.stringify({ "@app/brief/morning": armed, "@app/other/morning": armed }));
+  const worker = start();
+  await flush();
+  worker.cx.ticks[0](worker.cx);
+  await flush();
+  expect(runs_()).toEqual([["run", "@app/brief", "--file", repoFile, "--trigger", "morning", "--event", expect.any(String), "--json"]]);
+});
+
 test("a webhook trigger starts the listener in a hidden terminal, and none leaves it running", async () => {
   port = 7781;
   workflow("pr", { id: "hook", webhook: { secret: "abcdefghijklmnop" } });

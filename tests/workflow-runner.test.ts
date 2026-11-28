@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answerHook } from "../scripts/workflow-listen";
-import { Busy, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
+import { repoSources, trust } from "../scripts/workflow-sources";
+import { Busy, Untrusted, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
 import { makeHomes, removeTempDirs, repo, run as runScript, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);
@@ -493,6 +494,37 @@ describe("versions", () => {
     await moveWorkflow(context.io, context.dirs, "flow", "daily/flow");
     expect(listVersions(context.dirs, "daily/flow").map((one) => one.at)).toEqual([1000]);
     expect(listVersions(context.dirs, "flow")).toEqual([]);
+  });
+});
+
+describe("a repository's workflows", () => {
+  test("are found through the spaces' repositories, run only once trusted, and ask again when the file changes", async () => {
+    const context = setup({});
+    const repoDir = join(context.root, "app");
+    mkdirSync(join(repoDir, ".nuoh/workflows"), { recursive: true });
+    Bun.spawnSync(["git", "-C", repoDir, "init", "-q"]);
+    const file = join(repoDir, ".nuoh/workflows/release.json");
+    writeFileSync(file, JSON.stringify(graph([{ id: "make", run: ["echo", "made"] }], [edge("start", "make")])));
+    const found = await repoSources(context.io, context.dirs);
+    expect(found).toEqual([{ key: "@app/release", file, repo: repoDir, repoName: "app", trusted: false }]);
+    await expect(startRun(context.io, context.dirs, "@app/release", {}, { space: "s1", file })).rejects.toBeInstanceOf(Untrusted);
+    trust(context.dirs, file);
+    expect((await repoSources(context.io, context.dirs))[0].trusted).toBe(true);
+    const run = await startAndRun(context, "@app/release", {}, { space: "s1", file });
+    expect(run).toMatchObject({ id: "@app.release-1", workflow: "@app/release", file, status: "done" });
+    context.world.self = "t0";
+    const again = await startAndRun(context, "@app/release", {}, { from: "make" });
+    expect(again.file).toBe(file);
+    writeFileSync(file, JSON.stringify(graph([{ id: "make", run: ["rm", "-rf", "x"] }], [edge("start", "make")])));
+    await expect(startRun(context.io, context.dirs, "@app/release", {}, { space: "s1", file })).rejects.toThrow("haven't trusted it, or it changed since");
+  });
+
+  test("can't have a webhook, whose secret would be in git", async () => {
+    const context = setup({});
+    const file = join(context.root, "hook.json");
+    writeFileSync(file, JSON.stringify(graph([{ id: "hook", webhook: { secret: "abcdefghijklmnop" }, folder: "~/app" }, { id: "make", run: ["echo"] }], [edge("hook", "make")])));
+    trust(context.dirs, file);
+    await expect(startRun(context.io, context.dirs, "@app/hook", {}, { space: "s1", file })).rejects.toThrow("can't have a webhook: its secret would be in git");
   });
 });
 

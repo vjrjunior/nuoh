@@ -131,6 +131,8 @@ class Stopped extends Error {}
 
 export class Busy extends Error {}
 
+export class Untrusted extends Error {}
+
 export function typed(line: string | null): string | null {
   return line === null ? null : line.replace(/<\/?hc\b[^>]*>/g, "").trim().toLowerCase();
 }
@@ -299,10 +301,16 @@ export function eventText(event: Record<string, unknown> | undefined): Record<st
 }
 
 export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<string, string>, options: StartOptions = {}): Promise<Run> {
-  const file = options.file ?? options.previous?.file;
+  const file = options.file ?? options.previous?.file ?? (isRepoKey(name) ? loadedFile(dirs, name) : undefined);
   const parsed: any = loadWorkflow(dirs, name, file);
   if (!parsed.ok) throw new Error(`${name}: ${parsed.problems.join("; ")}`);
   const workflow = parsed.workflow;
+  if (isRepoKey(name)) {
+    const { isTrusted, repoProblems } = await import("./workflow-sources");
+    const problems = repoProblems(workflow);
+    if (problems.length) throw new Error(`${name}: ${problems.join("; ")}`);
+    if (!isTrusted(dirs, file as string)) throw new Untrusted(`${file} is a workflow its repository keeps, and you haven't trusted it, or it changed since: read it, then run workflow trust --file ${file}`);
+  }
   const { from, only, trigger } = options;
   if (from && only) throw new Error("give --from or --only, not both");
   const entry = trigger ? workflow.nodes.find((node: any) => node.id === trigger) : null;
@@ -353,7 +361,7 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
     epoch: {},
     loops: {},
     ...(only ? { only } : {}),
-    ...(isRepoKey(name) && (file ?? loadedFile(dirs, name)) ? { file: file ?? loadedFile(dirs, name) } : {}),
+    ...(isRepoKey(name) && file ? { file } : {}),
     ...(trigger ? { trigger } : {}),
     ...(trigger && options.event ? { event: capEvent(options.event) } : {}),
     steps: reused.steps as Record_[],

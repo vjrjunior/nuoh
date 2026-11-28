@@ -5,8 +5,9 @@ import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
 import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
+import { repoSources, trust } from "./workflow-sources";
 import { listTemplates, newWorkflow } from "./workflow-templates";
-import { Busy, cleanupRun, decide, type Dirs, executeRun, folders, keepVersion, listVersions, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
+import { Busy, Untrusted, cleanupRun, decide, type Dirs, executeRun, folders, keepVersion, listVersions, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
   ls [--json]                         the workflows (folder/name in a folder) and their problems
@@ -19,6 +20,8 @@ const USAGE = `usage: workflow <command>
   version <name> [--why <why>] [--file <path>]
                                       keep the file as it is now, unless the newest version is the same (50 kept)
   versions <name> [--json]            the kept versions, newest first
+  sources [--json]                    the workflows the repositories of Herdr's spaces keep in .nuoh/workflows, @repo/name
+  trust --file <path>                 trust a repository's workflow as it is now; run asks again once it changes
   paths                               the folders of workflows and runs, made if missing, as JSON
   check [name]                        validate one workflow, or all
   format                              how to write a workflow
@@ -267,6 +270,10 @@ export async function main(args: string[], given: Dirs): Promise<number> {
       try {
         console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only, trigger: parsed.trigger, event: parsed.event, file: parsed.file }), parsed.json));
       } catch (error) {
+        if (error instanceof Untrusted) {
+          console.error(`workflow: ${error.message}`);
+          return 4;
+        }
         if (!(error instanceof Busy)) throw error;
         console.error(`workflow: busy: ${error.message}`);
         return 3;
@@ -328,6 +335,15 @@ export async function main(args: string[], given: Dirs): Promise<number> {
       console.log(parsed.json ? JSON.stringify(list) : list.map((one) => `${when(one.at)}  ${one.why}  ${one.steps} steps`).join("\n"));
       return 0;
     }
+    case "sources": {
+      const list = await repoSources(io, dirs);
+      console.log(parsed.json ? JSON.stringify(list) : list.map((one) => `${one.key}  ${one.trusted ? "trusted" : "not trusted"}  ${one.file}`).join("\n"));
+      return 0;
+    }
+    case "trust":
+      trust(dirs, need(parsed.file, "--file of the workflow"));
+      console.log(`trusted ${parsed.file}`);
+      return 0;
     case "folder":
       makeFolder(dirs, need(first, "folder's name"));
       console.log(`made ${first}`);

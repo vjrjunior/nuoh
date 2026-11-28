@@ -56,11 +56,12 @@ export const SUMMARY_KEY = "workflows.triggers";
 
 export function triggersOf(items, isTrigger) {
   const out = [];
-  for (const { name, workflow } of items) {
+  for (const { name, workflow, file = null } of items) {
     if (!workflow) continue;
     for (const node of workflow.nodes ?? []) {
       if (!isTrigger(node)) continue;
-      out.push({ key: `${name}/${node.id}`, name, title: workflow.title ?? name, node });
+      if (file && node.webhook) continue;
+      out.push({ key: `${name}/${node.id}`, name, title: workflow.title ?? name, node, ...(file ? { file } : {}) });
     }
   }
   return out;

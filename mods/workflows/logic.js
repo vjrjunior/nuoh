@@ -233,10 +233,11 @@ export function missingInputs(inputs, values) {
   return inputs.filter((input) => input.required && !String(values[input.name] ?? "").trim()).map((input) => input.name);
 }
 
-export function runArgs(name, inputs, values, space, { from = null, only = null } = {}) {
+export function runArgs(name, inputs, values, space, { from = null, only = null, file = null } = {}) {
   return [
     "run",
     name,
+    ...(file ? ["--file", file] : []),
     ...inputs.flatMap((input) => (values[input.name] ? ["--input", `${input.name}=${values[input.name]}`] : [])),
     "--space",
     space,
@@ -296,13 +297,27 @@ export function authorPrompt({ bun, repo, workflows }) {
   ].join("\n");
 }
 
-export function editPrompt({ bun, repo, workflows, name }) {
+export function trustLines(workflow) {
+  const lines = [];
+  for (const node of workflow?.nodes ?? []) {
+    const kind = nodeKind(node);
+    if (kind === "agent") lines.push(`agent    ${(node.agent ?? []).join(" ")}`);
+    else if (kind === "run") lines.push(`run      ${(node.run ?? []).join(" ")}`);
+    else if (kind === "comment") lines.push(`comment  ${node.comment} on ${node.on}`);
+    else if (kind === "write") lines.push(`write    ${node.write}`);
+    else if (kind === "event" || kind === "schedule" || kind === "file") lines.push(`trigger  ${kind} in ${node.folder}`);
+  }
+  if (workflow?.worktree) lines.push("worktree a new git worktree per run");
+  return lines;
+}
+
+export function editPrompt({ bun, repo, workflows, name, file = null }) {
   const command = `${bun} ${cli(repo)}`;
   return [
-    `Help me change the nuoh workflow in ${workflows}/${name}.json.`,
+    `Help me change the nuoh workflow in ${file ?? `${workflows}/${name}.json`}.`,
     `Run \`${command} format\` to see how the file works, read the workflow, and tell me what it does now.`,
     "Ask me what should change before you edit it, and change only that. Keep each step's at.",
-    `Then run \`${command} check ${name}\` until it says ok.`,
+    file ? "Then check that it still parses as JSON." : `Then run \`${command} check ${name}\` until it says ok.`,
   ].join("\n");
 }
 

@@ -458,18 +458,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Templates, versions and folders for workflows
-
-**What:** New workflow offers templates ("Morning brief", "Implement, review, fix"); each save keeps a version that can be restored; the switcher groups workflows in folders.
-
-**Why:** A blank canvas is a slow start, and an edit that broke a workflow has no way back once the window closes.
-
-**Context:** Templates ship as files in the repo and are copied on pick. Versions go in the state folder, one file per save, pruned to the last 50. Folders are subfolders of the workflows folder; `workflow run` takes `folder/name`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Typed ports
 
 **What:** Ports that carry an image or a file as well as text, drawn by type, with a connection refused when the types don't match.
@@ -479,17 +467,5 @@
 **Context:** A port's type goes on the node in the file; the runner hands an agent a file input as its path in the message's input block.
 
 **Effort:** L
-**Priority:** P3
-**Depends on:** Nothing
-
-### Keep a project's workflows in its repository
-
-**What:** List `<repo>/.nuoh/workflows/*.json` beside the person's own, for the spaces in that repository, so a team shares its workflows with the code.
-
-**Why:** A workflow that runs a repository's own tests and review belongs with that repository.
-
-**Context:** `workflow run` would take `--file` or look in the space's checkout; the view groups the list by where each file lives. A repository's workflow is code the person didn't write: show it as such before its first run.
-
-**Effort:** M
 **Priority:** P3
 **Depends on:** Nothing

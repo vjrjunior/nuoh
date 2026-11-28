@@ -611,6 +611,37 @@ describe("versions", () => {
   });
 });
 
+describe("a repository's workflows", () => {
+  test("show under their repository, ask to be trusted before a run, and run with their file", async () => {
+    const repoFile = join(dirs.runs, "release.json");
+    writeFileSync(repoFile, JSON.stringify({ ...FLOW, title: "Release" }));
+    answer = (args) => (args[0] === "sources" ? { code: 0, stdout: JSON.stringify([{ key: "@nuoh/release", file: repoFile, repo: "/code/nuoh", repoName: "nuoh", trusted: false }]), stderr: "" } : { code: 0, stdout: "{}", stderr: "" });
+    sharedState["workflows.view"] = { workflow: "@nuoh/release" };
+    const { view, cx, draw } = await open();
+    expect(view.item()).toMatchObject({ name: "@nuoh/release", repo: "/code/nuoh", trusted: false });
+    const switcher = await open("switcher");
+    expect(texts(byKey(switcher.draw(), "workflows-switcher"))).toEqual(expect.arrayContaining(["NUOH · REPOSITORY", "Release", "3 steps · from the repository"]));
+    view.openRunPopup(view.item());
+    const spec = overlays.at(-1);
+    expect(spec.props.trust).toEqual({ repoName: "nuoh", lines: ["agent    claude"] });
+    expect(spec.props.file).toBe(repoFile);
+    const popup = await open("run", { ...spec.props, overlay: "o4" });
+    expect(texts(byKey(popup.draw(), "workflows-run-trust"))).toEqual(["Written in nuoh, not by you", "Its agents and commands run as you. Read them before the first run:", "agent    claude"]);
+    popup.view.states.task.set_value("ship it");
+    popup.view.states.task.emit("change", popup.cx);
+    click(byKey(popup.draw(), "workflows-start"), popup.cx);
+    await flush();
+    expect(execs.slice(-2)).toEqual([
+      ["trust", "--file", repoFile],
+      ["run", "@nuoh/release", "--file", repoFile, "--input", "task=ship it", "--space", "s3", "--json"],
+    ]);
+    expect(texts(popup.draw())).toContain("Trust and run");
+    click(byKey(draw(), "workflows-step-implement"), cx);
+    await flush();
+    expect(overlays.at(-1).props).toMatchObject({ role: "run", only: "implement", file: repoFile });
+  });
+});
+
 describe("folders", () => {
   test("the switcher groups workflows by folder, and a right-click offers to move one", async () => {
     writeWorkflow("flow", FLOW);
