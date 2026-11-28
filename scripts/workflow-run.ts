@@ -443,6 +443,45 @@ export function makeFolder(dirs: Dirs, name: string): string {
   return path;
 }
 
+export const VERSIONS_KEPT = 50;
+export type Version = { at: number; why: string; text: string };
+
+export function versionsDir(dirs: Dirs, key: string): string {
+  return join(dirname(dirs.runs), "workflow-versions", runBase(key));
+}
+
+export function listVersions(dirs: Dirs, key: string): (Version & { file: string })[] {
+  const dir = versionsDir(dirs, key);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((file) => /^\d+\.json$/.test(file))
+    .flatMap((file) => {
+      try {
+        const value = JSON.parse(readFileSync(join(dir, file), "utf8"));
+        return typeof value?.text === "string" ? [{ at: Number(value.at) || Number(file.slice(0, -5)), why: String(value.why ?? ""), text: value.text, file: join(dir, file) }] : [];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => b.at - a.at);
+}
+
+export function keepVersion(dirs: Dirs, key: string, why: string, now: number, file?: string): Version | null {
+  const path = file ?? workflowFile(dirs, key);
+  if (!existsSync(path)) throw new Error(`no workflow ${path}`);
+  const text = readFileSync(path, "utf8");
+  const versions = listVersions(dirs, key);
+  if (versions[0]?.text === text) return null;
+  const dir = versionsDir(dirs, key);
+  mkdirSync(dir, { recursive: true });
+  let at = now;
+  while (existsSync(join(dir, `${at}.json`))) at += 1;
+  const version = { at, why, text };
+  writeFileSync(join(dir, `${at}.json`), `${JSON.stringify(version)}\n`);
+  for (const old of [version, ...versions].slice(VERSIONS_KEPT)) if ("file" in old) rmSync(old.file as string, { force: true });
+  return version;
+}
+
 export async function moveWorkflow(io: Io, dirs: Dirs, from: string, to: string): Promise<string> {
   if (isRepoKey(from) || isRepoKey(to)) throw new Error("a repository's workflow stays in its repository");
   if (!isWorkflowKey(from) || !isWorkflowKey(to)) throw new Error(`"${isWorkflowKey(from) ? to : from}" is not a workflow name`);
@@ -456,6 +495,7 @@ export async function moveWorkflow(io: Io, dirs: Dirs, from: string, to: string)
   const folder = folderOfKey(to);
   if (folder) makeFolder(dirs, folder);
   renameSync(source, target);
+  if (existsSync(versionsDir(dirs, from)) && !existsSync(versionsDir(dirs, to))) renameSync(versionsDir(dirs, from), versionsDir(dirs, to));
   for (const run of listRuns(dirs, from)) {
     const id = `${runBase(to)}-${run.number}`;
     const dir = join(dirs.runs, id);

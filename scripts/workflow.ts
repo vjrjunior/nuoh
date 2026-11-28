@@ -1,12 +1,12 @@
 import { mkdirSync } from "node:fs";
-import { nodeKind, runSummary, warnings } from "../lib/workflow.js";
+import { nodeKind, parseWorkflow, runSummary, warnings } from "../lib/workflow.js";
 import { webhookPort } from "./config";
 import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
 import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
 import { listTemplates, newWorkflow } from "./workflow-templates";
-import { Busy, cleanupRun, decide, type Dirs, executeRun, folders, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
+import { Busy, cleanupRun, decide, type Dirs, executeRun, folders, keepVersion, listVersions, listWorkflows, loadRun, loadWorkflow, makeFolder, moveWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
   ls [--json]                         the workflows (folder/name in a folder) and their problems
@@ -16,6 +16,9 @@ const USAGE = `usage: workflow <command>
                                       write a new workflow, blank or from a template; its triggers run in <dir>
   folder <name>                       make a folder of workflows
   move <name> <to>                    move a workflow, and its runs, to folder/name or back to name
+  version <name> [--why <why>] [--file <path>]
+                                      keep the file as it is now, unless the newest version is the same (50 kept)
+  versions <name> [--json]            the kept versions, newest first
   paths                               the folders of workflows and runs, made if missing, as JSON
   check [name]                        validate one workflow, or all
   format                              how to write a workflow
@@ -154,7 +157,7 @@ changed), or one step alone with --only <step>.
 After writing a file, run: workflow check <name>
 A workflow is code its owner chooses to run: the agents get the argv as written, with no permission flags added.`;
 
-type Parsed = { template?: string; folder?: string; here?: string; file?: string; positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
+type Parsed = { why?: string; template?: string; folder?: string; here?: string; file?: string; positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
 
 function parseArgs(args: string[]): Parsed {
   const parsed: Parsed = { positional: [], inputs: {}, json: false };
@@ -178,6 +181,7 @@ function parseArgs(args: string[]): Parsed {
     else if (arg === "--template") parsed.template = value();
     else if (arg === "--folder") parsed.folder = value();
     else if (arg === "--here") parsed.here = value();
+    else if (arg === "--why") parsed.why = value();
     else if (arg === "--port") {
       const port = Number(value());
       if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port takes a port from 1024 to 65535");
@@ -309,6 +313,19 @@ export async function main(args: string[], given: Dirs): Promise<number> {
       if (parsed.template && !template) throw new Error(`no template ${parsed.template}: see workflow templates`);
       const key = newWorkflow(dirs, { template, folder: parsed.folder ?? null, here: parsed.here ?? null });
       console.log(parsed.json ? JSON.stringify({ key }) : `wrote ${key}`);
+      return 0;
+    }
+    case "version": {
+      const kept = keepVersion(dirs, need(first, "workflow's name"), parsed.why ?? "you", Date.now(), parsed.file);
+      console.log(parsed.json ? JSON.stringify(kept ? { at: kept.at } : null) : kept ? `kept ${first} at ${kept.at}` : `${first} has not changed`);
+      return 0;
+    }
+    case "versions": {
+      const list = listVersions(dirs, need(first, "workflow's name")).map(({ at, why, text, file }) => {
+        const parsedText: any = parseWorkflow(text);
+        return { at, why, file, steps: parsedText.ok ? parsedText.workflow.nodes.length : (parsedText.value?.nodes?.length ?? 0) };
+      });
+      console.log(parsed.json ? JSON.stringify(list) : list.map((one) => `${when(one.at)}  ${one.why}  ${one.steps} steps`).join("\n"));
       return 0;
     }
     case "folder":

@@ -40,7 +40,7 @@ import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
 import { edgeRoutes, gridLines, inPort, minimapOf, NODE_W, outPort, toScreen } from "./canvas.js";
 import { ADD_KINDS } from "./editor.js";
-import { agentLabel, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
+import { agentLabel, ago, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
@@ -156,7 +156,7 @@ function holdField(view, id, el) {
 }
 
 function fieldFor(view, id, field, t, z, options) {
-  const state = view.field(id, field);
+  const state = view.preview ? null : view.field(id, field);
   const focused = view.typing === `${id}:${field}`;
   const content = !state ? nodeField(options.text ?? "", t, { z, ...options }) : options.line ? nodeField(Input.new(state), t, { z, focused, ...options }) : textareaField(state, t, { z, focused, ...options });
   return holdField(view, id, div().id(`workflows-field-${id}-${field}`).w_full()).child(content);
@@ -663,6 +663,17 @@ export function noticesLayer(view, scene, t) {
     });
   }
   if (view.saveError) notes.push({ id: "save", color: t.blocked, text: view.saveError });
+  if (view.preview)
+    notes.unshift({
+      id: "version",
+      color: t.accent,
+      icon: "clock",
+      text: `The version from ${ago(view.preview.at, scene.now)}, read-only`,
+      actions: [
+        button("workflows-version-back", { label: "Back", variant: "ghost", size: "sm", onClick: (cx) => view.backFromVersion(cx) }, t),
+        button("workflows-version-restore", { label: "Restore", icon: "rotate-cw", variant: "primary", size: "sm", loading: view.busy === "restore", onClick: (cx) => view.restoreVersion(cx) }, t),
+      ],
+    });
   if (!notes.length) return null;
   return v_flex()
     .id("workflows-notices")
@@ -684,16 +695,25 @@ export function noticesLayer(view, scene, t) {
           .bg(t.raised)
           .border_1()
           .border_color(note.color + "66")
-          .child(icon("exclamation", { size: 12, color: note.color }))
-          .child(div().min_w(0).flex_1().text_size(TEXT.base).text_color(note.color).child(note.text))
+          .child(icon(note.icon ?? "exclamation", { size: 12, color: note.color }))
+          .child(div().min_w(0).flex_1().text_size(TEXT.base).text_color(note.icon ? t.foreground : note.color).child(note.text))
           .children(note.actions ?? []),
       ),
     );
 }
 
+function versionRows(view, scene, t) {
+  const now = taskRow("workflows-version-now", { ring: t.done, title: "Now", meta: `the file · ${(view.doc?.workflow.nodes ?? []).length} steps`, hovered: !view.preview, onClick: (cx) => view.backFromVersion(cx) }, t);
+  const kept = (view.versions ?? []).map((one) =>
+    taskRow(`workflows-version-${one.at}`, { ring: t.dim, title: ago(one.at, scene.now), meta: `${one.why} · ${one.steps} ${one.steps === 1 ? "step" : "steps"}`, hovered: view.preview?.at === one.at, onClick: (cx) => view.showVersion(one, cx) }, t),
+  );
+  return [now, ...kept];
+}
+
 export function drawerLayer(view, scene, t) {
   if (!view.selection().drawer) return null;
-  const rows = scene.runs.map((one) => {
+  const versions = view.drawerTab === "versions";
+  const rows = versions ? versionRows(view, scene, t) : scene.runs.map((one) => {
     const status = view.statusOf(one, scene);
     const look = RUN_LOOK[status] ?? RUN_LOOK.running;
     return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: [one.worktree?.branch, startedBy(one), runLine(one, status, scene.now)].filter(Boolean).join(" · "), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
@@ -710,9 +730,20 @@ export function drawerLayer(view, scene, t) {
         .pr(8)
         .gap(8)
         .items_center()
-        .child(icon("activity", { size: 14, color: t.muted }))
-        .child(div().text_size(TEXT.xl).font_medium().text_color(t.muted).child("Runs"))
-        .child(div().text_size(TEXT.base).text_color(t.dim).child(String(scene.runs.length)))
+        .child(
+          nodeSegment(
+            "workflows-drawer-tab",
+            {
+              items: [
+                { id: "runs", label: `Runs · ${scene.runs.length}` },
+                { id: "versions", label: "Versions" },
+              ],
+              on: versions ? "versions" : "runs",
+              onPick: (tab, cx) => view.pickDrawerTab(tab, cx),
+            },
+            t,
+          ),
+        )
         .child(div().flex_1())
         .child(iconButton("workflows-drawer-close", { icon: "x", tooltip: "Close", size: "sm", onClick: () => view.toggleDrawer() }, t)),
     )
@@ -726,6 +757,7 @@ export function drawerLayer(view, scene, t) {
         .gap(1)
         .overflow_y_scrollbar()
         .when(!rows.length, (el) => el.child(emptyState({ icon: "play", title: "No runs yet", detail: "Run workflow starts one in a new tab of a space." }, t)))
+        .when(versions && view.versions != null && !view.versions.length, (el) => el.child(div().p(10).text_size(TEXT.base).text_color(t.unknown).child("No earlier version yet: one is kept when you open a workflow, every few minutes of editing, and before a change from outside or a restore.")))
         .children(rows),
     );
 }

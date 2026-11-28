@@ -71,6 +71,7 @@ const AGO_MS = 30000;
 const POLL_MS = 5000;
 const COMMAND_MS = 30000;
 const SAVE_MS = 400;
+const VERSION_MS = 2 * 60 * 1000;
 const MOVE_PX = 4;
 const PORT_REACH = 18;
 const WHEEL_ZOOM = 0.004;
@@ -239,6 +240,10 @@ export default class Workflows extends View {
     this.memo = null;
     this.seenFocus = viewState().focusAt ?? null;
     this.theme = null;
+    this.drawerTab = "runs";
+    this.versions = null;
+    this.preview = null;
+    this.versionedAt = {};
   }
 
   async close() {
@@ -836,7 +841,7 @@ export default class Workflows extends View {
   }
 
   scene(item) {
-    const workflow = this.doc.workflow;
+    const workflow = this.preview?.workflow ?? this.doc.workflow;
     const name = item.name;
     const list = this.runs[name] ?? [];
     const chosen = this.chosenRun(name);
@@ -928,7 +933,84 @@ export default class Workflows extends View {
     if (this.doc) this.cameras[this.doc.name] = this.camera;
     this.camera = name ? (this.cameras[name] ?? null) : null;
     this.doc = item?.workflow ? { name, file: item.file, base: item.text, workflow: this.placed(item.workflow), history: history(), dirty: false, saving: false, conflict: null } : null;
+    this.preview = null;
+    this.versions = null;
+    if (this.doc) {
+      this.versionedAt[name] = Date.now();
+      this.keepVersion("opened");
+    }
     this.syncFields();
+  }
+
+  versionArgs(why) {
+    const doc = this.doc;
+    return doc ? ["version", doc.name, "--why", why, ...(doc.file ? ["--file", doc.file] : [])] : null;
+  }
+
+  keepVersion(why) {
+    const args = this.versionArgs(why);
+    if (!args || checking() || !this.bun) return Promise.resolve();
+    return this.command(args).catch(() => null);
+  }
+
+  async loadVersions(cx) {
+    if (!this.doc) return;
+    const result = await this.command(["versions", this.doc.name, "--json"]).catch(() => null);
+    try {
+      this.versions = JSON.parse(result?.stdout ?? "[]");
+    } catch {
+      this.versions = [];
+    }
+    cx.notify();
+  }
+
+  pickDrawerTab(tab, cx) {
+    this.drawerTab = tab;
+    if (tab === "versions") cx.spawn(async (cx) => this.loadVersions(cx));
+    else this.preview = null;
+    cx.notify();
+  }
+
+  showVersion(version, cx) {
+    cx.spawn(async (cx) => {
+      const text = await readTextFile(version.file).catch(() => null);
+      let body = null;
+      try {
+        body = JSON.parse(text ?? "").text;
+      } catch {
+        body = null;
+      }
+      const item = body ? itemOf(this.doc?.name ?? "", body) : null;
+      if (!item?.workflow) {
+        notify({ title: "Workflows", body: "That version can't be drawn.", level: "error" });
+        return;
+      }
+      this.preview = { at: version.at, why: version.why, workflow: this.placed(item.workflow) };
+      this.sel = { node: null, edge: null };
+      this.menu = null;
+      cx.notify();
+    });
+  }
+
+  backFromVersion(cx) {
+    this.preview = null;
+    cx.notify();
+  }
+
+  restoreVersion(cx) {
+    const preview = this.preview;
+    if (!preview || !this.doc || this.busy) return;
+    this.busy = "restore";
+    cx.notify();
+    cx.spawn(async (cx) => {
+      if (this.doc.dirty) await this.save(cx);
+      await this.keepVersion("before restore");
+      this.busy = null;
+      this.preview = null;
+      this.commit(JSON.parse(JSON.stringify(preview.workflow)), cx);
+      await this.save(cx);
+      await this.loadVersions(cx);
+    });
   }
 
   placed(workflow) {
@@ -959,6 +1041,7 @@ export default class Workflows extends View {
     doc.workflow = this.placed(item.workflow);
     doc.base = item.text;
     this.saveError = null;
+    this.keepVersion("outside change");
     this.syncFields();
   }
 
@@ -1046,6 +1129,7 @@ export default class Workflows extends View {
 
   commit(next, cx, { key = null, structural = true } = {}) {
     const doc = this.doc;
+    if (this.preview) return;
     if (!doc || next === doc.workflow) return;
     doc.history = record(doc.history, doc.workflow, key);
     doc.workflow = next;
@@ -1070,6 +1154,10 @@ export default class Workflows extends View {
     try {
       await writeTextFile(doc.file ?? this.fileOf(doc.name), text, doc.base);
       doc.base = text;
+      if (Date.now() - (this.versionedAt[doc.name] ?? 0) >= VERSION_MS) {
+        this.versionedAt[doc.name] = Date.now();
+        this.keepVersion("you");
+      }
       doc.dirty = serialize(doc.workflow) !== text;
     } finally {
       doc.saving = false;
@@ -1631,7 +1719,8 @@ export default class Workflows extends View {
     const key = event.key;
     const mods = event.modifiers ?? {};
     if (key === "escape") {
-      if (this.menu) this.closeMenu(cx);
+      if (this.preview) this.backFromVersion(cx);
+      else if (this.menu) this.closeMenu(cx);
       else if (this.pull || this.drag) this.finishPointer(this.pull?.point ?? { x: 0, y: 0 }, cx, true);
       else if (this.typing) {
         this.fields.get(this.typing)?.blur();

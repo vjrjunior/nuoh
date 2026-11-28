@@ -578,6 +578,39 @@ describe("editing on the canvas", () => {
   });
 });
 
+describe("versions", () => {
+  test("the drawer lists the kept versions; one shows read-only and Restore brings it back as a change you can undo", async () => {
+    writeWorkflow("flow", FLOW);
+    const old = { ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "implement" ? { ...node, task: "Old task" } : node)) };
+    const versionFile = join(dirs.runs, "v-1000.json");
+    writeFileSync(versionFile, JSON.stringify({ at: Date.now() - 12 * 60 * 1000, why: "you", text: JSON.stringify(old) }));
+    answer = (args) => (args[0] === "versions" ? { code: 0, stdout: JSON.stringify([{ at: Date.now() - 12 * 60 * 1000, why: "you", steps: 3, file: versionFile }]), stderr: "" } : { code: 0, stdout: "null", stderr: "" });
+    sharedState["workflows.view"] = { workflow: "flow", drawer: true };
+    const { view, cx, draw } = await open();
+    expect(execs).toContainEqual(["version", "flow", "--why", "opened", "--file", join(dirs.workflows, "flow.json")]);
+    click(byKey(draw(), "workflows-drawer-tab-versions"), cx);
+    await flush();
+    expect(texts(byKey(draw(), "workflows-drawer-rows")).filter(Boolean)).toEqual(["Now", "the file · 3 steps", "12m ago", "you · 3 steps"]);
+    click(byKey(draw(), `workflows-version-${view.versions[0].at}`), cx);
+    await flush();
+    expect(texts(byKey(draw(), "workflows-note-version"))).toContain("The version from 12m ago, read-only");
+    expect(texts(byKey(draw(), "workflows-node-implement"))).toContain("Old task");
+    view.commit({ ...view.doc.workflow, title: "Nope" }, cx);
+    expect(view.doc.workflow.title).toBe("Flow");
+    click(byKey(draw(), "workflows-version-back"), cx);
+    expect(view.preview).toBeNull();
+    click(byKey(draw(), `workflows-version-${view.versions[0].at}`), cx);
+    await flush();
+    click(byKey(draw(), "workflows-version-restore"), cx);
+    await flush();
+    expect(execs).toContainEqual(["version", "flow", "--why", "before restore", "--file", join(dirs.workflows, "flow.json")]);
+    expect(readWorkflow("flow").nodes[1].task).toBe("Old task");
+    expect(view.preview).toBeNull();
+    view.undo(cx);
+    expect(view.doc.workflow.nodes[1].task).toBe("Do {{input.task}}");
+  });
+});
+
 describe("folders", () => {
   test("the switcher groups workflows by folder, and a right-click offers to move one", async () => {
     writeWorkflow("flow", FLOW);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answerHook } from "../scripts/workflow-listen";
-import { Busy, cleanupRun, decide, type Dirs, executeRun, type Io, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries } from "../scripts/workflow-run";
+import { Busy, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
 import { makeHomes, removeTempDirs, repo, run as runScript, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);
@@ -462,6 +462,37 @@ describe("folders", () => {
     mkdirSync(join(context.dirs.workflows, "daily"));
     writeFileSync(join(context.dirs.workflows, "daily", "pr.json"), JSON.stringify(graph([hook, { id: "make", run: ["echo"] }], [edge("hook", "make")])));
     expect(await answerHook(context.io, context.dirs, "POST", "/hook/daily/pr/abcdefghijklmnop", "{}")).toMatchObject({ status: 202, body: { run: "daily.pr-1" } });
+  });
+});
+
+describe("versions", () => {
+  test("a version keeps the file when it differs from the newest, newest first, the last 50", () => {
+    const context = setup({ flow: graph([], []) });
+    const file = join(context.dirs.workflows, "flow.json");
+    expect(keepVersion(context.dirs, "flow", "opened", 1000)).toMatchObject({ at: 1000, why: "opened" });
+    expect(keepVersion(context.dirs, "flow", "you", 2000)).toBeNull();
+    writeFileSync(file, JSON.stringify(graph([{ id: "a", run: ["echo"] }], [edge("start", "a")])));
+    expect(keepVersion(context.dirs, "flow", "you", 3000)?.at).toBe(3000);
+    expect(listVersions(context.dirs, "flow").map((one) => [one.at, one.why])).toEqual([
+      [3000, "you"],
+      [1000, "opened"],
+    ]);
+    expect(versionsDir(context.dirs, "flow")).toBe(join(context.root, "workflow-versions", "flow"));
+    for (let n = 0; n < VERSIONS_KEPT + 5; n += 1) {
+      writeFileSync(file, JSON.stringify({ ...graph([], []), title: `v${n}` }));
+      keepVersion(context.dirs, "flow", "you", 10_000 + n);
+    }
+    const kept = listVersions(context.dirs, "flow");
+    expect(kept).toHaveLength(VERSIONS_KEPT);
+    expect(JSON.parse(kept[0].text).title).toBe(`v${VERSIONS_KEPT + 4}`);
+  });
+
+  test("moving a workflow takes its versions along", async () => {
+    const context = setup({ flow: graph([], []) });
+    keepVersion(context.dirs, "flow", "opened", 1000);
+    await moveWorkflow(context.io, context.dirs, "flow", "daily/flow");
+    expect(listVersions(context.dirs, "daily/flow").map((one) => one.at)).toEqual([1000]);
+    expect(listVersions(context.dirs, "flow")).toEqual([]);
   });
 });
 
