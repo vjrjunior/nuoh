@@ -12,20 +12,51 @@ const hadStorage = "localStorage" in globalThis;
 const previous = (globalThis as Record<string, unknown>).localStorage;
 
 let runs = "";
+let workflows = "";
+let homeDir = "";
 let posted: Record<string, unknown>[] = [];
 let wake: ((paths: string[]) => void) | null = null;
+let wakes: Record<string, (paths: string[]) => void> = {};
+let execs: { command: string; args: string[] }[] = [];
+let runAnswer = () => ({ code: 0, stdout: "{}", stderr: "" });
+let agentsNow: Record<string, unknown>[] = [];
+let terminalsNow: Record<string, unknown>[] = [];
+let sharedState: Record<string, unknown> = {};
+let port: number | undefined;
 const open = { stack: "views", child: "workflows" };
 
 beforeEach(() => {
   (globalThis as Record<string, unknown>).localStorage = fakeStorage;
   stored.clear();
-  runs = join(tempDir(), "runs");
+  homeDir = tempDir();
+  runs = join(homeDir, "runs");
+  workflows = join(homeDir, "workflows");
   mkdirSync(runs, { recursive: true });
+  mkdirSync(workflows, { recursive: true });
   posted = [];
   wake = null;
+  wakes = {};
+  execs = [];
+  runAnswer = () => ({ code: 0, stdout: "{}", stderr: "" });
+  agentsNow = [];
+  terminalsNow = [];
+  sharedState = {};
+  port = undefined;
+  herdr.home = () => homeDir;
+  herdr.agents = () => agentsNow as never;
+  herdr.terminals = () => terminalsNow as never;
+  herdr.panes = () => [{ pane: "p1", cwd: join(homeDir, "app") }] as never;
+  herdr.shared = ((key: string) => sharedState[key]) as never;
+  herdr.setShared = ((key: string, value: unknown) => {
+    sharedState[key] = JSON.parse(JSON.stringify(value));
+  }) as never;
   herdr.props = () => ({ repo: "/repo", bun: "/bin/bun", open });
   herdr.checking = () => false;
-  herdr.exec = async () => ({ code: 0, stdout: JSON.stringify({ workflows: "/w", runs }), stderr: "" });
+  herdr.exec = (async (command: string, args: string[]) => {
+    if (args[1] === "paths") return { code: 0, stdout: JSON.stringify({ workflows, runs, port }), stderr: "" };
+    execs.push({ command, args: command === "/bin/bun" ? args.slice(1) : args });
+    return command === "/bin/bun" && args[1] === "run" ? runAnswer() : { code: 0, stdout: "{}", stderr: "" };
+  }) as never;
   herdr.readTextFile = async (path: string) => {
     try {
       return (await import("node:fs")).readFileSync(path, "utf8");
@@ -37,13 +68,14 @@ beforeEach(() => {
     posted.push(notice);
     return "n";
   };
-  herdr.watchFolder = () => {
+  herdr.watchFolder = ((path: string) => {
     const promise = new Promise<string[]>((resolve) => {
-      wake = resolve;
+      wakes[path] = resolve;
+      if (path === runs) wake = resolve;
     }) as Promise<string[]> & { cancel: () => void };
     promise.cancel = () => {};
     return promise;
-  };
+  }) as never;
 });
 
 afterEach(() => {
@@ -61,8 +93,14 @@ function start() {
   const worker = new Worker();
   const cx = makeCx({ spawn: (work: (cx: unknown) => unknown) => work(cx), sleep: async () => {} });
   worker.init({}, cx);
-  return worker;
+  return Object.assign(worker, { cx });
 }
+
+const START = { id: "start", start: {} };
+function workflow(name: string, trigger: Record<string, unknown>) {
+  writeFileSync(join(workflows, `${name}.json`), JSON.stringify({ title: "Brief", nodes: [START, { folder: "~/app", ...trigger }, { id: "say", run: ["echo"] }], edges: [{ from: trigger.id, to: "say" }] }));
+}
+const runs_ = () => execs.filter((one) => one.args[0] === "run").map((one) => one.args);
 
 test("shows each run's new notice once, as a toast that opens the Workflows view", async () => {
   notices("brief-1", [{ id: "brief-1:tell:1:0", title: "Morning brief", body: "3 PRs wait", level: "success", node: "tell", at: Date.now() }]);
@@ -109,4 +147,91 @@ test("a second copy waits while the first holds the lease, and nothing runs duri
   start();
   await flush();
   expect(asked).toBe(0);
+});
+
+test("a schedule's slot starts a run with its time, after the worker writes down the slot", async () => {
+  workflow("brief", { id: "morning", schedule: { at: ["09:00"] } });
+  stored.set("schedule", JSON.stringify({ "brief/morning": { armed: Date.now() - 60_000, signature: "at:09:00|sun,mon,tue,wed,thu,fri,sat", last: null } }));
+  let keptFirst: unknown = null;
+  runAnswer = () => {
+    keptFirst = JSON.parse(stored.get("schedule") ?? "{}")["brief/morning"];
+    return { code: 0, stdout: "{}", stderr: "" };
+  };
+  const worker = start();
+  await flush();
+  worker.cx.ticks[0](worker.cx);
+  await flush();
+  expect(runs_()).toHaveLength(1);
+  const [run] = runs_();
+  expect(run.slice(0, 4)).toEqual(["run", "brief", "--trigger", "morning"]);
+  expect(JSON.parse(run[5])).toMatchObject({ missed: 0 });
+  expect((keptFirst as { last: number }).last).toBeGreaterThan(0);
+  worker.cx.ticks[0](worker.cx);
+  await flush();
+  expect(runs_()).toHaveLength(1);
+});
+
+test("slots lost while Herdr was closed are counted as missed, told once and shown on the node", async () => {
+  workflow("brief", { id: "morning", schedule: { every: "1h" } });
+  stored.set("schedule", JSON.stringify({ "brief/morning": { armed: Date.now() - 5 * 60 * 60 * 1000, signature: "every:1h", last: null } }));
+  const worker = start();
+  await flush();
+  worker.cx.ticks[0](worker.cx);
+  await flush();
+  expect(posted.at(-1)).toMatchObject({ title: "Brief", level: "warning" });
+  expect(String(posted.at(-1)?.body)).toMatch(/^Missed \d+ scheduled runs while Herdr was closed\.$/);
+  expect((sharedState["workflows.triggers"] as Record<string, { missed: number }>)["brief/morning"].missed).toBeGreaterThan(1);
+});
+
+test("an agent finishing starts the event's run; an agent a workflow started doesn't", async () => {
+  workflow("after", { id: "after", event: { on: ["done"], program: "claude" } });
+  const claude = { address: "t1", pane: "p1", status: "working", title: "x", space_name: "app", app: "claude-code", program: { key: "claude", name: "Claude Code" } };
+  const helper = { ...claude, address: "t2" };
+  agentsNow = [claude, helper];
+  terminalsNow = [{ address: "t2", labels: { "nuoh.workflow": "brief-1:ask" } }];
+  const worker = start();
+  await flush();
+  worker.cx.ticks[1](worker.cx);
+  await flush();
+  expect(runs_()).toEqual([]);
+  agentsNow = [{ ...claude, status: "idle" }, { ...helper, status: "idle" }];
+  worker.cx.ticks[1](worker.cx);
+  await flush();
+  expect(runs_()).toHaveLength(1);
+  expect(JSON.parse(runs_()[0][5])).toEqual({ agent: "t1", status: "done", title: "x", space: "app", folder: join(homeDir, "app"), program: "Claude Code" });
+});
+
+test("a new file in a watched folder starts a run once it has been quiet; a busy trigger is left alone", async () => {
+  mkdirSync(join(homeDir, "Downloads"), { recursive: true });
+  writeFileSync(join(homeDir, "Downloads", "old.pdf"), "x");
+  workflow("drop", { id: "drop", file: { folder: "~/Downloads", match: "*.pdf" } });
+  runAnswer = () => ({ code: 3, stdout: "", stderr: "workflow: busy: run drop-1 is still going" });
+  const worker = start();
+  await flush();
+  writeFileSync(join(homeDir, "Downloads", "new.pdf"), "x");
+  writeFileSync(join(homeDir, "Downloads", "notes.md"), "x");
+  wakes[join(homeDir, "Downloads")]?.([join(homeDir, "Downloads", "new.pdf")]);
+  await flush();
+  expect(runs_()).toEqual([]);
+  worker.cx.afters.at(-1)(worker.cx);
+  await flush();
+  expect(runs_()).toHaveLength(1);
+  expect(JSON.parse(runs_()[0][5])).toEqual({ path: join(homeDir, "Downloads", "new.pdf"), name: "new.pdf" });
+  expect(posted).toEqual([]);
+});
+
+test("a webhook trigger starts the listener in a hidden terminal, and none leaves it running", async () => {
+  port = 7781;
+  workflow("pr", { id: "hook", webhook: { secret: "abcdefghijklmnop" } });
+  start();
+  await flush();
+  const run = execs.find((one) => one.command === "hc" && one.args[0] === "run");
+  expect(run?.args).toEqual(["run", "--bg", "--no-parent", "--label", "nuoh.workflow-listener=7781", "--", "/bin/bun", "/repo/scripts/workflow.ts", "listen", "--port", "7781", "--workflows", workflows, "--runs", runs]);
+
+  execs = [];
+  writeFileSync(join(workflows, "pr.json"), "{}");
+  terminalsNow = [{ address: "t9", state: "live", labels: { "nuoh.workflow-listener": "7781" } }];
+  wakes[workflows]?.([join(workflows, "pr.json")]);
+  await flush();
+  expect(execs).toContainEqual({ command: "hc", args: ["kill", "t9"] });
 });

@@ -439,6 +439,94 @@ describe("editing on the canvas", () => {
     expect(readWorkflow("out").nodes[4]).toEqual({ id: "post", comment: "tasks", on: "CU-7", text: "Done", at: [800, 600] });
   });
 
+  test("triggers are edited on their nodes, say when they run next, and Run now starts one", async () => {
+    const TRIG = {
+      title: "Brief",
+      inputs: { task: { label: "Task", required: true } },
+      nodes: [
+        { id: "start", start: {}, at: [0, 0] },
+        { id: "morning", schedule: { at: ["09:00"], days: ["mon", "tue", "wed", "thu", "fri"] }, folder: "~/app", inputs: { task: "brief" }, at: [0, 300] },
+        { id: "hook", webhook: { secret: "abcdefghijklmnop" }, folder: "~/app", at: [0, 700] },
+        { id: "after", event: { on: ["done"] }, folder: "~/app", inputs: { task: "x" }, at: [0, 1100] },
+        { id: "drop", file: { folder: "~/Downloads", match: "*.pdf" }, folder: "~/app", inputs: { task: "y" }, at: [0, 1500] },
+        { id: "say", run: ["echo", "{{input.task}}"], at: [400, 300] },
+      ],
+      edges: ["start", "morning", "hook", "after", "drop"].map((from) => ({ from, to: "say" })),
+    };
+    writeWorkflow("brief", TRIG);
+    herdr.home = () => "/home/me";
+    herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: "/home/me/app" }, { id: "s3", name: "api", machine: null, folder: "/home/me/api" }] as never;
+    herdr.pickFolder = (async () => "/home/me/Inbox") as never;
+    sharedState["workflows.triggers"] = { "brief/morning": { missed: 3, at: 1 } };
+    herdr.exec = (async (_command: string, args: string[]) => {
+      const rest = args.slice(1);
+      execs.push(rest);
+      return rest[0] === "paths" ? { code: 0, stdout: JSON.stringify({ ...dirs, port: 7781 }), stderr: "" } : answer(rest);
+    }) as never;
+    const { view, cx, draw } = await open();
+    const tree = draw();
+    for (const id of ["morning", "hook", "after", "drop"]) {
+      expect(find(tree, (node) => node.key === `workflows-port-dot-${id}-in`)).toBeNull();
+      expect(find(tree, (node) => node.key === `workflows-port-dot-${id}-out`)).not.toBeNull();
+    }
+    expect(texts(byKey(tree, "workflows-node-morning"))).toContain("Missed 3");
+    expect(texts(byKey(tree, "workflows-line-morning"))).toEqual(["Missed 3 runs while Herdr was closed"]);
+    expect(texts(byKey(tree, "workflows-space-morning"))).toContain("app");
+    expect(texts(byKey(tree, "workflows-url-hook"))).toContain("http://127.0.0.1:7781/hook/brief/abcdefghijklmnop");
+
+    click(byKey(draw(), "workflows-now-morning"), cx);
+    await flush();
+    expect(execs.at(-1)).toEqual(["run", "brief", "--trigger", "morning", "--event", "{}", "--json"]);
+    expect(sharedState["workflows.triggers"]).toEqual({});
+    expect(texts(byKey(draw(), "workflows-line-morning"))[0]).toMatch(/^Next run · /);
+
+    click(byKey(draw(), "workflows-day-morning-sat"), cx);
+    expect(view.doc.workflow.nodes[1].schedule.days).toEqual(["mon", "tue", "wed", "thu", "fri", "sat"]);
+    const times = view.field("morning", "schedule.at");
+    times.set_value("08:00, 13:30");
+    times.emit("change", cx);
+    expect(view.doc.workflow.nodes[1].schedule.at).toEqual(["08:00", "13:30"]);
+    click(byKey(draw(), "workflows-every-morning-every"), cx);
+    expect(view.doc.workflow.nodes[1].schedule).toEqual({ every: "1h" });
+    expect(view.field("morning", "schedule.every")).not.toBeNull();
+    const task = view.field("morning", "input.task");
+    task.set_value("Review");
+    task.emit("change", cx);
+    expect(view.doc.workflow.nodes[1].inputs).toEqual({ task: "Review" });
+
+    click(byKey(draw(), "workflows-copy-hook"), cx);
+    expect(cx.clipboard).toEqual(["http://127.0.0.1:7781/hook/brief/abcdefghijklmnop"]);
+    click(byKey(draw(), "workflows-secret-hook"), cx);
+    expect(view.doc.workflow.nodes[2].webhook.secret).toMatch(/^[A-Za-z0-9]{24}$/);
+
+    click(byKey(draw(), "workflows-on-after-blocked"), cx);
+    expect(view.doc.workflow.nodes[3].event.on).toEqual(["done", "blocked"]);
+    click(byKey(draw(), "workflows-program-after-agent"), cx);
+    click(byKey(draw(), "workflows-program-claude"), cx);
+    expect(view.doc.workflow.nodes[3].event.program).toBe("claude");
+
+    click(byKey(draw(), "workflows-choose-drop"), cx);
+    await flush();
+    expect(view.doc.workflow.nodes[4].file.folder).toBe("~/Inbox");
+    click(byKey(draw(), "workflows-space-drop-pick"), cx);
+    click(byKey(draw(), "workflows-space-pick-s3"), cx);
+    expect(view.doc.workflow.nodes[4].folder).toBe("~/api");
+  });
+
+  test("Add node offers the triggers, except when pulled from a port, and nothing connects into one", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    view.openMenu({ kind: "add", at: { x: 200, y: 400 } }, cx);
+    expect(texts(byKey(draw(), "workflows-add-menu"))).toContain("Schedule");
+    view.openMenu({ kind: "add", at: { x: 200, y: 400 }, link: { from: "implement" } }, cx);
+    expect(texts(byKey(draw(), "workflows-add-menu"))).not.toContain("Schedule");
+    view.openMenu({ kind: "add", at: { x: 200, y: 400 } }, cx);
+    view.add("webhook", cx);
+    const made = view.doc.workflow.nodes.at(-1);
+    expect(made).toMatchObject({ id: "webhook", folder: "~/" });
+    expect(made.webhook.secret).toMatch(/^[A-Za-z0-9]{24}$/);
+  });
+
   test("answer fields are typed in the toolbar's popover and checked", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx, draw } = await open();

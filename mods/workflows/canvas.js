@@ -44,6 +44,12 @@ export function nodeHeight(node, { result = false, fields = 0, waiting = false, 
   if (kind === "condition") return card(FIELD_1 + 8 + 22 + 8 + 22);
   if (kind === "approve") return card(18 + (node.show ? 8 + 34 : 0) + (waiting ? 8 + 28 : 0)) + extra;
   if (kind === "notify" || kind === "write") return card(FIELD_1 + 8 + FIELD_2 + 8 + 24 + 8 + 28) + extra;
+  const rows = Array(inputs).fill(FIELD_1);
+  const stack = (parts) => card(parts.reduce((sum, part) => sum + part, 0) + 8 * (parts.length - 1));
+  if (kind === "schedule") return stack(node.schedule?.every !== undefined ? [24, FIELD_1, 16, 24, ...rows, 28] : [24, FIELD_1, 24, 16, 24, ...rows, 28]);
+  if (kind === "webhook") return stack([14, FIELD_1, 28, 16, 24, ...rows, 28]);
+  if (kind === "event") return stack([14, 24, FIELD_1, FIELD_1, 24, ...rows, 28]);
+  if (kind === "file") return stack([14, FIELD_1, FIELD_1, 16, 24, ...rows, 28]);
   if (kind === "comment") return card(FIELD_1 + 8 + FIELD_2 + 8 + 28) + extra;
   return card(28);
 }

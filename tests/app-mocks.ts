@@ -153,7 +153,7 @@ function recorded(kind: string, path: string): Node {
 
 export const herdr: Record<string, (...args: never[]) => unknown> = {};
 
-const HERDR = ["exec", "notify", "props", "updates", "spaces", "panes", "run", "openOverlay", "theme", "shared", "setShared", "watchFolder", "window", "nextCommand", "layout", "agents", "readTextFile", "home", "terminals", "focused", "appHome", "closeOverlay", "checking", "hc", "settings", "keys", "setAgentOrder", "knownAgents", "writeTextFile"];
+const HERDR = ["exec", "notify", "props", "updates", "spaces", "panes", "run", "openOverlay", "theme", "shared", "setShared", "watchFolder", "window", "nextCommand", "layout", "agents", "readTextFile", "home", "terminals", "focused", "appHome", "closeOverlay", "checking", "hc", "settings", "keys", "setAgentOrder", "knownAgents", "writeTextFile", "pickFolder"];
 
 export class FakePath {
   ops: [string, unknown[]][] = [];

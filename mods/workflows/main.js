@@ -1,9 +1,10 @@
 import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
-import { checking, closeOverlay, exec, focused, knownAgents, nextCommand, notify, openOverlay, props, readTextFile, run, settings, setShared, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
+import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
 import { button, emptyState, heading, iconButton, input, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
-import { agentTerminal, nodeKind } from "../../lib/workflow.js";
+import { spaceColor } from "../../lib/space-colors.js";
+import { agentTerminal, isTrigger, nodeKind } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, menuLayer, nodeLayer, noticesLayer, portLayer, toolbarLayer } from "./board.js";
 import { bounds, clampZoom, fit, freeSpot, fromMinimap, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, tidy, toScreen, toWorld, zoomAt, ZOOM } from "./canvas.js";
 import {
@@ -67,9 +68,37 @@ const SAVE_MS = 400;
 const MOVE_PX = 4;
 const PORT_REACH = 18;
 const WHEEL_ZOOM = 0.004;
-const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"] };
+const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"], webhook: [], event: ["event.title", "event.folder"], file: ["file.folder", "file.match"] };
+const TRIGGERS_KEY = "workflows.triggers";
 const AREAS = { task: 3, notify: 2, text: 2 };
-const PLACEHOLDERS = { show: "What to show (optional)", model: "default", title: "Title (the workflow's when empty)", notify: "What to show", write: "~/notes/file.md", on: "42, #42 or its URL", text: "What to send" };
+const PLACEHOLDERS = {
+  show: "What to show (optional)",
+  model: "default",
+  title: "Title (the workflow's when empty)",
+  notify: "What to show",
+  write: "~/notes/file.md",
+  on: "42, #42 or its URL",
+  text: "What to send",
+  "schedule.at": "09:00, 14:00",
+  "schedule.every": "30m or 2h",
+  "event.title": "Title contains…",
+  "event.folder": "In any folder",
+  "file.folder": "~/Downloads",
+  "file.match": "Any name, or *.pdf",
+};
+
+function fieldsOf(node, workflow) {
+  const kind = nodeKind(node);
+  const own = kind === "schedule" ? [node.schedule?.every !== undefined ? "schedule.every" : "schedule.at"] : (FIELDS[kind] ?? []);
+  return isTrigger(node) ? [...own, ...Object.keys(workflow?.inputs ?? {}).map((name) => `input.${name}`)] : own;
+}
+
+function nested(node, field) {
+  const [head, key] = field.split(".");
+  if (head === "input") return node.inputs?.[key] ?? "";
+  const value = node[head]?.[key];
+  return Array.isArray(value) ? value.join(", ") : (value ?? "");
+}
 const GITHUB = { name: "github", label: "GitHub", icon: "github" };
 
 function viewState() {
@@ -81,11 +110,19 @@ function setView(patch) {
   setShared(VIEW_KEY, { ...viewState(), ...patch });
 }
 
+function makeSecret() {
+  const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let secret = "";
+  for (let index = 0; index < 24; index += 1) secret += letters[Math.floor(Math.random() * letters.length)];
+  return secret;
+}
+
 function zoomOf() {
   return settings()?.zoom ?? 1;
 }
 
 function fieldValue(node, field) {
+  if (field.includes(".")) return nested(node, field);
   if (field === "run") return joinArgs(node.run);
   if (field === "model") return modelOf(node.agent);
   return node[field] ?? "";
@@ -93,6 +130,7 @@ function fieldValue(node, field) {
 
 function same(field, text, node) {
   if (field === "run") return joinArgs(splitArgs(text)) === fieldValue(node, field);
+  if (field === "schedule.at") return text.split(/[\s,]+/).filter(Boolean).join(", ") === fieldValue(node, field);
   return text === fieldValue(node, field);
 }
 
@@ -287,6 +325,7 @@ export default class Workflows extends View {
       runs[name] = (await Promise.all(shown.map((entry) => readJson(`${this.paths.runs}/${entry.id}/run.json`)))).filter(Boolean);
     }
     this.runs = runs;
+    this.listener = await readJson(`${this.paths.runs}/listener.json`);
     this.loadedFor = selected;
     this.loading = false;
     if (this.role !== "body" || !selected) return;
@@ -759,7 +798,7 @@ export default class Workflows extends View {
 
   wanted() {
     const keys = new Map();
-    for (const node of this.doc?.workflow.nodes ?? []) for (const field of FIELDS[nodeKind(node)] ?? []) keys.set(`${node.id}:${field}`, { node, field });
+    for (const node of this.doc?.workflow.nodes ?? []) for (const field of fieldsOf(node, this.doc.workflow)) keys.set(`${node.id}:${field}`, { node, field });
     return keys;
   }
 
@@ -778,7 +817,8 @@ export default class Workflows extends View {
         if (!same(field, existing.value(), node)) existing.set_value(fieldValue(node, field));
         continue;
       }
-      const options = { value: fieldValue(node, field), placeholder: PLACEHOLDERS[field] ?? "" };
+      const input = field.startsWith("input.") ? this.doc?.workflow.inputs?.[field.slice(6)] : null;
+      const options = { value: fieldValue(node, field), placeholder: input ? (input.label ?? field.slice(6)) : (PLACEHOLDERS[field] ?? "") };
       const state = AREAS[field] ? TextareaState.new({ ...options, rows: AREAS[field] }) : InputState.new(options);
       const id = node.id;
       state.on("change", (_e, cx) => this.typed(id, field, state.value(), cx));
@@ -1168,11 +1208,12 @@ export default class Workflows extends View {
     } else {
       at = freeSpot(scene.workflow.nodes, scene.places, scene.heights, toWorld({ x: this.viewport.width / 2, y: this.viewport.height / 2 }, camera));
     }
-    const made = addNode(this.doc.workflow, kind, at, menu?.link ?? null);
+    const made = addNode(this.doc.workflow, kind, at, menu?.link ?? null, { folder: this.focusedFolder(), secret: makeSecret() });
     this.menu = null;
     this.commit(made.workflow, cx);
     this.sel = { node: made.id, edge: null };
-    const first = FIELDS[kind]?.[0];
+    const node = made.workflow.nodes.find((one) => one.id === made.id);
+    const first = node ? fieldsOf(node, made.workflow)[0] : null;
     if (first) this.field(made.id, first)?.focus();
     cx.notify();
   }
@@ -1227,7 +1268,7 @@ export default class Workflows extends View {
 
   duplicate(cx, id = null) {
     this.menu = null;
-    const made = duplicateNode(this.doc.workflow, id ?? this.sel.node);
+    const made = duplicateNode(this.doc.workflow, id ?? this.sel.node, makeSecret());
     if (!made.id) return;
     this.commit(made.workflow, cx);
     this.sel = { node: made.id, edge: null };
@@ -1282,6 +1323,77 @@ export default class Workflows extends View {
 
   openRun() {
     this.openRunPopup(this.item());
+  }
+
+  runNow(id, cx) {
+    this.menu = null;
+    const item = this.item();
+    if (!item) return;
+    const key = `${item.name}/${id}`;
+    const summary = shared(TRIGGERS_KEY);
+    if (summary && typeof summary === "object" && summary[key]) {
+      const next = { ...summary };
+      delete next[key];
+      setShared(TRIGGERS_KEY, next);
+    }
+    this.act(`now:${id}`, ["run", item.name, "--trigger", id, "--event", "{}", "--json"], cx, { save: true });
+  }
+
+  missed(name, id) {
+    const summary = shared(TRIGGERS_KEY);
+    const entry = summary && typeof summary === "object" ? summary[`${name}/${id}`] : null;
+    return entry?.missed ? entry : null;
+  }
+
+  hookUrl(name, node) {
+    const port = this.paths?.port;
+    return port ? `http://127.0.0.1:${port}/hook/${name}/${node.webhook?.secret ?? ""}` : null;
+  }
+
+  copy(text, cx) {
+    cx.write_to_clipboard(text);
+    notify({ title: "Workflows", body: "Copied the webhook's URL.", level: "success" });
+  }
+
+  newSecret(id, cx) {
+    this.edit(id, "webhook", { secret: makeSecret() }, cx);
+  }
+
+  agentNamed(program) {
+    if (!program) return null;
+    const agent = (this.agents ?? []).find((one) => (one.run?.[0] ?? "").split("/").pop() === program);
+    return agent ? { name: agent.name, program: agent } : { name: program, program: null };
+  }
+
+  chooseFolder(id, cx) {
+    cx.spawn(async (cx) => {
+      const folder = await pickFolder({ prompt: "Run when a new file appears in" }).catch(() => null);
+      if (folder) this.edit(id, "file.folder", this.shortFolder(folder), cx);
+    });
+  }
+
+  localSpaces() {
+    return (spaces() ?? []).filter((space) => !space.machine && space.folder);
+  }
+
+  shortFolder(folder) {
+    const root = home();
+    if (!folder) return folder;
+    if (root && folder === root) return "~";
+    return root && folder.startsWith(`${root}/`) ? `~/${folder.slice(root.length + 1)}` : folder;
+  }
+
+  spaceAt(folder) {
+    return folder ? (this.localSpaces().find((space) => this.shortFolder(space.folder).replace(/\/+$/, "") === folder.replace(/\/+$/, "")) ?? null) : null;
+  }
+
+  spaceFill(space, t) {
+    return spaceColor(space, shared("space.colors"), t);
+  }
+
+  focusedFolder() {
+    const shown = this.localSpaces().find((space) => space.id === focused()?.space) ?? this.localSpaces()[0];
+    return shown ? this.shortFolder(shown.folder) : "~/";
   }
 
   runNode(id, mode, cx) {

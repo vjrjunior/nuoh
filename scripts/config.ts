@@ -43,6 +43,16 @@ export function readLocalConfig(file = localConfigPath()): LocalConfig {
   return { extras: ((data.extras as unknown[] | undefined) ?? []).map((entry) => extraOf(entry, file)), editor: editorOf(data.editor, file) };
 }
 
+export function webhookPort(fallback: number, file = localConfigPath()): number {
+  if (!existsSync(file)) return fallback;
+  try {
+    const port = JSON.parse(readFileSync(file, "utf8"))?.workflows?.webhookPort;
+    return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function loadExtras(extras: Extra[]): Loaded {
   const recipes: Recipe[] = [];
   for (const extra of extras) {

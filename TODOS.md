@@ -398,18 +398,6 @@
 
 ## Workflows
 
-### Start workflows from triggers
-
-**What:** Trigger nodes that start a run without a click: a schedule, with a "Next run" line on the node and runs missed while Herdr was closed shown as missed; a webhook; an agent finishing or needing you; a file appearing.
-
-**Why:** Many workflows are routine, a morning review of open PRs or a nightly dependency check, and today each run is started by hand.
-
-**Context:** The Workflow worker (`mods/workflow-worker/`) already floats unseen and shows the notifications output steps send; it is where the scheduler goes, running `workflow run <name> --space <id>` when a slot comes, under its `localStorage` lease. Keep each workflow's last slot written before the run starts, so two copies don't start it twice. A trigger is another kind of start node in `lib/workflow.js`, the slot arithmetic a pure module with its tests. A webhook needs a listener, which reaches the network: say so in INSTALL.md.
-
-**Effort:** L
-**Priority:** P2
-**Depends on:** Nothing
-
 ### Select, group and align nodes on the canvas
 
 **What:** A marquee that selects several nodes to move, duplicate or delete together; groups with a title that move as one; Lock, which keeps a workflow from being changed by a stray drag; alignment guides while dragging.

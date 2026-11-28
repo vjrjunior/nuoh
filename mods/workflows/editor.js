@@ -1,15 +1,20 @@
-import { graphOf, isOutput, nodeKind, parseType } from "../../lib/workflow.js";
+import { WEEKDAYS } from "../../lib/schedule.js";
+import { graphOf, isOutput, isTrigger, nodeKind, parseType } from "../../lib/workflow.js";
 
 export const SNAP = 8;
 export const HISTORY = 100;
 export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
-const NODE_ORDER = ["id", "start", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
+const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
 const TOP_ORDER = ["title", "about", "inputs", "nodes", "edges"];
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
 export const ADD_KINDS = [
+  { group: "Triggers", kind: "schedule", icon: "clock", label: "Schedule", note: "on a clock" },
+  { group: "Triggers", kind: "webhook", icon: "webhook", label: "Webhook", note: "a POST starts it" },
+  { group: "Triggers", kind: "event", icon: "zap", label: "Agent event", note: "an agent finishes" },
+  { group: "Triggers", kind: "file", icon: "file-plus", label: "File", note: "a file appears" },
   { group: "Steps", kind: "agent", icon: "bot", label: "Agent", note: "a task for an agent" },
   { group: "Steps", kind: "continue", icon: "bot", label: "Same agent", note: "goes on talking" },
   { group: "Steps", kind: "run", icon: "terminal", label: "Command", note: "runs in the folder" },
@@ -72,7 +77,12 @@ function nearestAgent(workflow, from) {
   return null;
 }
 
-export function nodeFor(kind, workflow, id, from) {
+export function nodeFor(kind, workflow, id, from, defaults = {}) {
+  const folder = defaults.folder ?? "~/";
+  if (kind === "schedule") return { id, schedule: { at: ["09:00"], days: [...WEEKDAYS] }, folder };
+  if (kind === "webhook") return { id, webhook: { secret: defaults.secret ?? "" }, folder };
+  if (kind === "event") return { id, event: { on: ["done"] }, folder };
+  if (kind === "file") return { id, file: { folder: "~/Downloads", match: "*" }, folder };
   if (kind === "agent") return { id, agent: ["claude"], task: "" };
   if (kind === "continue") return { id, continue: nearestAgent(workflow, from) ?? "", task: "" };
   if (kind === "run") return { id, run: ["echo", "done"] };
@@ -84,9 +94,9 @@ export function nodeFor(kind, workflow, id, from) {
   return { id, approve: "Go on?" };
 }
 
-export function addNode(workflow, kind, at, link = null) {
-  const id = newId(workflow, { agent: "agent", continue: "again", run: "command", condition: "check", approve: "approve", notify: "notify", write: "write", comment: "comment" }[kind] ?? kind);
-  const node = { ...nodeFor(kind, workflow, id, link?.from), at: [snap(at.x), snap(at.y)] };
+export function addNode(workflow, kind, at, link = null, defaults = {}) {
+  const id = newId(workflow, { agent: "agent", continue: "again", run: "command", condition: "check", approve: "approve", notify: "notify", write: "write", comment: "comment", schedule: "schedule", webhook: "webhook", event: "when", file: "new-file" }[kind] ?? kind);
+  const node = { ...nodeFor(kind, workflow, id, link?.from, defaults), at: [snap(at.x), snap(at.y)] };
   let next = { ...workflow, nodes: [...workflow.nodes, node] };
   if (link) {
     const made = connect(next, link.from, id, link.branch);
@@ -111,6 +121,7 @@ export function connectProblem(workflow, from, to, branch) {
   if (!source || !target) return "Connect an output to an input";
   if (from === to) return "A node cannot connect to itself";
   if (nodeKind(target) === "start") return "Nothing connects into start";
+  if (isTrigger(target)) return "Nothing connects into a trigger";
   if (isOutput(source)) return "An output sends nothing on";
   if (nodeKind(source) === "condition" && !["yes", "no"].includes(branch)) return "Pick yes or no";
   if ((workflow.edges ?? []).some((edge) => edge.from === from && edge.to === to && (edge.branch ?? null) === (branch ?? null))) return "Already connected";
@@ -153,10 +164,11 @@ export function removeNode(workflow, id) {
   return { ...workflow, nodes: workflow.nodes.filter((one) => one.id !== id), edges: workflow.edges.filter((edge) => edge.from !== id && edge.to !== id) };
 }
 
-export function duplicateNode(workflow, id) {
+export function duplicateNode(workflow, id, secret = null) {
   const node = workflow.nodes.find((one) => one.id === id);
   if (!node || nodeKind(node) === "start") return { workflow, id: null };
   const copy = { ...JSON.parse(JSON.stringify(node)), id: newId(workflow, node.id), at: [snap((node.at?.[0] ?? 0) + DUPLICATE_OFFSET), snap((node.at?.[1] ?? 0) + DUPLICATE_OFFSET)] };
+  if (nodeKind(copy) === "webhook") copy.webhook = { secret: secret ?? "" };
   return { workflow: { ...workflow, nodes: [...workflow.nodes, copy] }, id: copy.id };
 }
 
@@ -232,13 +244,40 @@ export function modelOf(argv) {
   return index >= 0 ? argv[index + 1] ?? "" : "";
 }
 
+const NESTED = ["schedule", "event", "file", "webhook"];
+
+export function splitTimes(text) {
+  return String(text ?? "")
+    .split(/[\s,]+/)
+    .map((one) => one.trim())
+    .filter(Boolean);
+}
+
+function setNested(node, field, value) {
+  const [head, key] = field.split(".");
+  if (head === "input") {
+    const inputs = { ...(node.inputs ?? {}) };
+    if (value === "" || value == null) delete inputs[key];
+    else inputs[key] = value;
+    if (Object.keys(inputs).length) node.inputs = inputs;
+    else delete node.inputs;
+    return;
+  }
+  const inner = { ...(node[head] ?? {}) };
+  const given = head === "schedule" && key === "at" ? splitTimes(value) : value;
+  if (given === "" || given == null || (Array.isArray(given) && given.length === 0 && key !== "at")) delete inner[key];
+  else inner[key] = given;
+  node[head] = inner;
+}
+
 export function setField(workflow, id, field, value) {
   return {
     ...workflow,
     nodes: workflow.nodes.map((node) => {
       if (node.id !== id) return node;
       const next = { ...node };
-      if (field === "run") next.run = splitArgs(value);
+      if (field.includes(".") && (NESTED.includes(field.split(".")[0]) || field.startsWith("input."))) setNested(next, field, value);
+      else if (field === "run") next.run = splitArgs(value);
       else if (field === "agent") next.agent = value;
       else if (field === "model") next.agent = setModel(next.agent, value);
       else if (field === "allowFail") {

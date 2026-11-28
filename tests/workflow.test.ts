@@ -123,6 +123,60 @@ describe("checkWorkflow", () => {
     expect(text).toContain("a → b: an output sends nothing on, so nothing connects out of it");
   });
 
+  test("triggers: each checks its own fields, says where its run goes and gives the inputs the run needs", () => {
+    const inputs = { task: { label: "Task", required: true } };
+    const fine = flow(
+      [
+        { id: "nightly", schedule: { at: ["02:00"], days: ["mon"] }, late: "1h", folder: "~/app", inputs: { task: "deps" } },
+        { id: "hook", webhook: { secret: "abcdefghijklmnop" }, folder: "/srv/app" },
+        { id: "after", event: { on: ["done", "blocked"], program: "claude", folder: "~/app", title: "review" }, folder: "~/app", inputs: { task: "x" }, overlap: true },
+        { id: "drop", file: { folder: "~/Downloads", match: "*.pdf" }, folder: "~/app", inputs: { task: "{{drop.path}}" } },
+        { id: "say", run: ["echo", "{{nightly.time}} {{hook.body}} {{after.title}} {{drop.name}}"] },
+      ],
+      [{ from: "nightly", to: "say" }, { from: "hook", to: "say" }, { from: "after", to: "say" }, { from: "drop", to: "say" }],
+      { inputs },
+    );
+    expect(checkWorkflow(fine)).toEqual([]);
+    const text = problems(
+      flow(
+        [
+          { id: "a", schedule: { at: ["9:00"] }, folder: "app", late: "soon" },
+          { id: "b", webhook: { secret: "short" }, folder: "~/app" },
+          { id: "c", event: { on: ["finished"], when: 1 }, folder: "~/app", inputs: { task: "x", other: "y" } },
+          { id: "d", file: { folder: "Downloads", match: "a/b" }, folder: "~/app", inputs: { task: 3 } },
+          { id: "e", webhook: { secret: "abcdefghijklmnop" }, folder: "~/app" },
+          { id: "f", webhook: { secret: "abcdefghijklmnop" }, folder: "~/app" },
+          { id: "g", run: ["echo", "{{a.body}}"] },
+        ],
+        [{ from: "a", to: "g" }, { from: "g", to: "e" }],
+        { inputs },
+      ),
+    );
+    expect(text).toContain('step "a": folder must say where the run goes, like ~/code/app');
+    expect(text).toContain('step "a": give input "task", which the run needs');
+    expect(text).toContain('step "a": schedule at: "9:00" is not a time like 09:00');
+    expect(text).toContain('step "a": late must be minutes or hours, like 2h');
+    expect(text).toContain('step "b": webhook must be { "secret": "..." }, 16 or more letters, digits, - and _');
+    expect(text).not.toContain('step "b": give input');
+    expect(text).toContain('step "c": event has no field "when"');
+    expect(text).toContain('step "c": event on must list done, blocked, idle');
+    expect(text).toContain('step "c": the workflow has no input "other"');
+    expect(text).toContain('step "d": file folder must be a folder, like ~/Downloads');
+    expect(text).toContain('step "d": file match must be a name pattern, like *.pdf');
+    expect(text).toContain('step "d": input "task" must be text');
+    expect(text).toContain("two webhooks share a secret: give each its own");
+    expect(text).toContain('step "g": {{a.body}}: trigger "a" gives output, time, missed');
+    expect(text).toContain("g → e: nothing connects into a trigger");
+  });
+
+  test("a step only a trigger reaches is not stranded, and a trigger's run skips the other entries", () => {
+    const value = flow([{ id: "hook", webhook: { secret: "abcdefghijklmnop" }, folder: "~/app" }, agent("a")], [{ from: "hook", to: "a" }]);
+    expect(warnings(value)).toEqual([]);
+    const graph = graphOf(value);
+    expect(graph.entries).toEqual(["start", "hook"]);
+    expect(readyNodes(graph, { steps: [], epoch: {}, trigger: "hook", only: "a" })).toEqual(["hook"]);
+  });
+
   test("a GitHub comment goes to the issue comments of a number or an issue or pull request URL", () => {
     expect(commentPath("42")).toBe("repos/{owner}/{repo}/issues/42/comments");
     expect(commentPath("#7")).toBe("repos/{owner}/{repo}/issues/7/comments");
@@ -204,7 +258,7 @@ describe("warnings", () => {
   test("name agents that act without asking and steps start never reaches", () => {
     expect(warnings(flow([agent("a", { agent: ["claude", "--dangerously-skip-permissions"] }), agent("lost")], [{ from: "start", to: "a" }]))).toEqual([
       'step "a" runs its agent with --dangerously-skip-permissions: it acts without asking',
-      'step "lost" is not connected from start: it never runs',
+      'step "lost" is not connected from start or a trigger: it never runs',
     ]);
   });
 });
@@ -260,12 +314,12 @@ describe("running the graph", () => {
 
   test("an agent gets the answers of the agent and command steps that connect into it", () => {
     const state = run([record("start", "done", { output: "task: x" }), record("implement", "done", { output: "Did it" }), record("test", "done", { output: "1 fail", exit: 1 })]);
-    expect(nodeInputs(graph, state, "review")).toEqual([{ id: "test", output: "1 fail" }]);
+    expect(nodeInputs(graph, state, "review")).toEqual([{ id: "test", kind: "run", output: "1 fail" }]);
     expect(nodeInputs(graph, state, "implement")).toEqual([]);
     const looped = run([...state.steps, record("fix", "done", { output: "Fixed" })]);
     expect(nodeInputs(graph, looped, "test")).toEqual([
-      { id: "implement", output: "Did it" },
-      { id: "fix", output: "Fixed" },
+      { id: "implement", kind: "agent", output: "Did it" },
+      { id: "fix", kind: "continue", output: "Fixed" },
     ]);
   });
 

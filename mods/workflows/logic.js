@@ -1,4 +1,4 @@
-import { checkWorkflow, current, FINAL, graphOf, latest, nodeKind, runSummary, scopeOf, fill, warnings } from "../../lib/workflow.js";
+import { checkWorkflow, current, FINAL, graphOf, latest, nodeKind, runSummary, scopeOf, fill, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
@@ -133,6 +133,7 @@ export function resultOf(node, view) {
   if (record.status === "failed" || record.error) return { text: preview(record.error ?? "failed"), tone: "blocked" };
   if (view.state === "running") return { text: nodeKind(node) === "run" ? "Running the command" : "Working", tone: "working" };
   if (view.state === "waiting" || nodeKind(node) === "condition" || nodeKind(node) === "start" || nodeKind(node) === "approve") return null;
+  if (TRIGGERS.includes(nodeKind(node))) return record.fields && Object.keys(record.fields).length ? { head: "EVENT", fields: record.fields } : null;
   if (record.fields && Object.keys(record.fields).length) return { fields: record.fields };
   if (nodeKind(node) === "notify") return { text: `Sent to Herdr · ${preview(record.output ?? "", 1)}` };
   if (nodeKind(node) === "write") return { text: `Wrote ${record.output ?? ""}` };
@@ -188,6 +189,20 @@ export function runLine(run, status, now) {
   const when = ago(run.created, now);
   const took = FINAL.includes(status) ? duration(run.created, run.ended) : "";
   return [when, took].filter(Boolean).join(" · ");
+}
+
+export function startedBy(run) {
+  if (!run?.trigger) return "";
+  const node = (run.definition?.nodes ?? []).find((one) => one.id === run.trigger);
+  const kind = nodeKind(node);
+  const event = run.event ?? {};
+  if (kind === "start") return "";
+  if (!Object.keys(event).length) return "by Run now";
+  if (kind === "schedule") return event.time ? `by schedule · ${String(event.time).split(" ").pop()}` : "by schedule";
+  if (kind === "webhook") return "by webhook";
+  if (kind === "event") return `by ${event.program || "an agent"} ${event.status === "blocked" ? "needing you" : event.status === "idle" ? "going idle" : "finishing"}`;
+  if (kind === "file") return event.name ? `by ${event.name}` : "by a new file";
+  return "";
 }
 
 export function pillOf(run, status) {

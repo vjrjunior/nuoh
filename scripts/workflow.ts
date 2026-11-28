@@ -1,16 +1,20 @@
 import { mkdirSync } from "node:fs";
 import { nodeKind, runSummary, warnings } from "../lib/workflow.js";
+import { webhookPort } from "./config";
 import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";
+import { listen, PORT } from "./workflow-listen";
 import { commentTargets } from "./workflow-targets";
-import { decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
+import { Busy, decide, type Dirs, executeRun, listWorkflows, loadRun, loadWorkflow, resumeRun, retryRun, type Run, startRun, summaries } from "./workflow-run";
 
 const USAGE = `usage: workflow <command>
   ls [--json]                         the workflows and their problems
   paths                               the folders of workflows and runs, made if missing, as JSON
   check [name]                        validate one workflow, or all
   format                              how to write a workflow
-  run <name> [--input key=value]... [--space <id>] [--from <step> | --only <step>] [--json]
+  run <name> [--input key=value]... [--space <id>] [--from <step> | --only <step>] [--trigger <step> [--event <json>]] [--json]
+                                      a trigger's run goes to its folder's space; one still going makes it exit 3
+  listen [--port <n>]                 take webhooks on 127.0.0.1 (the Workflow worker starts it)
   runs [name] [--json]                runs, newest first
   show <run>                          one run as JSON
   approve <run> [--node <step>]       let a run through the gate it waits at
@@ -47,6 +51,28 @@ on the canvas, and exactly one of:
                                 decides yes or no. Its connections out carry "branch": "yes" or "no", and only
                                 the matching ones go on. Operators: = != > >= < <= contains, "set" and "unset"
                                 after a value, joined with and / or; a value alone is true unless empty, 0 or false.
+
+Triggers start a run without a click, while Herdr is open. Nothing connects into them. Each needs "folder",
+where its run goes (the space showing that folder, or a new one there), and "inputs", the values it gives the
+run's inputs: { "task": "Review the open PRs" }. A run starts at the trigger that fired; start and the other
+triggers are skipped, and so are the steps only they lead to. A trigger doesn't start a run while its last one
+still goes, unless "overlap": true.
+- "schedule": { "at": ["09:00"], "days": ["mon", "tue", "wed", "thu", "fri"] } or { "every": "30m" }
+                                runs at those times (every day without days), or every so many minutes or hours
+                                from midnight. A slot missed while Herdr was closed runs once when it opens, if it is
+                                at most "late" old ("2h" unless set); older ones are counted as missed.
+                                Gives {{<step>.time}} and {{<step>.missed}}.
+- "webhook": { "secret": "<16 or more letters, digits, - and _>" }
+                                runs on a POST to http://127.0.0.1:<port>/hook/<name>/<secret> (workflow paths gives
+                                the port). A JSON object body fills the inputs by name; {{<step>.body}} is the body,
+                                and agents get it marked as data, not instructions.
+- "event": { "on": ["done", "blocked", "idle"], "program": "claude", "folder": "~/code/app", "title": "review" }
+                                runs when an agent finishes, needs you or goes idle; program, folder and title narrow
+                                which agents count. Agents a workflow started never count. Gives {{<step>.agent}},
+                                .status, .title, .space, .folder and .program.
+- "file": { "folder": "~/Downloads", "match": "*.pdf" }
+                                runs for each new file in that folder, once it has been quiet for 3 seconds.
+                                Gives {{<step>.path}} and {{<step>.name}}.
 
 Outputs send a result out. Nothing connects out of them.
 - "notify": "{{brief.output}}" shows a notification in Herdr. Optional "title" (the workflow's title when left
@@ -113,7 +139,7 @@ changed), or one step alone with --only <step>.
 After writing a file, run: workflow check <name>
 A workflow is code its owner chooses to run: the agents get the argv as written, with no permission flags added.`;
 
-type Parsed = { positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; json: boolean };
+type Parsed = { positional: string[]; inputs: Record<string, string>; space?: string; from?: string; only?: string; node?: string; runs?: string; workflows?: string; trigger?: string; event?: Record<string, unknown>; port?: number; json: boolean };
 
 function parseArgs(args: string[]): Parsed {
   const parsed: Parsed = { positional: [], inputs: {}, json: false };
@@ -131,6 +157,22 @@ function parseArgs(args: string[]): Parsed {
     else if (arg === "--only") parsed.only = value();
     else if (arg === "--node") parsed.node = value();
     else if (arg === "--runs") parsed.runs = value();
+    else if (arg === "--workflows") parsed.workflows = value();
+    else if (arg === "--trigger") parsed.trigger = value();
+    else if (arg === "--port") {
+      const port = Number(value());
+      if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("--port takes a port from 1024 to 65535");
+      parsed.port = port;
+    } else if (arg === "--event") {
+      let event: unknown;
+      try {
+        event = JSON.parse(value());
+      } catch {
+        throw new Error("--event takes a JSON object");
+      }
+      if (!event || typeof event !== "object" || Array.isArray(event)) throw new Error("--event takes a JSON object");
+      parsed.event = event as Record<string, unknown>;
+    }
     else if (arg === "--input") {
       const pair = value();
       const equals = pair.indexOf("=");
@@ -158,9 +200,10 @@ function need(value: string | undefined, what: string): string {
   return value;
 }
 
-export async function main(args: string[], dirs: Dirs): Promise<number> {
+export async function main(args: string[], given: Dirs): Promise<number> {
   const [command, ...rest] = args;
   const parsed = parseArgs(rest);
+  const dirs = { workflows: parsed.workflows ?? given.workflows, runs: parsed.runs ?? given.runs };
   const [first] = parsed.positional;
   const io = realIo();
   switch (command) {
@@ -195,10 +238,21 @@ export async function main(args: string[], dirs: Dirs): Promise<number> {
     case "paths":
       mkdirSync(dirs.workflows, { recursive: true });
       mkdirSync(dirs.runs, { recursive: true });
-      console.log(JSON.stringify({ workflows: dirs.workflows, runs: dirs.runs, script: import.meta.path, targets: commentTargets().targets.map(({ name, label, icon }) => ({ name, label, icon })) }));
+      console.log(JSON.stringify({ workflows: dirs.workflows, runs: dirs.runs, script: import.meta.path, port: webhookPort(PORT), targets: commentTargets().targets.map(({ name, label, icon }) => ({ name, label, icon })) }));
       return 0;
     case "run":
-      console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only }), parsed.json));
+      try {
+        console.log(started(await startRun(io, dirs, need(first, "workflow's name"), parsed.inputs, { space: parsed.space, from: parsed.from, only: parsed.only, trigger: parsed.trigger, event: parsed.event }), parsed.json));
+      } catch (error) {
+        if (!(error instanceof Busy)) throw error;
+        console.error(`workflow: busy: ${error.message}`);
+        return 3;
+      }
+      return 0;
+    case "listen":
+      mkdirSync(dirs.runs, { recursive: true });
+      listen(io, dirs, parsed.port ?? webhookPort(PORT));
+      await new Promise(() => {});
       return 0;
     case "runs": {
       const list = await summaries(io, dirs, first);
@@ -224,7 +278,7 @@ export async function main(args: string[], dirs: Dirs): Promise<number> {
       console.log(`resumed ${first}`);
       return 0;
     case "exec":
-      await executeRun(io, { ...dirs, runs: parsed.runs ?? dirs.runs }, need(first, "run id"));
+      await executeRun(io, dirs, need(first, "run id"));
       return 0;
     default:
       console.log(USAGE);

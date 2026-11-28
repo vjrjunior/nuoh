@@ -19,8 +19,13 @@ import {
   nodeButton,
   nodeField,
   nodeResult,
+  avatar,
+  nodeHead,
   nodeSegment,
+  nodeToggle,
   nodeShell,
+  spacePicker,
+  triggerLine,
   nodeToolbar,
   port,
   refusal,
@@ -30,14 +35,27 @@ import {
   toneColor,
   zoomBar,
 } from "../../kit/kit.js";
-import { graphOf, isOutput, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
+import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
+import { LETTER } from "../../lib/space-colors.js";
+import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
 import { edgeRoutes, gridLines, inPort, minimapOf, NODE_W, outPort, toScreen } from "./canvas.js";
 import { ADD_KINDS } from "./editor.js";
-import { agentLabel, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine } from "./logic.js";
+import { agentLabel, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
 const MENU_W = 260;
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const WEEK = [1, 2, 3, 4, 5, 6, 0];
+const EVERY_AT = [
+  { id: "every", label: "Every" },
+  { id: "at", label: "At" },
+];
+const EVENT_KINDS = [
+  { id: "done", label: "Finishes", width: 74 },
+  { id: "blocked", label: "Needs you", width: 80 },
+  { id: "idle", label: "Goes idle", width: 78 },
+];
 const MODES = [
   { id: "replace", label: "Replace" },
   { id: "append", label: "Append" },
@@ -144,6 +162,103 @@ function stepButton(view, id, scene, t, z) {
   return nodeButton(`workflows-step-${id}`, { label: "Run step", icon: "play", disabled: !scene.valid, loading: view.busy === `only:${id}`, onClick: (cx) => view.runNode(id, "only", cx) }, t, z);
 }
 
+function scheduleLine(view, node, scene, t, z) {
+  const missed = view.missed(scene.name, node.id);
+  const next = nextSlot(node.schedule, scene.now);
+  if (missed) return triggerLine(`workflows-line-${node.id}`, { icon: "circle-alert", text: `Missed ${missed.missed} ${missed.missed === 1 ? "run" : "runs"} while Herdr was closed`, tone: "blocked" }, t, z);
+  return triggerLine(`workflows-line-${node.id}`, { icon: "calendar-clock", text: next ? `Next run · ${slotLabel(next, scene.now)}` : "Fix the times to see the next run", tone: next ? null : "blocked" }, t, z);
+}
+
+function triggerBody(view, node, scene, t, z) {
+  const id = node.id;
+  const kind = nodeKind(node);
+  const body = [];
+  const row = (key) => holdField(view, id, h_flex().id(`workflows-${key}-${id}`).w_full().gap(6 * z).items_center());
+  if (kind === "schedule") {
+    const every = node.schedule?.every !== undefined;
+    body.push(
+      row("every-row").child(
+        nodeSegment(`workflows-every-${id}`, { items: EVERY_AT, on: every ? "every" : "at", onPick: (mode, cx) => view.edit(id, "schedule", mode === "every" ? { every: "1h" } : { at: ["09:00"], days: DAYS.filter((day) => !["sat", "sun"].includes(day)) }, cx) }, t, z),
+      ),
+    );
+    if (every) body.push(fieldFor(view, id, "schedule.every", t, z, { rows: 1, line: true, mono: MONO, text: node.schedule.every ?? "" }));
+    else {
+      body.push(fieldFor(view, id, "schedule.at", t, z, { rows: 1, line: true, mono: MONO, text: (node.schedule?.at ?? []).join(", ") }));
+      const days = node.schedule?.days ?? DAYS;
+      body.push(
+        row("days").children(
+          WEEK.map((index) => {
+            const day = DAYS[index];
+            const on = days.includes(day);
+            const next = on ? days.filter((one) => one !== day) : DAYS.filter((one) => one === day || days.includes(one));
+            return nodeToggle(`workflows-day-${id}-${day}`, { label: DAY_LETTERS[index], on, width: 28, onClick: (cx) => next.length && view.edit(id, "schedule.days", next.length === 7 ? null : next, cx) }, t, z);
+          }),
+        ),
+      );
+    }
+    body.push(scheduleLine(view, node, scene, t, z));
+  } else if (kind === "webhook") {
+    const url = view.hookUrl(scene.name, node);
+    body.push(nodeHead("URL", t, z));
+    body.push(
+      holdField(view, id, div().id(`workflows-url-${id}`).w_full()).child(
+        nodeField(
+          h_flex()
+            .w_full()
+            .gap(6 * z)
+            .items_center()
+            .child(div().flex_1().min_w(0).truncate().child(url ?? "Waiting for the port"))
+            .child(iconButton(`workflows-copy-${id}`, { icon: "copy", tooltip: "Copy", size: "xs", onClick: (cx) => url && view.copy(url, cx) }, t)),
+          t,
+          { z, rows: 1, mono: MONO },
+        ),
+      ),
+    );
+    body.push(row("secret-row").child(nodeButton(`workflows-secret-${id}`, { label: "New secret", icon: "refresh-cw", fill: false, onClick: (cx) => view.newSecret(id, cx) }, t, z)).child(div().text_size(TEXT.md * z).text_color(t.dim).child("A JSON body fills inputs")));
+    const listener = view.listener;
+    body.push(triggerLine(`workflows-line-${id}`, listener?.error ? { icon: "circle-alert", text: listener.error, tone: "blocked" } : { icon: "radio", text: listener?.port ? `Listening on this computer only, port ${listener.port}` : "Listening on this computer only" }, t, z));
+  } else if (kind === "event") {
+    const on = node.event?.on ?? [];
+    body.push(nodeHead("WHEN AN AGENT", t, z));
+    body.push(
+      row("events").children(
+        EVENT_KINDS.map((one) =>
+          nodeToggle(`workflows-on-${id}-${one.id}`, { label: one.label, on: on.includes(one.id), width: one.width, onClick: (cx) => view.edit(id, "event.on", on.includes(one.id) ? on.filter((kind) => kind !== one.id) : [...on, one.id], cx) }, t, z),
+        ),
+      ),
+    );
+    const program = view.agentNamed(node.event?.program);
+    body.push(
+      row("filter")
+        .child(agentPicker(`workflows-program-${id}`, { program: program?.program ?? null, name: program?.name ?? "Any agent", open: view.menu?.kind === "program" && view.menu.node === id, onClick: (cx) => view.openMenu({ kind: "program", node: id }, cx) }, t, z))
+        .child(div().flex_1().min_w(0).child(fieldFor(view, id, "event.title", t, z, { rows: 1, line: true, text: node.event?.title ?? "" }))),
+    );
+    body.push(fieldFor(view, id, "event.folder", t, z, { rows: 1, line: true, mono: MONO, text: node.event?.folder ?? "" }));
+  } else if (kind === "file") {
+    body.push(nodeHead("A NEW FILE IN", t, z));
+    body.push(
+      row("folder")
+        .child(div().flex_1().min_w(0).child(fieldFor(view, id, "file.folder", t, z, { rows: 1, line: true, mono: MONO, text: node.file?.folder ?? "" })))
+        .child(nodeButton(`workflows-choose-${id}`, { label: "Choose…", fill: false, onClick: (cx) => view.chooseFolder(id, cx) }, t, z)),
+    );
+    body.push(fieldFor(view, id, "file.match", t, z, { rows: 1, line: true, mono: MONO, text: node.file?.match ?? "" }));
+    body.push(triggerLine(`workflows-line-${id}`, { icon: "eye", text: "Waiting for a new file" }, t, z));
+  }
+  const space = view.spaceAt(node.folder);
+  body.push(
+    holdField(view, id, div().id(`workflows-space-row-${id}`).w_full()).child(
+      spacePicker(
+        `workflows-space-${id}`,
+        { name: space?.name ?? node.folder ?? null, face: space ? avatar(space.name, { fill: view.spaceFill(space, t), letter: LETTER }, { size: 14 * z, radius: 4 * z, textSize: 8.5 * z }) : null, open: view.menu?.kind === "space" && view.menu.node === id, onClick: (cx) => view.openMenu({ kind: "space", node: id }, cx) },
+        t,
+        z,
+      ),
+    ),
+  );
+  for (const name of Object.keys(scene.workflow.inputs ?? {})) body.push(fieldFor(view, id, `input.${name}`, t, z, { rows: 1, line: true, text: node.inputs?.[name] ?? "" }));
+  return body;
+}
+
 function nodeBody(view, node, scene, nodeView, t) {
   const z = scene.camera.z;
   const kind = nodeKind(node);
@@ -179,6 +294,9 @@ function nodeBody(view, node, scene, nodeView, t) {
     const branch = nodeView.record?.status === "done" ? nodeView.record.output : null;
     body.push(branchRow(`workflows-yes-${id}`, { label: branch === "yes" ? "Yes · taken" : "Yes", taken: branch ? branch === "yes" : null }, t, z));
     body.push(branchRow(`workflows-no-${id}`, { label: branch === "no" ? "No · taken" : "No", taken: branch ? branch === "no" : null }, t, z));
+  } else if (isTrigger(node)) {
+    body.push(...triggerBody(view, node, scene, t, z));
+    actions = nodeButton(`workflows-now-${id}`, { label: "Run now", icon: "play", disabled: !scene.valid, loading: view.busy === `now:${id}`, onClick: (cx) => view.runNow(id, cx) }, t, z);
   } else if (kind === "notify") {
     body.push(fieldFor(view, id, "title", t, z, { rows: 1, line: true, text: node.title ?? "" }));
     body.push(fieldFor(view, id, "notify", t, z, { rows: 2, text: node.notify ?? "" }));
@@ -219,7 +337,8 @@ export function nodeLayer(view, scene, t) {
     const place = view.dragging(id) ?? scene.places[id];
     const at = toScreen(place, scene.camera);
     const nodeView = scene.views[id];
-    const state = view.sel.node === id && ["idle", "done", "skipped"].includes(nodeView.state) ? "selected" : nodeView.state;
+    const missed = isTrigger(node) && nodeView.state === "idle" ? view.missed(scene.name, id) : null;
+    const state = view.sel.node === id && ["idle", "done", "skipped"].includes(nodeView.state) ? "selected" : missed ? "missed" : nodeView.state;
     const { body, actions } = nodeBody(view, node, scene, nodeView, t);
     const result = resultOf(node, nodeView);
     const name = view.renaming === id ? div().w(160 * z).child(input(view.renameState, t, { height: 18 * z })) : id;
@@ -243,10 +362,10 @@ export function nodeLayer(view, scene, t) {
           {
             kind: nodeKind(node),
             name,
-            meta: nodeMeta(scene.run, id, nodeView, scene.now),
+            meta: missed ? `Missed ${missed.missed}` : nodeMeta(scene.run, id, nodeView, scene.now),
             state,
             body,
-            result: result ? nodeResult({ head: result.fields ? "ANSWER" : "RESULT", text: result.text, color: result.tone ? t[result.tone] : null, fields: result.fields ?? null }, t, z) : null,
+            result: result ? nodeResult({ head: result.head ?? (result.fields ? "ANSWER" : "RESULT"), text: result.text, color: result.tone ? t[result.tone] : null, fields: result.fields ?? null }, t, z) : null,
             actions,
           },
           t,
@@ -275,7 +394,7 @@ export function portLayer(view, scene, t) {
     const kind = nodeKind(node);
     const place = view.dragging(id) ?? scene.places[id];
     const near = view.hover === id || view.sel.node === id;
-    if (kind !== "start") {
+    if (!isEntry(node)) {
       const connected = (graph.forwardIn.get(id) ?? []).length + (graph.loopIn.get(id) ?? []).length > 0;
       let state = connected ? "connected" : near ? "idle" : "hidden";
       if (view.pull) state = view.pull.target === id ? (view.pull.refused ? "refused" : "under") : view.pull.from === id ? "dimmed" : "target";
@@ -344,7 +463,7 @@ function matches(node, query) {
   return [node.id, node.task, node.condition, node.approve, node.show, node.notify, node.title, node.write, node.text, node.on, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
 }
 
-const FIND_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", condition: "git-fork", approve: "flag", notify: "bell", write: "file-pen", comment: "message-square" };
+const FIND_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", condition: "git-fork", approve: "flag", notify: "bell", write: "file-pen", comment: "message-square", schedule: "clock", webhook: "webhook", event: "zap", file: "file-plus" };
 
 export function menuLayer(view, scene, t) {
   const menu = view.menu;
@@ -352,8 +471,8 @@ export function menuLayer(view, scene, t) {
   const anchor = menu.at ?? view.nodeAnchor(menu.node, scene);
   if (menu.kind === "add") {
     const query = (view.addSearch.value() ?? "").trim().toLowerCase();
-    const kinds = ADD_KINDS.filter((entry) => !query || entry.label.toLowerCase().includes(query) || entry.kind.includes(query));
-    const groups = ["Steps", "Flow", "Outputs"]
+    const kinds = ADD_KINDS.filter((entry) => (!menu.link || entry.group !== "Triggers") && (!query || entry.label.toLowerCase().includes(query) || entry.kind.includes(query)));
+    const groups = ["Triggers", "Steps", "Flow", "Outputs"]
       .map((label) => ({
         label,
         items: kinds.filter((entry) => entry.group === label).map((entry) => ({ id: entry.kind, icon: entry.icon, label: entry.label, note: entry.note, selected: entry === kinds[0], onClick: (cx) => view.add(entry.kind, cx) })),
@@ -386,6 +505,24 @@ export function menuLayer(view, scene, t) {
             .map((one) => menuItem(`workflows-pick-${one.id}`, { icon: "bot", label: `Same agent as ${one.id}`, check: node.continue === one.id, onClick: (cx) => view.edit(node.id, "continue", one.id, cx, true) }, t))
         : (view.agents ?? []).map((agent) => menuItem(`workflows-pick-${agent.name}`, { icon: "bot", label: agent.name, detail: agent.installed ? "" : "not installed", check: (node.agent?.[0] ?? "") === agent.run?.[0], onClick: (cx) => view.pickAgent(node.id, agent.run, cx) }, t));
     return menuBox("workflows-agent-menu", anchor, scene.viewport, MENU_W, 16 + Math.max(items.length, 1) * 30, listBox(t, MENU_W, items, "No agent found"));
+  }
+  if (menu.kind === "space") {
+    const node = scene.workflow.nodes.find((one) => one.id === menu.node);
+    if (!node) return null;
+    const items = view.localSpaces().map((space) => menuItem(`workflows-space-pick-${space.id}`, { icon: "folder", label: space.name, detail: view.shortFolder(space.folder), check: view.shortFolder(space.folder) === node.folder, onClick: (cx) => view.edit(node.id, "folder", view.shortFolder(space.folder), cx, true) }, t));
+    return menuBox("workflows-space-menu", anchor, scene.viewport, 260, 12 + Math.max(items.length, 1) * 30, listBox(t, 260, items, "No space on this computer"));
+  }
+  if (menu.kind === "program") {
+    const node = scene.workflow.nodes.find((one) => one.id === menu.node);
+    if (!node) return null;
+    const items = [
+      menuItem("workflows-program-any", { icon: "bot", label: "Any agent", check: !node.event?.program, onClick: (cx) => view.edit(node.id, "event.program", null, cx, true) }, t),
+      ...(view.agents ?? []).map((agent) => {
+        const program = (agent.run?.[0] ?? "").split("/").pop();
+        return menuItem(`workflows-program-${program}`, { icon: "bot", label: agent.name, check: node.event?.program === program, onClick: (cx) => view.edit(node.id, "event.program", program, cx, true) }, t);
+      }),
+    ];
+    return menuBox("workflows-program-menu", anchor, scene.viewport, MENU_W, 12 + items.length * 30, listBox(t, MENU_W, items, ""));
   }
   if (menu.kind === "target") {
     const node = scene.workflow.nodes.find((one) => one.id === menu.node);
@@ -420,7 +557,14 @@ export function menuLayer(view, scene, t) {
     const items =
       nodeKind(node) === "start"
         ? [menuItem("workflows-ctx-run", { icon: "play", label: "Run workflow", onClick: () => view.openRun() }, t)]
-        : [
+        : isTrigger(node)
+          ? [
+              menuItem("workflows-ctx-now", { icon: "play", label: "Run now", onClick: (cx) => view.runNow(node.id, cx) }, t),
+              menuItem("workflows-ctx-rename", { icon: "file-text", label: "Rename", onClick: (cx) => view.startRename(node.id, cx) }, t),
+              menuItem("workflows-ctx-duplicate", { icon: "copy-plus", label: "Duplicate", detail: "⌘D", onClick: (cx) => view.duplicate(cx, node.id) }, t),
+              menuItem("workflows-ctx-delete", { icon: "trash-2", label: "Delete", detail: "⌫", danger: true, onClick: (cx) => view.remove(cx, node.id) }, t),
+            ]
+          : [
             menuItem("workflows-ctx-step", { icon: "play", label: "Run step", onClick: (cx) => view.runNode(node.id, "only", cx) }, t),
             menuItem("workflows-ctx-from", { icon: "play", label: "Run from here", onClick: (cx) => view.runNode(node.id, "from", cx) }, t),
             menuItem("workflows-ctx-rename", { icon: "file-text", label: "Rename", onClick: (cx) => view.startRename(node.id, cx) }, t),
@@ -545,7 +689,7 @@ export function drawerLayer(view, scene, t) {
   const rows = scene.runs.map((one) => {
     const status = view.statusOf(one, scene);
     const look = RUN_LOOK[status] ?? RUN_LOOK.running;
-    return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: runLine(one, status, scene.now), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
+    return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: [startedBy(one), runLine(one, status, scene.now)].filter(Boolean).join(" · "), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
   });
   return card(v_flex().id("workflows-drawer").absolute().top(12).right(12).bottom(12).w(300), t)
     .rounded(14)

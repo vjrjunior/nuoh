@@ -92,6 +92,25 @@ describe("nodes", () => {
     expect(setField(renamed, "notify", "title", "").nodes.find((node: { id: string }) => node.id === "notify")).not.toHaveProperty("title");
   });
 
+  test("a trigger starts in the given folder, takes no connection in, and keeps its fields nested", () => {
+    const made = addNode(FLOW, "schedule", { x: 0, y: 0 }, null, { folder: "~/app" });
+    expect(made.workflow.nodes.at(-1)).toMatchObject({ id: "schedule", schedule: { at: ["09:00"], days: ["mon", "tue", "wed", "thu", "fri"] }, folder: "~/app" });
+    expect(connect(made.workflow, "test", "schedule").error).toBe("Nothing connects into a trigger");
+    const hook = addNode(made.workflow, "webhook", { x: 0, y: 0 }, null, { folder: "~/app", secret: "abcdefghijklmnopqrstuvwx" });
+    expect(hook.workflow.nodes.at(-1)).toMatchObject({ webhook: { secret: "abcdefghijklmnopqrstuvwx" } });
+    const copy = duplicateNode(hook.workflow, "webhook", "zyxwvutsrqponmlkjihgfedc");
+    expect(copy.workflow.nodes.at(-1)).toMatchObject({ id: "webhook-2", webhook: { secret: "zyxwvutsrqponmlkjihgfedc" } });
+    let next = setField(made.workflow, "schedule", "schedule.at", "08:00, 13:30 ");
+    expect(next.nodes.at(-1).schedule).toEqual({ at: ["08:00", "13:30"], days: ["mon", "tue", "wed", "thu", "fri"] });
+    next = setField(next, "schedule", "schedule.days", null);
+    expect(next.nodes.at(-1).schedule).toEqual({ at: ["08:00", "13:30"] });
+    next = setField(next, "schedule", "input.task", "Review");
+    expect(next.nodes.at(-1).inputs).toEqual({ task: "Review" });
+    next = setField(next, "schedule", "input.task", "");
+    expect(next.nodes.at(-1)).not.toHaveProperty("inputs");
+    expect(serialize(next).indexOf('"schedule"')).toBeLessThan(serialize(next).indexOf('"folder"'));
+  });
+
   test("a same-agent step continues the nearest agent above it", () => {
     const made = addNode(FLOW, "continue", { x: 0, y: 0 }, { from: "check", branch: "yes" });
     expect(made.workflow.nodes.at(-1)).toMatchObject({ continue: "implement", task: "" });

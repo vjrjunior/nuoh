@@ -1,6 +1,6 @@
 # nuoh
 
-Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws agents, commands, conditions, approvals and outputs as a graph on a canvas and runs it, and an extra can add whole views to the rail.
+Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws triggers, agents, commands, conditions, approvals and outputs as a graph on a canvas and runs it, and an extra can add whole views to the rail.
 
 ![nuoh](layouts/nuoh.svg)
 

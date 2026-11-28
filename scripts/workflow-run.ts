@@ -7,6 +7,7 @@ import {
   agentTerminal,
   cap,
   commentPath,
+  ENTRIES,
   current,
   epochOf,
   evaluate,
@@ -94,6 +95,8 @@ export type Run = {
   epoch: Record<string, number>;
   loops: Record<string, number>;
   only?: string;
+  trigger?: string;
+  event?: Record<string, unknown>;
   steps: Record_[];
   created: number;
   ended?: number;
@@ -111,6 +114,8 @@ const TRUST = /trust (this|the files in this) folder|do you trust/i;
 const STOP_LINES = ["s", "stop"];
 
 class Stopped extends Error {}
+
+export class Busy extends Error {}
 
 export function typed(line: string | null): string | null {
   return line === null ? null : line.replace(/<\/?hc\b[^>]*>/g, "").trim().toLowerCase();
@@ -249,20 +254,52 @@ async function launch(io: Io, dirs: Dirs, run: Run): Promise<string> {
   return io.start({ argv: io.runner(run.id, dirs.runs), cwd: run.folder, labels: { "herdr.space": run.space, "herdr.tab": run.tab ?? newTab(), "nuoh.workflow": run.id }, child: false });
 }
 
-export type StartOptions = { space?: string; from?: string; only?: string; previous?: Run | null };
+export type StartOptions = { space?: string; from?: string; only?: string; previous?: Run | null; trigger?: string; event?: Record<string, unknown> };
+
+function sameFolder(a: string, b: string): boolean {
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
+}
+
+async function spaceAt(io: Io, folder: string): Promise<Space> {
+  const local = (await io.spaces()).filter((space) => !space.machine);
+  const found = local.find((space) => sameFolder(space.folder ?? "", folder));
+  if (found) return found;
+  const made = (await io.act("space.new", { folder, focus: false })) as { space?: string } | null;
+  const id = made?.space;
+  if (!id) throw new Error(`could not open a space in ${folder}`);
+  return { id, name: folder.split("/").pop() ?? folder, folder, machine: null };
+}
+
+export function eventText(event: Record<string, unknown> | undefined): Record<string, string> {
+  return Object.fromEntries(Object.entries(event ?? {}).map(([key, value]) => [key, typeof value === "string" ? value : JSON.stringify(value)]));
+}
 
 export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<string, string>, options: StartOptions = {}): Promise<Run> {
   const parsed: any = loadWorkflow(dirs, name);
   if (!parsed.ok) throw new Error(`${name}: ${parsed.problems.join("; ")}`);
   const workflow = parsed.workflow;
-  const { from, only } = options;
+  const { from, only, trigger } = options;
   if (from && only) throw new Error("give --from or --only, not both");
+  const entry = trigger ? workflow.nodes.find((node: any) => node.id === trigger) : null;
+  if (trigger && (!entry || !ENTRIES.includes(nodeKind(entry) ?? ""))) throw new Error(`${name} has no trigger "${trigger}"`);
+  if (entry && nodeKind(entry) !== "start" && !entry.overlap) {
+    for (const going of listRuns(dirs, name).filter((one) => one.trigger === trigger && !FINAL.includes(one.status))) {
+      const fresh = going.status === "starting" && io.now() - going.created < STARTING_MS;
+      if (fresh || (await runnerAlive(io, going))) throw new Busy(`run ${going.id}, started by ${trigger}, is still going`);
+    }
+  }
   const previous = options.previous !== undefined ? options.previous : from || only ? (listRuns(dirs, name)[0] ?? null) : null;
-  const { inputs, problems } = resolveInputs(workflow, previous && Object.keys(given).length === 0 ? previous.inputs : given);
+  const triggered = entry && nodeKind(entry) !== "start" ? { ...(entry.inputs ?? {}), ...given } : given;
+  const { inputs, problems } = resolveInputs(workflow, previous && Object.keys(triggered).length === 0 ? previous.inputs : triggered);
   if (problems.length) throw new Error(problems.join("; "));
   const reused = from || only ? reuseFor(previous, workflow, { from, only }) : { steps: [], problems: [] };
   if (reused.problems.length) throw new Error(reused.problems.join("; "));
-  const where = previous && !options.space ? { id: previous.space, folder: previous.folder } : await whereToRun(io, options.space);
+  const where =
+    entry && nodeKind(entry) !== "start" && !options.space
+      ? await spaceAt(io, expandHome(entry.folder, io.home()))
+      : previous && !options.space
+        ? { id: previous.space, folder: previous.folder }
+        : await whereToRun(io, options.space);
   const made = makeRunDir(dirs, name);
   const run: Run = {
     id: made.id,
@@ -279,6 +316,8 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
     epoch: {},
     loops: {},
     ...(only ? { only } : {}),
+    ...(trigger ? { trigger } : {}),
+    ...(trigger && options.event ? { event: capEvent(options.event) } : {}),
     steps: reused.steps as Record_[],
     created: io.now(),
   };
@@ -320,6 +359,10 @@ export async function summaries(io: Io, dirs: Dirs, workflow?: string) {
       return summary;
     }),
   );
+}
+
+function capEvent(event: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === "string" ? cap(value) : value]));
 }
 
 function expandHome(path: string, home: string): string {
@@ -523,13 +566,18 @@ export class Runner {
       this.failure = `${id} is still needed after going back to ${exhausted[0].to} ${exhausted[0].max} times`;
       return false;
     }
-    if (kind === "start") {
-      const record = this.record(id, "done");
-      record.output = Object.entries(this.run.inputs).map(([name, value]) => `${name}: ${value}`).join("\n");
+    if (ENTRIES.includes(kind ?? "")) {
+      const fired = (this.run.trigger ?? this.graph.start) === id;
+      const record = this.record(id, fired ? "done" : "skipped");
+      if (fired && kind === "start") record.output = Object.entries(this.run.inputs).map(([name, value]) => `${name}: ${value}`).join("\n");
+      else if (fired) {
+        record.fields = eventText(this.run.event);
+        record.output = kind === "webhook" ? String(record.fields.body ?? "") : Object.entries(record.fields).map(([name, value]) => `${name}: ${value}`).join("\n");
+      }
       record.ended = this.now();
-      this.log(`> ${id}`);
+      if (fired) this.log(`> ${id}`);
       this.save();
-      this.afterDone(id);
+      if (fired) this.afterDone(id);
       return true;
     }
     if (kind === "condition") {
