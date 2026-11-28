@@ -74,8 +74,8 @@ const COMMAND_MS = 30000;
 const SAVE_MS = 400;
 const VERSION_MS = 2 * 60 * 1000;
 const REPOS_MS = 60 * 1000;
-const TRUST_H = 64;
-const TRUST_LINE = 16;
+const TRUST_H = 132;
+const TRUST_LINE = 21;
 const MOVE_PX = 4;
 const PORT_REACH = 18;
 const WHEEL_ZOOM = 0.004;
@@ -1833,76 +1833,83 @@ export default class Workflows extends View {
           .child(div().text_size(TEXT.title).font_semibold().text_color(t.foreground).child(title))
           .child(div().text_size(TEXT.base).text_color(t.unknown).child(this.worktree?.label === "In a new worktree:" ? "Opens a new tab in a new worktree, without leaving this one." : "Opens a new tab in the space you pick, without leaving this one.")),
       )
-      .when(this.trust != null, (el) =>
-        el.child(
-          v_flex()
-            .id("workflows-run-trust")
-            .gap(8)
-            .p(12)
-            .rounded(10)
-            .bg(t.accent + "0F")
-            .border_1()
-            .border_color(t.accent + "59")
-            .child(
-              h_flex()
-                .gap(8)
-                .items_center()
-                .child(icon("circle-alert", { size: 14, color: t.accent }))
-                .child(div().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(`Written in ${this.trust.repoName}, not by you`)),
-            )
-            .child(div().text_size(TEXT.base).text_color(t.muted).child("Its agents and commands run as you. Read them before the first run:"))
-            .child(
-              v_flex()
-                .p(8)
-                .gap(2)
-                .rounded(7)
-                .bg(t.background)
-                .border_1()
-                .border_color(t.foreground + "14")
-                .children(this.trust.lines.map((line) => div().text_size(TEXT.md).font_family(MONO).text_color(t.foreground).child(line))),
-            ),
-        ),
-      )
-      .children(
-        this.inputs.map((one) =>
-          v_flex()
-            .id(`workflows-input-${one.name}`)
-            .gap(4)
-            .child(div().text_size(TEXT.sm).font_semibold().text_color(t.muted).child(one.required ? `${one.label} (required)` : one.label))
-            .child(input(this.states[one.name], t, { focused: false })),
-        ),
-      )
       .child(
         v_flex()
-          .gap(4)
-          .child(heading("Space", t))
+          .id("workflows-run-body")
+          .flex_1()
+          .min_h(0)
+          .gap(12)
+          .overflow_y_scrollbar()
+          .when(this.trust != null, (el) =>
+            el.child(
+              v_flex()
+                .id("workflows-run-trust")
+                .gap(8)
+                .p(12)
+                .rounded(10)
+                .bg(t.accent + "0F")
+                .border_1()
+                .border_color(t.accent + "59")
+                .child(
+                  h_flex()
+                    .gap(8)
+                    .items_center()
+                    .child(icon("circle-alert", { size: 14, color: t.accent }))
+                    .child(div().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(`Written in ${this.trust.repoName}, not by you`)),
+                )
+                .child(div().text_size(TEXT.base).text_color(t.muted).child("Its agents and commands run as you. Read them before the first run:"))
+                .child(
+                  v_flex()
+                    .p(8)
+                    .gap(2)
+                    .rounded(7)
+                    .bg(t.background)
+                    .border_1()
+                    .border_color(t.foreground + "14")
+                    .children(this.trust.lines.map((line) => div().text_size(TEXT.md).font_family(MONO).text_color(t.foreground).child(line))),
+                ),
+            ),
+          )
+          .children(
+            this.inputs.map((one) =>
+              v_flex()
+                .id(`workflows-input-${one.name}`)
+                .gap(4)
+                .child(div().text_size(TEXT.sm).font_semibold().text_color(t.muted).child(one.required ? `${one.label} (required)` : one.label))
+                .child(input(this.states[one.name], t, { focused: false })),
+            ),
+          )
           .child(
             v_flex()
-              .id("workflows-spaces")
-              .h(rows * RUN_POPUP.space)
-              .overflow_y_scrollbar()
-              .children(local.map((space) => menuItem(`workflows-space-${space.id}`, { icon: "folder", label: space.name, check: space.id === this.space, onClick: (cx) => this.pickSpace(space.id, cx) }, t))),
-          ),
+              .gap(4)
+              .child(heading("Space", t))
+              .child(
+                v_flex()
+                  .id("workflows-spaces")
+                  .h(rows * RUN_POPUP.space)
+                  .overflow_y_scrollbar()
+                  .children(local.map((space) => menuItem(`workflows-space-${space.id}`, { icon: "folder", label: space.name, check: space.id === this.space, onClick: (cx) => this.pickSpace(space.id, cx) }, t))),
+              ),
+          )
+          .when(this.worktree != null, (el) =>
+            el.child(
+              h_flex()
+                .id("workflows-run-worktree")
+                .h(28)
+                .px(10)
+                .gap(8)
+                .items_center()
+                .rounded(8)
+                .bg(t.foreground + "08")
+                .border_1()
+                .border_color(t.foreground + "14")
+                .child(icon("git-branch", { size: 13, color: t.muted }))
+                .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(this.worktree.label))
+                .child(div().min_w(0).truncate().text_size(TEXT.base).font_family(MONO).text_color(t.foreground).child(this.worktree.branch)),
+            ),
+          )
+          .when(this.failure != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(this.failure)))
       )
-      .when(this.worktree != null, (el) =>
-        el.child(
-          h_flex()
-            .id("workflows-run-worktree")
-            .h(28)
-            .px(10)
-            .gap(8)
-            .items_center()
-            .rounded(8)
-            .bg(t.foreground + "08")
-            .border_1()
-            .border_color(t.foreground + "14")
-            .child(icon("git-branch", { size: 13, color: t.muted }))
-            .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(this.worktree.label))
-            .child(div().min_w(0).truncate().text_size(TEXT.base).font_family(MONO).text_color(t.foreground).child(this.worktree.branch)),
-        ),
-      )
-      .when(this.failure != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(this.failure)))
-      .child(div().flex_1())
       .child(
         h_flex()
           .justify_end()

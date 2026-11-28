@@ -627,6 +627,10 @@ describe("a repository's workflows", () => {
     expect(spec.props.file).toBe(repoFile);
     const popup = await open("run", { ...spec.props, overlay: "o4" });
     expect(texts(byKey(popup.draw(), "workflows-run-trust"))).toEqual(["Written in nuoh, not by you", "Its agents and commands run as you. Read them before the first run:", "agent    claude"]);
+    const body = byKey(popup.draw(), "workflows-run-body");
+    expect(body.calls.some(([name]) => name === "overflow_y_scrollbar")).toBe(true);
+    expect(find(body, (node) => node.key === "workflows-start")).toBeNull();
+    expect(spec.height).toBeGreaterThanOrEqual(132 + 21);
     popup.view.states.task.set_value("ship it");
     popup.view.states.task.emit("change", popup.cx);
     click(byKey(popup.draw(), "workflows-start"), popup.cx);
