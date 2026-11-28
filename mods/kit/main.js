@@ -80,6 +80,7 @@ export default class Kit extends View {
         return v_flex().gap(4).items_center().text_size(TEXT.xs).text_color(t.muted).child(div().w(80).h(look.width).bg(look.color).when(look.dash != null, (el) => el.opacity(0.7))).child(state);
       }))
       .child(edgeBadge("kit-edge-badge", { label: "up to 3×", onClick: noop }, t))
+      .child(edgeBadge("kit-edge-badge-selected", { label: "up to 3×", selected: true, onLess: noop, onMore: noop }, t))
       .child(refusal("A node cannot connect to itself", t));
     const bars = row()
       .gap(16)

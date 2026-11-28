@@ -1363,22 +1363,51 @@ export function spacePicker(id, { head = "RUNS IN", name = null, face = null, op
     );
 }
 
-export function edgeBadge(id, { label, onClick }, t, z = 1) {
+function badgeStep(id, iconName, tooltip, onClick, t, z) {
+  return h_flex()
+    .id(id)
+    .size(18 * z)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(9 * z)
+    .bg(t.foreground + "0D")
+    .hover((s) => s.bg(t.foreground + "1F"))
+    .tooltip(tooltip)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick(cx);
+    })
+    .child(icon(iconName, { size: 11 * z, color: t.muted }));
+}
+
+export function edgeBadge(id, { label, selected = false, onClick, onLess, onMore }, t, z = 1) {
+  const steps = selected && onLess != null && onMore != null;
   return h_flex()
     .id(id)
     .h(22 * z)
-    .px(8 * z)
-    .gap(5 * z)
+    .px((steps ? 2 : 8) * z)
+    .gap((steps ? 2 : 5) * z)
     .items_center()
     .rounded(11 * z)
     .bg(t.raised)
     .border_1()
-    .border_color(t.foreground + "1F")
+    .border_color(selected ? t.accent + "80" : t.foreground + "1F")
     .text_size(TEXT.sm * z)
     .text_color(t.muted)
     .when(onClick != null, (el) => el.hover((s) => s.border_color(t.accent + "80")).on_click((_e, cx) => onClick(cx)))
-    .child(icon("repeat", { size: 11 * z, color: t.muted }))
-    .child(label);
+    .when(steps, (el) => el.child(badgeStep(`${id}-less`, "minus", "Fewer times back", onLess, t, z)))
+    .child(
+      h_flex()
+        .h(22 * z)
+        .px((steps ? 4 : 0) * z)
+        .gap(5 * z)
+        .items_center()
+        .child(icon("repeat", { size: 11 * z, color: t.muted }))
+        .child(label),
+    )
+    .when(steps, (el) => el.child(badgeStep(`${id}-more`, "plus", "More times back", onMore, t, z)));
 }
 
 export function refusal(text, t) {

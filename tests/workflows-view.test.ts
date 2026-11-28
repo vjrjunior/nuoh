@@ -327,8 +327,11 @@ describe("editing on the canvas", () => {
     expect(view.doc.workflow.edges.at(-1)).toEqual({ from: "ship", to: "implement", max: 3 });
     expect(view.sel.edge).toBe(2);
     expect(texts(draw())).toContain("up to 3×");
-    click(byKey(draw(), "workflows-loop-more-2"), cx);
+    click(byKey(draw(), "workflows-loop-badge-2-more"), cx);
     expect(view.doc.workflow.edges[2].max).toBe(4);
+    click(byKey(draw(), "workflows-loop-badge-2-less"), cx);
+    click(byKey(draw(), "workflows-loop-badge-2-less"), cx);
+    expect(view.doc.workflow.edges[2].max).toBe(2);
   });
 
   test("Delete takes the selected node and its connections; the toolbar duplicates", async () => {

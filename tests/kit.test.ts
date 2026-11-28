@@ -680,6 +680,15 @@ test("the result shows typed fields as rows, and a branch row says whether it wa
   expect(svgs(nodeCheck("c", { label: "x" }, t))).toEqual([]);
   expect(texts(agentPicker("a", { name: "Claude", model: "opus" }, t))).toEqual(["Claude", "opus"]);
   expect(texts(edgeBadge("b", { label: "up to 3×" }, t))).toEqual(["up to 3×"]);
+  const steps: number[] = [];
+  const badge = edgeBadge("b", { label: "up to 3×", selected: true, onLess: () => steps.push(-1), onMore: () => steps.push(1) }, t);
+  expect(svgs(badge)).toEqual([iconPath("minus"), iconPath("repeat"), iconPath("plus")]);
+  expect(own(badge, "bg")).toEqual([["t.raised"]]);
+  expect(own(badge, "border_color")).toEqual([["t.accent80"]]);
+  click(byKey(badge, "b-more"), { stop_propagation() {} });
+  click(byKey(badge, "b-less"), { stop_propagation() {} });
+  expect(steps).toEqual([1, -1]);
+  expect(svgs(edgeBadge("b", { label: "x", onLess() {}, onMore() {} }, t))).toEqual([iconPath("repeat")]);
   expect(own(refusal("Already connected", t), "bg")).toEqual([["t.blocked1F"]]);
 });
 

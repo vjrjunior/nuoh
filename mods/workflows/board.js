@@ -122,17 +122,21 @@ export function edgesLayer(view, scene, t) {
       h_flex()
         .id(`workflows-loop-${index}`)
         .absolute()
-        .left(at.x - 50 * camera.z - (selected ? 30 : 0))
+        .left(at.x - (selected ? 70 : 50) * camera.z)
         .top(at.y - 11 * camera.z)
-        .gap(4)
         .items_center()
         .on_mouse_down("left", (_e, cx) => {
           cx.stop_propagation();
           view.selectEdge(index, cx);
         })
-        .when(selected, (el) => el.child(iconButton(`workflows-loop-less-${index}`, { icon: "minus", tooltip: "Fewer times back", size: "sm", stop: true, onClick: (cx) => view.loopMax(index, -1, cx) }, t)))
-        .child(edgeBadge(`workflows-loop-badge-${index}`, { label: loopLabel(route, run) }, t, camera.z))
-        .when(selected, (el) => el.child(iconButton(`workflows-loop-more-${index}`, { icon: "plus", tooltip: "More times back", size: "sm", stop: true, onClick: (cx) => view.loopMax(index, 1, cx) }, t))),
+        .child(
+          edgeBadge(
+            `workflows-loop-badge-${index}`,
+            { label: loopLabel(route, run), selected, onLess: (cx) => view.loopMax(index, -1, cx), onMore: (cx) => view.loopMax(index, 1, cx) },
+            t,
+            camera.z,
+          ),
+        ),
     );
   }
   if (view.pull) {
