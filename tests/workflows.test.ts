@@ -209,7 +209,8 @@ describe("nodes on the canvas", () => {
 
   test("the switcher is as tall as its rows, up to eight", () => {
     expect(switcherHeight(9)).toBe(switcherHeight(8));
-    expect(switcherHeight(2) - switcherHeight(1)).toBe(44);
+    expect(switcherHeight(2) - switcherHeight(1)).toBe(56);
+    expect(switcherHeight(2)).toBeGreaterThanOrEqual(2 * 55 + 111);
   });
 });
 

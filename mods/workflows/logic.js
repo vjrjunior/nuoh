@@ -254,10 +254,10 @@ export function runPopupHeight(inputs, spaces) {
   return RUN_POPUP.header + inputs * RUN_POPUP.input + 24 + rows * RUN_POPUP.space + RUN_POPUP.footer + RUN_POPUP.padding;
 }
 
-export const SWITCHER = { width: 340, row: 44, max: 8, foot: 84 };
+export const SWITCHER = { width: 340, row: 56, max: 8, foot: 116 };
 
 export function switcherHeight(count) {
-  return Math.min(Math.max(count, 1), SWITCHER.max) * SWITCHER.row + SWITCHER.foot + 16;
+  return Math.min(Math.max(count, 1), SWITCHER.max) * SWITCHER.row + SWITCHER.foot;
 }
 
 export function cli(repo) {
