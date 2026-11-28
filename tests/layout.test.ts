@@ -6,7 +6,7 @@ import { makeHerdrHome } from "./herdr-home";
 
 afterEach(removeTempDirs);
 
-const OURS = /^(mods\/nuoh-|layouts\/nuoh|keys\.json)/;
+const OURS = /^(mods\/nuoh-|layouts\/nuoh|keys\.json|programs\.json)/;
 
 function allFiles(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
@@ -216,6 +216,58 @@ describe("apply", () => {
     expect(record().mods).toHaveLength(16);
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
     expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows"]);
+  });
+
+  test("names the workflow runner in programs.json and keeps the person's entries", () => {
+    const { home, apply, record } = setup();
+    const theirs = { programs: { lazygit: { name: "Git", tile: "#f05032" } }, shells: ["xonsh"] };
+    writeFileSync(join(home, "programs.json"), `${JSON.stringify(theirs, null, 2)}\n`);
+
+    expect(apply().code).toBe(0);
+
+    const programs = JSON.parse(readFileSync(join(home, "programs.json"), "utf8"));
+    expect(programs.shells).toEqual(["xonsh"]);
+    expect(programs.programs.lazygit).toEqual(theirs.programs.lazygit);
+    expect(programs.programs.workflow).toEqual({ name: "Workflow", icon: "mods/nuoh-kit/icons/route.svg", tint: true });
+    expect(record().programs).toEqual({ workflow: programs.programs.workflow });
+  });
+
+  test("makes programs.json when the home has none", () => {
+    const { home, apply } = setup();
+    rmSync(join(home, "programs.json"), { force: true });
+
+    apply();
+
+    expect(Object.keys(JSON.parse(readFileSync(join(home, "programs.json"), "utf8")).programs)).toEqual(["workflow"]);
+  });
+
+  test("leaves a workflow entry the person wrote or changed", () => {
+    const { home, apply, record } = setup();
+    writeFileSync(join(home, "programs.json"), JSON.stringify({ programs: { workflow: { name: "Mine" } } }));
+    apply();
+    expect(JSON.parse(readFileSync(join(home, "programs.json"), "utf8")).programs.workflow).toEqual({ name: "Mine" });
+    expect(record().programs).toEqual({});
+
+    rmSync(join(home, "programs.json"));
+    apply(["--herdr-version", "0.1.11"]);
+    const changed = JSON.parse(readFileSync(join(home, "programs.json"), "utf8"));
+    changed.programs.workflow.name = "Flow";
+    writeFileSync(join(home, "programs.json"), JSON.stringify(changed));
+    apply(["--herdr-version", "0.1.12"]);
+
+    expect(JSON.parse(readFileSync(join(home, "programs.json"), "utf8")).programs.workflow.name).toBe("Flow");
+    expect(record().programs).toEqual({});
+  });
+
+  test("leaves a programs.json that isn't JSON as it is", () => {
+    const { home, apply } = setup();
+    writeFileSync(join(home, "programs.json"), "{ oops");
+
+    const result = apply();
+
+    expect(result.code).toBe(0);
+    expect(result.stderr).toContain("programs.json");
+    expect(readFileSync(join(home, "programs.json"), "utf8")).toBe("{ oops");
   });
 
   test("a second run with nothing changed writes nothing", () => {
@@ -592,6 +644,17 @@ describe("uninstall", () => {
     expect(existsSync(join(home, "themes/vjr.json"))).toBe(true);
     expect(existsSync(join(home, "mods/tabs/main.js"))).toBe(true);
     expect(existsSync(join(state, "layout.json"))).toBe(false);
+    expect(existsSync(join(home, "programs.json"))).toBe(false);
+  });
+
+  test("takes out of programs.json only the entry it added, as it added it", () => {
+    const { home, apply, uninstall } = setup();
+    writeFileSync(join(home, "programs.json"), JSON.stringify({ programs: { lazygit: { name: "Git" } } }));
+    apply();
+
+    uninstall();
+
+    expect(JSON.parse(readFileSync(join(home, "programs.json"), "utf8"))).toEqual({ programs: { lazygit: { name: "Git" } } });
   });
 
   test("leaves our layout first when the window shows it", () => {

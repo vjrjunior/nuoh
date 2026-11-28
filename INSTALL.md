@@ -41,6 +41,7 @@ The install writes only:
 - `~/.config/herdr-app/themes/vjr.json`, and `~/.config/ghostty/themes/VJR` when Ghostty's config folder exists;
 - `~/.config/herdr-app/layouts/nuoh.json` and `nuoh.svg`, and 16 mods named `mods/nuoh-*`;
 - the `layout:nuoh` section of `~/.config/herdr-app/keys.json`;
+- the `workflow` entry of `~/.config/herdr-app/programs.json`, only when the file has none, so Herdr names a workflow's run "Workflow";
 - its own records, backups and log in `~/.local/state/vjr-herdr/`.
 
 `apply-layout` refuses to overwrite a layout or mod it did not create, and `install-theme` backs up a theme file it did not create before replacing it.

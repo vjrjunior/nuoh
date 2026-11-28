@@ -4,22 +4,22 @@ The `package.json` commands run these files with Bun; there are no dependencies.
 
 ## The layout: `layout.ts`
 
-`bun run apply-layout` is `layout.ts apply [--herdr-version X]`. It builds the layout for the Herdr installed (the version from `herdr-app --version`, or the flag, which `nuoh-sync` passes) and prints `applied`, `unchanged` or `busy`. It needs the `vjr` theme in Herdr's `themes/` first. `generate-layout.ts` makes the copies, the layout and the keys ([`recipes/AGENTS.md`](../recipes/AGENTS.md)), `config.ts` reads the local config and loads the extras, `layout-keys.ts` merges the `layout:nuoh` section, and a `mod:nuoh-<name>` section for each mod with keys of its own, into `keys.json`.
+`bun run apply-layout` is `layout.ts apply [--herdr-version X]`. It builds the layout for the Herdr installed (the version from `herdr-app --version`, or the flag, which `nuoh-sync` passes) and prints `applied`, `unchanged` or `busy`. It needs the `vjr` theme in Herdr's `themes/` first. `generate-layout.ts` makes the copies, the layout and the keys ([`recipes/AGENTS.md`](../recipes/AGENTS.md)), `config.ts` reads the local config and loads the extras, `layout-keys.ts` merges the `layout:nuoh` section, and a `mod:nuoh-<name>` section for each mod with keys of its own, into `keys.json`, and `layout-programs.ts` adds the `workflow` entry to Herdr's `programs.json`, so a run reads "Workflow needs you".
 
 1. Every copy is written to `build-<pid>`. A mod folder or layout file that exists but is not in the record stops it.
 2. The build is compared with what is installed, leaving out `gpui-kit.d.ts` and `jsconfig.json`, which the app writes. Nothing differs: `unchanged`.
 3. `herdr-app check` runs on each changed mod, 8 at a time, 60 s for all; one failure installs nothing.
 4. The old copies move to `previous-<pid>` and the new ones in. A new error in `herdr-app status` after `NUOH_RELOAD_MS` (1500 by default) puts the old copies and the record back. `herdr-app status` is only a safety check: when it fails or its output can't be read, apply goes on.
-5. `keys.json` and the layout files are written, the `.json` last.
+5. `keys.json`, `programs.json` and the layout files are written, the layout's `.json` last. `programs.json` gets each entry of `PROGRAMS` only where it has none, or where it still holds what apply wrote; an entry the person wrote or changed stays theirs, and a file that isn't a JSON object is left alone with a warning.
 6. What the record lists and this build no longer makes goes too: its key sections leave `keys.json` in step 5, and its mods and layout files go last: with a window open, apply waits `NUOH_RELOAD_MS` for Herdr to reload, switches to `nuoh` if the window shows a layout being removed and waits again; then it deletes them.
 
-`bun run uninstall-layout` switches the window to `main` when it shows a recorded layout, then removes the recorded mods, files and key sections, and the record. It leaves the theme.
+`bun run uninstall-layout` switches the window to `main` when it shows a recorded layout, then removes the recorded mods, files and key sections, the `programs.json` entries it added when they are still as it wrote them (and the file, when nothing else is left in it), and the record. It leaves the theme.
 
 The layout's `sync` block carries `built`, `repo` and `bun` (`process.execPath`), and `nuoh-sync` runs apply from that folder when Herdr's version changes. So apply again after moving the repo, and from the main checkout once a worktree's branch lands or is dropped. Apply again after changing the palette's key in the `global` section of `keys.json` too: the layout's section is derived from it then.
 
 ### State, in `~/.local/state/vjr-herdr/`
 
-- `layout.json`, the record: `{ version, mods, files, sections }`.
+- `layout.json`, the record: `{ version, mods, files, sections, programs }`, where `programs` holds each `programs.json` entry apply added, as it wrote it.
 - `layout.log`: one line per run with the time, `cli` or the Herdr version asked for, the result and how long it took, or `failed:` and why.
 - `layout.lock` holds the running apply's pid. A second apply prints `busy`; a lock whose process is gone is taken over.
 - `build-<pid>` and `previous-<pid>` live only during a run. The next run deletes any left over, first moving back a previous copy whose mod folder is missing.

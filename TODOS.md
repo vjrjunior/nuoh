@@ -506,18 +506,6 @@
 **Priority:** P2
 **Depends on:** Nothing
 
-### Name the runner "Workflow" in Herdr's toasts and lists
-
-**What:** A `workflow` entry in Herdr's `programs.json` (name "Workflow", the `route` icon) so a run reads "Workflow needs you" instead of "workflow needs you".
-
-**Why:** The runner reports `app=workflow`, and Herdr shows an unknown app's name as it is.
-
-**Context:** `programs.json` is the person's file, which `apply-layout` doesn't write; either apply learns to merge one entry into it, keeping what is there, or INSTALL.md asks the person. The icon must be a path in Herdr's home, so it would point at `mods/nuoh-kit/icons/route.svg`.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Keep a project's workflows in its repository
 
 **What:** List `<repo>/.nuoh/workflows/*.json` beside the person's own, for the spaces in that repository, so a team shares its workflows with the code.

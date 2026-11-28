@@ -4,10 +4,11 @@ import { LAYOUT } from "../recipes/recipe";
 import { loadExtras, readLocalConfig } from "./config";
 import { type Generated, generate } from "./generate-layout";
 import { deriveSection, type KeyTable, keysText, readKeys, withoutSections, withSections } from "./layout-keys";
+import { type Entries, mergePrograms, removePrograms } from "./layout-programs";
 import { herdrAppHome, stateDir } from "./paths";
 
 type ApplyResult = "applied" | "unchanged" | "busy";
-type LayoutRecord = { version: string; mods: string[]; files: string[]; sections: string[] };
+type LayoutRecord = { version: string; mods: string[]; files: string[]; sections: string[]; programs?: Entries };
 type ApplyOptions = { herdrVersion?: string };
 
 const root = join(import.meta.dir, "..");
@@ -213,7 +214,12 @@ function applyAll(options: ApplyOptions): ApplyResult {
     const changedFiles = Object.keys(files).filter((path) => !existsSync(join(home, path)) || readFileSync(join(home, path), "utf8") !== files[path]);
     const staleFiles = record.files.filter((path) => !Object.hasOwn(files, path));
     const keysChanged = !existsSync(keysPath) || readFileSync(keysPath, "utf8") !== keys;
-    if (changedMods.length + staleMods.length + changedFiles.length + staleFiles.length === 0 && !keysChanged && existsSync(recordPath())) return "unchanged";
+    const programsPath = join(home, "programs.json");
+    const programsBefore = existsSync(programsPath) ? readFileSync(programsPath, "utf8") : null;
+    const programs = mergePrograms(programsBefore, record.programs ?? {});
+    if (programs.warning) console.warn(programs.warning);
+    const programsChanged = programs.text !== null && programs.text !== programsBefore;
+    if (changedMods.length + staleMods.length + changedFiles.length + staleFiles.length === 0 && !keysChanged && !programsChanged && existsSync(recordPath())) return "unchanged";
 
     checkMods(build, changedMods);
 
@@ -224,6 +230,7 @@ function applyAll(options: ApplyOptions): ApplyResult {
       mods: union(record.mods, mods),
       files: union(record.files, Object.keys(files)),
       sections: union(record.sections, Object.keys(sections)),
+      programs: { ...record.programs, ...programs.owned },
     });
     mkdirSync(previous, { recursive: true });
     const installed: string[] = [];
@@ -244,6 +251,7 @@ function applyAll(options: ApplyOptions): ApplyResult {
     }
 
     if (keysChanged) writeThrough(join(state, "keys.tmp"), keysPath, keys);
+    if (programsChanged) writeThrough(join(state, "programs.tmp"), programsPath, programs.text as string);
     const ordered = [...changedFiles].sort((a, b) => Number(a.endsWith(".json")) - Number(b.endsWith(".json")));
     for (const path of ordered) writeThrough(join(state, "file.tmp"), join(home, path), files[path] as string);
     if (staleMods.length + staleFiles.length > 0) {
@@ -252,7 +260,7 @@ function applyAll(options: ApplyOptions): ApplyResult {
       for (const mod of staleMods) rmSync(join(home, "mods", mod), { recursive: true, force: true });
       for (const path of staleFiles) rmSync(join(home, path), { force: true });
     }
-    writeRecord({ version, mods, files: Object.keys(files), sections: Object.keys(sections) });
+    writeRecord({ version, mods, files: Object.keys(files), sections: Object.keys(sections), programs: programs.owned });
     return "applied";
   } finally {
     rmSync(build, { recursive: true, force: true });
@@ -299,6 +307,10 @@ function uninstall(): void {
   for (const mod of record.mods) rmSync(join(home, "mods", mod), { recursive: true, force: true });
   for (const file of record.files) rmSync(join(home, file), { force: true });
   writeFileSync(keysPath, keysText(table));
+  const programsPath = join(home, "programs.json");
+  const programs = removePrograms(existsSync(programsPath) ? readFileSync(programsPath, "utf8") : null, record.programs ?? {});
+  if (programs === null) rmSync(programsPath, { force: true });
+  else if (programs !== undefined) writeFileSync(programsPath, programs);
   rmSync(recordPath(), { force: true });
 }
 
