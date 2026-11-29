@@ -48,7 +48,7 @@ import {
 } from "../../kit/kit.js";
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
-import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
+import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind, takesOf } from "../../lib/workflow.js";
 import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, ago, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
@@ -69,6 +69,19 @@ const EVENT_KINDS = [
   { id: "blocked", label: "Needs you", width: 80 },
   { id: "idle", label: "Goes idle", width: 78 },
 ];
+const GIVES_ITEMS = [
+  { id: "text", label: "Text" },
+  { id: "image", label: "Image" },
+  { id: "file", label: "File" },
+];
+
+function givesRow(view, node, t, z) {
+  const id = node.id;
+  return holdField(view, id, h_flex().id(`workflows-gives-row-${id}`).w_full().gap(8 * z).items_center())
+    .child(div().flex_none().text_size(TEXT.sm * z).font_medium().text_color(t.unknown).child("Gives"))
+    .child(nodeSegment(`workflows-gives-${id}`, { items: GIVES_ITEMS, on: givesOf(node), onPick: (gives, cx) => view.edit(id, "gives", gives, cx) }, t, z));
+}
+
 const MODES = [
   { id: "replace", label: "Replace" },
   { id: "append", label: "Append" },
@@ -332,11 +345,13 @@ function nodeBody(view, node, scene, nodeView, t) {
         .child(div().flex_1())
         .when(node.answer != null, (el) => el.child(div().flex_none().text_size(TEXT.sm * z).text_color(t.dim).child(Object.keys(node.answer).join(" · ")))),
     );
+    body.push(givesRow(view, node, t, z));
     if (!busy) actions = stepButton(view, id, scene, t, z);
     else if (view.liveAgent(id, scene)) actions = nodeButton(`workflows-show-${id}`, { label: "Show agent", icon: "terminal", onClick: () => view.showAgent(id) }, t, z);
   } else if (kind === "run") {
     body.push(fieldFor(view, id, "run", t, z, { rows: 1, line: true, mono: MONO, text: (node.run ?? []).join(" ") }));
     body.push(nodeCheck(`workflows-allow-${id}`, { label: "Goes on when it fails", checked: Boolean(node.allowFail), onClick: (cx) => view.edit(id, "allowFail", !node.allowFail, cx) }, t, z));
+    body.push(givesRow(view, node, t, z));
     if (!busy) actions = stepButton(view, id, scene, t, z);
   } else if (kind === "condition") {
     body.push(fieldFor(view, id, "condition", t, z, { rows: 1, line: true, mono: MONO, text: node.condition ?? "" }));
@@ -394,7 +409,20 @@ export function nodeLayer(view, scene, t) {
     const result = picked ? pickedResult(node, picked, scene.now) : resultOf(node, nodeView);
     const resultHead = result ? (result.head ?? (result.fields ? "ANSWER" : "RESULT")) : null;
     const resultEl = result
-      ? nodeResult({ head: resultHead, text: result.text, color: result.tone ? t[result.tone] : null, fields: result.fields ?? null, back: picked ? { id: `workflows-history-back-${id}`, label: "Back to latest", onClick: (cx) => view.backToLatest(cx) } : null }, t, z)
+      ? nodeResult(
+          {
+            head: resultHead,
+            text: result.text,
+            color: result.tone ? t[result.tone] : null,
+            fields: result.fields ?? null,
+            back: picked ? { id: `workflows-history-back-${id}`, label: "Back to latest", onClick: (cx) => view.backToLatest(cx) } : null,
+            image: result.image ? { path: result.image, name: result.name, openId: `workflows-open-${id}`, onOpen: () => view.openResult(result.path) } : null,
+            file: result.file ? { name: result.name, icon: result.icon, openId: `workflows-open-${id}`, onOpen: () => view.openResult(result.file) } : null,
+            font: MONO,
+          },
+          t,
+          z,
+        )
       : null;
     const stripEl = strip
       ? historyStrip(`workflows-history-${id}`, { dots: historyDots(strip, scene.run?.id ?? null, scene.now).map((dot) => ({ ...dot, onClick: (cx) => view.pickHistory(id, dot.run, cx) })), count: historyCount(strip), font: MONO }, t, z)
@@ -438,14 +466,19 @@ export function nodeLayer(view, scene, t) {
   });
 }
 
-function portAt(key, point, state, handlers, z, t) {
+function portAt(key, point, state, handlers, z, t, shape = "text") {
   const half = 11 * Math.max(1, Math.min(z, 2));
   return div()
     .id(`workflows-port-${key}`)
     .absolute()
     .left(point.x - half)
     .top(point.y - half)
-    .child(port(`workflows-port-dot-${key}`, { state, ...handlers }, t, z));
+    .child(port(`workflows-port-dot-${key}`, { state, shape, ...handlers }, t, z));
+}
+
+function inShape(graph, id) {
+  const sources = [...(graph.forwardIn.get(id) ?? []), ...(graph.loopIn.get(id) ?? [])].map((edge) => givesOf(graph.byId.get(edge.from)));
+  return sources.find((gives) => gives !== "text") ?? "text";
 }
 
 export function groupLayer(view, scene, t) {
@@ -568,8 +601,9 @@ export function portLayer(view, scene, t) {
     if (!isEntry(node)) {
       const connected = (graph.forwardIn.get(id) ?? []).length + (graph.loopIn.get(id) ?? []).length > 0;
       let state = connected ? "connected" : near ? "idle" : "hidden";
-      if (view.pull) state = view.pull.target === id ? (view.pull.refused ? "refused" : "under") : view.pull.from === id ? "dimmed" : "target";
-      out.push(portAt(`${id}-in`, toScreen(inPort(node, place), scene.camera), state, {}, z, t));
+      const pulled = view.pull ? graph.byId.get(view.pull.from) : null;
+      if (view.pull) state = view.pull.target === id ? (view.pull.refused ? "refused" : "under") : view.pull.from === id || (pulled && !takesOf(node).includes(givesOf(pulled))) ? "dimmed" : "target";
+      out.push(portAt(`${id}-in`, toScreen(inPort(node, place), scene.camera), state, {}, z, t, pulled && view.pull.target === id ? givesOf(pulled) : inShape(graph, id)));
     }
     for (const branch of kind === "condition" ? ["yes", "no"] : isOutput(node) ? [] : [null]) {
       const connected = (scene.workflow.edges ?? []).some((edge) => edge.from === id && (edge.branch ?? null) === branch);
@@ -579,7 +613,7 @@ export function portLayer(view, scene, t) {
         cx.stop_propagation();
         view.startPull(id, branch, event, cx);
       };
-      out.push(portAt(`${id}-out${branch ? `-${branch}` : ""}`, toScreen(outPort(node, place, branch), scene.camera), state, { onMouseDown }, z, t));
+      out.push(portAt(`${id}-out${branch ? `-${branch}` : ""}`, toScreen(outPort(node, place, branch), scene.camera), state, { onMouseDown }, z, t, givesOf(node)));
     }
   }
   return out;

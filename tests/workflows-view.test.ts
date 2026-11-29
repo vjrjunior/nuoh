@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
+import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, painted, svgs, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Workflows } = await import("../mods/workflows/main.js");
@@ -39,6 +39,10 @@ function writeWorkflow(name: string, value: unknown) {
 
 function readWorkflow(name: string) {
   return JSON.parse(readFileSync(join(dirs.workflows, `${name}.json`), "utf8"));
+}
+
+function walkImages(node: Node): string[] {
+  return [...own(node, "image").map(([path]) => path as string), ...node.kids.flatMap(walkImages)];
 }
 
 function writeRun(id: string, value: Record<string, unknown>) {
@@ -282,14 +286,14 @@ describe("editing on the canvas", () => {
     view.moved(at(812, 11), cx);
     expect(view.drag.moved).toBe(false);
     view.moved(at(913, 61), cx);
-    expect(view.dragging("ship")).toEqual({ x: 903, y: 51 });
+    expect(view.dragging("ship")).toEqual({ x: 903, y: 46 });
     view.released(at(913, 61), cx);
     await saved(cx);
-    expect(readWorkflow("flow").nodes[2].at).toEqual([904, 48]);
+    expect(readWorkflow("flow").nodes[2].at).toEqual([904, 46]);
     view.key({ key: "z", modifiers: { ...MODS, platform: true } }, cx);
     expect(view.doc.workflow.nodes[2].at).toEqual([800, 0]);
     view.key({ key: "z", modifiers: { ...MODS, platform: true, shift: true } }, cx);
-    expect(view.doc.workflow.nodes[2].at).toEqual([904, 48]);
+    expect(view.doc.workflow.nodes[2].at).toEqual([904, 46]);
   });
 
   test("pulling a connection into the open adds a node there, connected", async () => {
@@ -668,7 +672,7 @@ describe("several steps, groups and lock", () => {
     expect(ids(view)).toEqual(["implement", "ship"]);
     view.moved(at(430, 0), cx);
     view.released(at(430, 0), cx);
-    expect(view.doc.workflow.nodes.map((node: { at: number[] }) => node.at)).toEqual([[0, 0], [440, 40], [840, 40]]);
+    expect(view.doc.workflow.nodes.map((node: { at: number[] }) => node.at)).toEqual([[0, 0], [440, 36], [840, 36]]);
     press(byKey(draw(), "workflows-group-box-group-1-title"), at(430, 0, { click_count: 2 }), cx);
     expect(view.renamingGroup).toBe("group-1");
     view.groupState.set_value("Review loop");
@@ -715,6 +719,51 @@ describe("several steps, groups and lock", () => {
     click(byKey(draw(), "workflows-locked-unlock"), cx);
     expect(view.doc.workflow.locked).toBeUndefined();
     expect(texts(draw())).not.toContain("Locked: nothing moves or changes");
+  });
+});
+
+describe("typed ports", () => {
+  test("Gives sets what a step hands on; its output port takes the shape, and a pull from it dims what can't take it", async () => {
+    writeWorkflow("flow", { ...FLOW, edges: [{ from: "start", to: "implement" }] });
+    const { view, cx, draw } = await open();
+    click(byKey(draw(), "workflows-gives-implement-file"), cx);
+    expect(view.doc.workflow.nodes[1].gives).toBe("file");
+    view.select(["implement"]);
+    expect(svgs(byKey(draw(), "workflows-port-implement-out"))).toEqual(["mods/kit/icons/diamond.svg"]);
+    click(byKey(draw(), "workflows-gives-implement-image"), cx);
+    expect(view.doc.workflow.nodes[1].gives).toBe("image");
+    expect(own(find(byKey(draw(), "workflows-port-implement-out"), (node) => own(node, "rounded").some(([r]) => r === 3)), "rounded")).toEqual([[3]]);
+    press(byKey(draw(), "workflows-port-dot-implement-out"), at(700, 30), cx);
+    expect(view.pull?.from).toBe("implement");
+    expect(own(byKey(draw(), "workflows-port-dot-ship-in"), "opacity")).toEqual([[0.25]]);
+    view.finishPointer(at(700, 30).position, cx, true);
+    expect(view.pull).toBeNull();
+    click(byKey(draw(), "workflows-gives-implement-text"), cx);
+    expect(view.doc.workflow.nodes[1].gives).toBeUndefined();
+  });
+
+  test("an image result shows its thumbnail and Open opens it; a Markdown file opens beside, in the viewer", async () => {
+    writeWorkflow("flow", { ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "implement" ? { ...node, gives: "image" } : node)) });
+    writeRun("flow-1", { status: "done", steps: [{ id: "implement", status: "done", gives: "image", output: "/home/me/app/login.png", image: "data/nuoh-workflows/flow-1/implement.png" }] });
+    const opened: string[][] = [];
+    const exec = herdr.exec;
+    herdr.exec = (async (command: string, args: string[]) => {
+      if (command === "open") {
+        opened.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      return (exec as (c: string, a: string[]) => Promise<unknown>)(command, args);
+    }) as never;
+    herdr.panes = (() => []) as never;
+    const { view, cx, draw } = await open();
+    const node = byKey(draw(), "workflows-node-implement");
+    expect(walkImages(node)).toEqual(["data/nuoh-workflows/flow-1/implement.png"]);
+    expect(texts(node)).toContain("login.png");
+    click(byKey(node, "workflows-open-implement"), cx);
+    expect(opened).toEqual([["/home/me/app/login.png"]]);
+    view.openResult("/home/me/app/plan.md");
+    expect(commands.at(-1)).toMatchObject({ name: "pane.split", args: { direction: "right", mod: "markdown", props: { file: "/home/me/app/plan.md" } } });
+    expect(view.lastScene.heights.implement).toBeGreaterThan(400);
   });
 });
 

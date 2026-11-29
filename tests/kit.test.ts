@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, click, type Node, own, svgs, texts, walk } from "./app-mocks";
 
-const { ICONS, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
+const { ICONS, historyStrip, refMenu, refMenuHeight, REF_MENU, templateChip, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
 
 const repo = join(import.meta.dir, "..");
 const t = new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }) as any;
@@ -622,6 +622,61 @@ test("a port shows its state, grows its target under the pointer and keeps a gra
   expect(own(dot("idle", 0.5), "size")).toEqual([[PORT.hit]]);
   expect(own(dot("idle", 3), "size")).toEqual([[PORT.hit * 2]]);
   expect(own(dot("idle", 0.5).kids[0] as Node, "size")).toEqual([[PORT.dot * 0.5]]);
+});
+
+test("a port takes the shape of what it carries: a circle for text, a rounded square for an image, a diamond for a file", () => {
+  const shaped = (shape: string, state = "connected") => port("p", { state, shape }, t);
+  expect(own(shaped("text").kids[0] as Node, "rounded")).toEqual([[PORT.dot]]);
+  expect(own(shaped("image").kids[0] as Node, "rounded")).toEqual([[3]]);
+  expect(svgs(shaped("file"))).toEqual(["mods/kit/icons/diamond-fill.svg"]);
+  expect(svgs(shaped("file", "idle"))).toEqual(["mods/kit/icons/diamond.svg"]);
+  expect(svgs(shaped("file", "refused"))).toEqual(["mods/kit/icons/diamond.svg"]);
+});
+
+test("a template chip is the reference on accent, filled when selected, red with its reason when broken", () => {
+  const chip = (options: Record<string, unknown>) => templateChip("c", { label: "input.task", ...options }, t);
+  expect(texts(chip({}))).toEqual(["input.task"]);
+  expect(own(chip({}), "bg")).toEqual([["t.accent24"]]);
+  expect(own(chip({ selected: true }), "bg")).toEqual([["t.accent"]]);
+  expect(own(chip({ problem: "There is no step" }), "text_color")).toEqual([["t.blocked"]]);
+  expect(own(chip({ problem: "There is no step" }), "tooltip")).toEqual([["There is no step"]]);
+  expect(own(chip({ height: 12 }), "h")).toEqual([[12]]);
+});
+
+test("the list of what a step can use groups its rows, marks the chosen one and picks on a click", () => {
+  const picked: string[] = [];
+  const groups = [{ label: "INPUTS", items: [{ ref: "input.task", hint: "Task" }] }, { label: "RUN", items: [{ ref: "run.id", hint: "run" }, { ref: "run.number", hint: "run" }] }];
+  const menu = refMenu("m", { groups, index: 1, onPick: (ref: string) => picked.push(ref) }, t);
+  expect(texts(menu)).toEqual(expect.arrayContaining(["INPUTS", "input.task", "Task", "RUN", "run.id", "run.number"]));
+  expect(own(byKey(menu, "m-1"), "bg")).toEqual([["t.foreground0F"]]);
+  click(byKey(menu, "m-2"));
+  expect(picked).toEqual(["run.number"]);
+  expect(refMenuHeight(groups)).toBe(REF_MENU.pad + 2 * REF_MENU.head + 3 * REF_MENU.row + REF_MENU.foot);
+});
+
+test("a step's earlier runs are dots in their status, the shown one ringed, each with its tooltip and click", () => {
+  let picked = -1;
+  const strip = historyStrip("h", { dots: [{ tone: "done", tooltip: "Run #1" }, { tone: "blocked", shown: true, onClick: () => (picked = 1) }, { hollow: true }], count: "2 of 3" }, t);
+  expect(texts(strip)).toContain("2 of 3");
+  expect(own(byKey(strip, "h-0").kids[0] as Node, "bg")).toEqual([["t.done"]]);
+  expect(own(byKey(strip, "h-0"), "tooltip")).toEqual([["Run #1"]]);
+  expect(own(byKey(strip, "h-1"), "border_color")).toEqual([["t.accent"]]);
+  expect(own(byKey(strip, "h-2").kids[0] as Node, "border_color")).toEqual([["t.dim"]]);
+  click(byKey(strip, "h-1"));
+  expect(picked).toBe(1);
+});
+
+test("a result can be an image with its name and Open, a file with Open, or come back to the latest run", () => {
+  let opened = 0;
+  let back = 0;
+  const shot = nodeResult({ head: "RESULT", image: { path: "data/x.png", name: "x.png", openId: "o", onOpen: () => (opened += 1) }, back: { id: "b", label: "Back to latest", onClick: () => (back += 1) } }, t);
+  expect(texts(shot)).toEqual(expect.arrayContaining(["RESULT", "Back to latest", "x.png", "Open"]));
+  expect(walk(shot).flatMap((node) => own(node, "image").map(([path]) => path))).toEqual(["data/x.png"]);
+  click(byKey(shot, "o"));
+  click(byKey(shot, "b"));
+  expect([opened, back]).toEqual([1, 1]);
+  const file = nodeResult({ file: { name: "plan.md", openId: "f", onOpen: () => {} } }, t);
+  expect(svgs(file)).toEqual(["mods/kit/icons/file-text.svg"]);
 });
 
 test("a connection's look follows its state", () => {

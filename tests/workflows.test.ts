@@ -257,6 +257,13 @@ describe("nodes on the canvas", () => {
     expect(resultOf(node("check"), views.check)).toBeNull();
   });
 
+  test("an image result is its thumbnail, path and name; a file, or an image with no copy, is its path and name", () => {
+    const view = (record: Record<string, unknown>) => ({ state: "done", record: { id: "implement", status: "done", ...record } });
+    expect(resultOf(node("implement"), view({ gives: "image", output: "/a/login.png", image: "data/nuoh-workflows/flow-1/implement.png" }))).toEqual({ image: "data/nuoh-workflows/flow-1/implement.png", path: "/a/login.png", name: "login.png" });
+    expect(resultOf(node("implement"), view({ gives: "image", output: "/a/login.png" }))).toEqual({ file: "/a/login.png", name: "login.png", icon: "image" });
+    expect(resultOf(node("test"), view({ gives: "file", output: "/a/plan.md" }))).toEqual({ file: "/a/plan.md", name: "plan.md", icon: "file-text" });
+  });
+
   test("a connection is done once its source is, faded on the branch not taken, running into a busy node", () => {
     const graph = graphOf(WORKFLOW);
     const edge = (from: string, to: string) => graph.edges.find((one) => one.from === from && one.to === to)!;

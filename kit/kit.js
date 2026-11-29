@@ -44,6 +44,8 @@ export const ICONS = [
   "copy",
   "copy-plus",
   "cursor",
+  "diamond",
+  "diamond-fill",
   "exclamation",
   "external-link",
   "eye",
@@ -1060,19 +1062,29 @@ export function edgeLook(state, t) {
   return { color: t.dim, width: EDGE.width, dash: EDGE.dash };
 }
 
-export function port(id, { state = "idle", onMouseDown, onMouseUp, onHover } = {}, t, z = 1) {
+export const PORT_SHAPES = ["text", "image", "file"];
+
+function diamondPort(state, t, z) {
+  const filled = ["connected", "target", "under"].includes(state);
+  const color = state === "connected" ? t.muted : state === "target" || state === "under" ? t.accent : state === "refused" ? t.blocked : t.dim;
+  return icon(filled ? "diamond-fill" : "diamond", { size: ((state === "under" ? PORT.under : PORT.dot) + 2) * z, color });
+}
+
+export function port(id, { state = "idle", shape = "text", onMouseDown, onMouseUp, onHover } = {}, t, z = 1) {
   const hit = PORT.hit * Math.max(1, Math.min(z, 2));
-  const dot = (size) => div().size(size * z).flex_none().rounded(size * z);
+  const dot = (size) => div().size(size * z).flex_none().rounded((shape === "image" ? 3 : size) * z);
   const shown =
-    state === "connected"
-      ? dot(PORT.dot).bg(t.muted)
-      : state === "target"
-        ? dot(PORT.dot).bg(t.accent)
-        : state === "under"
-          ? dot(PORT.under).bg(t.accent)
-          : state === "refused"
-            ? dot(PORT.dot).bg(t.raised).border(1.5).border_color(t.blocked)
-            : dot(PORT.dot).bg(t.raised).border(1.5).border_color(t.dim);
+    shape === "file"
+      ? diamondPort(state, t, z)
+      : state === "connected"
+        ? dot(PORT.dot).bg(t.muted)
+        : state === "target"
+          ? dot(PORT.dot).bg(t.accent)
+          : state === "under"
+            ? dot(PORT.under).bg(t.accent)
+            : state === "refused"
+              ? dot(PORT.dot).bg(t.raised).border(1.5).border_color(t.blocked)
+              : dot(PORT.dot).bg(t.raised).border(1.5).border_color(t.dim);
   return h_flex()
     .id(id)
     .size(hit)
@@ -1181,30 +1193,60 @@ export function refMenu(id, { groups = [], index = 0, font = null, onPick }, t) 
     );
 }
 
-export function nodeResult({ head = "RESULT", text, color, fields = null, back = null }, t, z = 1) {
-  return v_flex()
+export const NODE_IMAGE_H = 150;
+
+function resultFile(id, { icon: iconName = "file-text", name, onOpen }, t, z, font) {
+  return h_flex()
+    .w_full()
+    .h(18 * z)
+    .gap(6 * z)
+    .items_center()
+    .child(icon(iconName, { size: 12 * z, color: t.unknown }))
+    .child(div().flex_1().min_w(0).truncate().when(font != null, (el) => el.font_family(font)).text_size(TEXT.md * z).text_color(t.muted).child(name))
+    .when(onOpen != null, (el) =>
+      el.child(
+        div()
+          .id(id)
+          .flex_none()
+          .cursor_pointer()
+          .text_size(TEXT.sm * z)
+          .font_medium()
+          .text_color(t.accent)
+          .child("Open")
+          .on_click((_event, cx) => onOpen(cx)),
+      ),
+    );
+}
+
+export function nodeResult({ head = "RESULT", text, color, fields = null, back = null, image: shot = null, file = null, font = null }, t, z = 1) {
+  const top = h_flex()
+    .w_full()
+    .items_center()
+    .child(div().flex_1().min_w(0).truncate().text_size(TEXT.xs * z).font_medium().text_color(t.unknown).child(head))
+    .when(back != null, (el) =>
+      el.child(
+        div()
+          .id(back.id)
+          .flex_none()
+          .cursor_pointer()
+          .text_size(TEXT.sm * z)
+          .font_medium()
+          .text_color(t.accent)
+          .child(back.label)
+          .on_click((_event, cx) => back.onClick(cx)),
+      ),
+    );
+  const box = v_flex()
     .w_full()
     .gap(4 * z)
     .child(div().w_full().h(1).bg(t.foreground + "0A"))
-    .child(
-      h_flex()
-        .w_full()
-        .items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.xs * z).font_medium().text_color(t.unknown).child(head))
-        .when(back != null, (el) =>
-          el.child(
-            div()
-              .id(back.id)
-              .flex_none()
-              .cursor_pointer()
-              .text_size(TEXT.sm * z)
-              .font_medium()
-              .text_color(t.accent)
-              .child(back.label)
-              .on_click((_event, cx) => back.onClick(cx)),
-          ),
-        ),
-    )
+    .child(top);
+  if (shot != null)
+    return box
+      .child(image(shot.path).w_full().h(NODE_IMAGE_H * z).rounded(7 * z).border_1().border_color(t.foreground + "14"))
+      .child(resultFile(shot.openId, { icon: "image", name: shot.name, onOpen: shot.onOpen }, t, z, font));
+  if (file != null) return box.child(resultFile(file.openId, { icon: file.icon ?? "file-text", name: file.name, onOpen: file.onOpen }, t, z, font));
+  return box
     .when(fields == null, (el) => el.child(div().w_full().text_size(12 * z).text_color(color ?? t.muted).child(text ?? "")))
     .when(fields != null, (el) =>
       el.children(

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import {
   activeIn,
@@ -15,6 +15,8 @@ import {
   FINAL,
   fill,
   graphOf,
+  givenPath,
+  givesOf,
   folderOfKey,
   isRepoKey,
   isWorkflowKey,
@@ -60,6 +62,7 @@ export type Io = {
   screen(address: string, lines: number): Promise<string>;
   spawn(argv: string[], cwd: string, timeoutMs: number | null, input?: string): Promise<{ exit: number; output: string }>;
   home(): string;
+  appHome(): string;
   git(args: string[], cwd: string): Promise<{ code: number; stdout: string; stderr: string }>;
   exists(path: string): boolean;
   worktreesDir(): string;
@@ -86,6 +89,8 @@ export type Record_ = {
   exit?: number;
   fields?: Record<string, unknown>;
   file?: string;
+  gives?: string;
+  image?: string;
   error?: string;
   reused?: boolean;
 };
@@ -915,6 +920,34 @@ export class Runner {
     record.output = cap(result.output);
     record.exit = result.exit;
     if (result.exit !== 0 && !node.allowFail) throw new Error(`${argv.join(" ")} exited with ${result.exit}`);
+    const gives = givesOf(node);
+    if (gives === "text") return;
+    const last = result.output.trim().split("\n").at(-1) ?? "";
+    const given = this.given(node, last, gives);
+    if (!given.ok) throw new Error(`${node.id} gave no usable ${gives}: ${given.error}`);
+    this.keep(node, record, gives, given.path);
+  }
+
+  private given(node: any, text: string, gives: string): { ok: true; path: string } | { ok: false; error: string } {
+    const found = givenPath(text, this.cwd(node), gives, this.io.home());
+    if (!found.ok) return found;
+    if (!existsSync(found.path)) return { ok: false, error: `${found.path} isn't there` };
+    return found;
+  }
+
+  private keep(node: any, record: Record_, gives: string, path: string): void {
+    record.gives = gives;
+    record.output = path;
+    if (gives !== "image") return;
+    const ext = path.split(".").pop()!.toLowerCase();
+    const image = `data/nuoh-workflows/${this.run.id}/${node.id}.${ext}`;
+    try {
+      mkdirSync(dirname(join(this.io.appHome(), image)), { recursive: true });
+      copyFileSync(path, join(this.io.appHome(), image));
+      record.image = image;
+    } catch (error) {
+      this.log(`  ${node.id}: no thumbnail: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async notify(node: any, record: Record_): Promise<void> {
@@ -941,8 +974,12 @@ export class Runner {
     const path = resolve(expandHome(fill(node.write, scope).trim(), home));
     if (!path.startsWith(home + sep)) throw new Error(`${path} is not in the home folder`);
     const text = fill(node.text ?? "", scope);
+    const incoming = text.trim() ? null : nodeInputs(this.graph, this.run, node.id).find((input) => input.gives === "file");
     mkdirSync(dirname(path), { recursive: true });
-    if (node.mode === "append") appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
+    if (incoming) {
+      if (node.mode === "append") appendFileSync(path, readFileSync(incoming.output));
+      else copyFileSync(incoming.output, path);
+    } else if (node.mode === "append") appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
     else writeFileSync(path, text);
     this.log(`  ${node.mode === "append" ? "added to" : "wrote"} ${path}`);
     record.file = path;
@@ -1018,7 +1055,7 @@ export class Runner {
       record.file = this.file(node, record, node.answer ? "json" : "md");
       rmSync(record.file, { force: true });
       record.turn = (await this.io.get(terminal))?.turn ?? 0;
-      const message = agentMessage({ title: run.definition.title ?? run.workflow, step: node.id, task: fill(node.task, scope), file: record.file, answer: node.answer, inputs: nodeInputs(this.graph, run, node.id) });
+      const message = agentMessage({ title: run.definition.title ?? run.workflow, step: node.id, task: fill(node.task, scope), file: record.file, answer: node.answer, gives: givesOf(node), inputs: nodeInputs(this.graph, run, node.id) });
       await this.io.send(terminal, message);
       record.sent = true;
       this.save();
@@ -1030,7 +1067,7 @@ export class Runner {
     if (!answer.ok) {
       this.log(`  ${node.id}: ${answer.error ?? "no answer yet"}; asking once more`);
       const turn = (await this.io.get(terminal))?.turn ?? 0;
-      await this.io.send(terminal, retryMessage({ file, answer: node.answer, error: answer.error }));
+      await this.io.send(terminal, retryMessage({ file, answer: node.answer, error: answer.error, gives: givesOf(node) }));
       await this.settle(terminal, turn, limit);
       answer = this.answer(node, file);
     }
@@ -1040,11 +1077,17 @@ export class Runner {
     }
     record.output = cap(answer.text);
     if (answer.fields) record.fields = answer.fields;
+    if (answer.path) this.keep(node, record, givesOf(node), answer.path);
   }
 
-  private answer(node: any, file: string): { ok: boolean; text: string; fields?: Record<string, unknown>; error?: string } {
+  private answer(node: any, file: string): { ok: boolean; text: string; fields?: Record<string, unknown>; error?: string; path?: string } {
     if (!existsSync(file)) return { ok: false, text: "" };
     const text = readFileSync(file, "utf8");
+    const gives = givesOf(node);
+    if (gives !== "text") {
+      const given = this.given(node, text, gives);
+      return given.ok ? { ok: true, text: given.path, path: given.path } : { ok: false, text, error: given.error };
+    }
     if (!node.answer) return text.trim() ? { ok: true, text } : { ok: false, text };
     const read = readAnswer(text, node.answer);
     return read.ok ? { ok: true, text, fields: read.fields } : { ok: false, text, error: read.error };

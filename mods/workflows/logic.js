@@ -133,6 +133,11 @@ export function resultOf(node, view) {
   if (record.status === "failed" || record.error) return { text: preview(record.error ?? "failed"), tone: "blocked" };
   if (view.state === "running") return { text: nodeKind(node) === "run" ? "Running the command" : "Working", tone: "working" };
   if (view.state === "waiting" || nodeKind(node) === "condition" || nodeKind(node) === "start" || nodeKind(node) === "approve") return null;
+  if (record.gives === "image" || record.gives === "file") {
+    const name = String(record.output ?? "").split("/").pop();
+    if (record.gives === "image" && record.image) return { image: record.image, path: record.output, name };
+    return { file: record.output, name, icon: record.gives === "image" ? "image" : "file-text" };
+  }
   if (TRIGGERS.includes(nodeKind(node))) return record.fields && Object.keys(record.fields).length ? { head: "EVENT", fields: record.fields } : null;
   if (record.fields && Object.keys(record.fields).length) return { fields: record.fields };
   if (nodeKind(node) === "notify") return { text: `Sent to Herdr · ${preview(record.output ?? "", 1)}` };
@@ -283,7 +288,7 @@ export function heightsOf(workflow, views, history = null) {
     const strip = history?.node === node.id ? history : null;
     const view = views?.[node.id];
     const result = strip?.picked ? pickedResult(node, strip.picked, 0) : view ? resultOf(node, view) : null;
-    heights[node.id] = nodeHeight(node, { result: Boolean(result), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree), history: Boolean(strip) });
+    heights[node.id] = nodeHeight(node, { result: Boolean(result), image: Boolean(result?.image), file: Boolean(result?.file), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree), history: Boolean(strip) });
   }
   return heights;
 }

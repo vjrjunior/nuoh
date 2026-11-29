@@ -35,6 +35,7 @@ function makeWorld(folder: string) {
     commands: {} as Record<string, { exit: number; output: string }[]>,
     spawned: [] as { argv: string[]; cwd: string; input?: string }[],
     home: "",
+    appHome: "",
     worktrees: "",
     enterLine: null as string | null,
     targets: [] as { name: string; label: string; argv: string[]; dir: string | null }[],
@@ -120,6 +121,7 @@ function fakeIo(world: World): Io {
     worktreesDir: () => world.worktrees,
     self: () => world.self,
     home: () => world.home,
+    appHome: () => world.appHome,
     targets: async () => world.targets,
     runner: (id, runs) => ["bun", "workflow.ts", "exec", id, "--runs", runs],
   };
@@ -677,6 +679,53 @@ describe("a worktree per run", () => {
     expect(context.world.printed).toContain("Type x and Enter to remove it, or press Enter to close.");
     expect(context.world.printed).toContain(`removed ${run.worktree!.path} and wf/flow-1`);
     expect(existsSync(run.worktree!.path)).toBe(false);
+  });
+});
+
+describe("images and files", () => {
+  const shotFlow = graph([{ id: "shot", agent: ["claude"], task: "Take it", gives: "image" }, { id: "look", agent: ["codex"], task: "Look at it" }], [edge("start", "shot"), edge("shot", "look")]);
+
+  test("an agent that gives an image writes its path; the run checks it, keeps a copy for the thumbnail and hands the path on", async () => {
+    const context = setup({ flow: shotFlow });
+    context.world.appHome = join(context.root, "herdr-app");
+    const shot = join(context.folder, "shots", "login.png");
+    mkdirSync(join(context.folder, "shots"), { recursive: true });
+    writeFileSync(shot, "png");
+    context.world.agents.claude = writes("`shots/login.png`");
+    context.world.agents.codex = writes("Looks fine.");
+    const run = await startAndRun(context, "flow");
+    const record = run.steps.find((one) => one.id === "shot");
+    expect(record).toMatchObject({ status: "done", gives: "image", output: shot, image: `data/nuoh-workflows/${run.id}/shot.png` });
+    expect(readFileSync(join(context.world.appHome, record!.image as string), "utf8")).toBe("png");
+    const look = [...context.world.terminals.values()].find((terminal) => terminal.argv[0] === "codex")!;
+    expect(look.messages[0]).toContain(`--- image from shot: ${shot} ---`);
+    expect(run.status).toBe("done");
+  });
+
+  test("a path that isn't there or isn't an image is asked for once more, then fails the step", async () => {
+    const context = setup({ flow: shotFlow });
+    context.world.appHome = join(context.root, "herdr-app");
+    writeFileSync(join(context.folder, "notes.txt"), "x");
+    context.world.agents.claude = writes("missing.png", "notes.txt");
+    const run = await startAndRun(context, "flow");
+    const record = run.steps.find((one) => one.id === "shot")!;
+    const terminal = context.world.terminals.get(record.terminal as string)!;
+    expect(terminal.messages[1]).toBe(`Your answer in ${record.file} cannot be used: ${join(context.folder, "missing.png")} isn't there. Write only the path of the image there.`);
+    expect(run.status).toBe("failed");
+    expect(run.error).toContain("notes.txt isn't a PNG, JPEG, GIF or WebP image");
+  });
+
+  test("a command that gives a file names it on its last line, and a file write with no text copies it", async () => {
+    const context = setup({
+      flow: graph([{ id: "make", run: ["make", "plan"], gives: "file" }, { id: "keep", write: "~/kept/plan.md", text: "" }], [edge("start", "make"), edge("make", "keep")]),
+    });
+    const plan = join(context.folder, "plan.md");
+    writeFileSync(plan, "# Plan\n");
+    context.world.commands["make plan"] = [{ exit: 0, output: "building\nplan.md\n" }];
+    const run = await startAndRun(context, "flow");
+    expect(run.steps.find((one) => one.id === "make")).toMatchObject({ status: "done", gives: "file", output: plan });
+    expect(readFileSync(join(context.root, "kept", "plan.md"), "utf8")).toBe("# Plan\n");
+    expect(run.status).toBe("done");
   });
 });
 

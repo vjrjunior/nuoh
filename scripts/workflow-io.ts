@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Io, Space, Status, Terminal } from "./workflow-run";
-import { worktreesDir } from "./paths";
+import { herdrAppHome, worktreesDir } from "./paths";
 import { commentTargets } from "./workflow-targets";
 
 export const WAIT_SECONDS = 10;
@@ -131,6 +131,7 @@ export function realIo(): Io {
     },
     self: () => process.env.HC_TERMINAL_ID || null,
     home: () => homedir(),
+    appHome: () => herdrAppHome(),
     git: (args, cwd) => capture(["git", "-C", cwd, ...args]),
     exists: (path) => existsSync(path),
     worktreesDir: () => worktreesDir(),

@@ -64,6 +64,9 @@ describe("connecting", () => {
     expect(connect(FLOW, "start", "implement").error).toBe("Already connected");
     expect(connect(FLOW, "test", "start").error).toBe("Nothing connects into start");
     expect(connect(FLOW, "check", "implement").error).toBe("Pick yes or no");
+    const shot = { ...FLOW, nodes: [...FLOW.nodes, { id: "shot", agent: ["claude"], task: "Take it", gives: "image", at: [0, 400] }, { id: "ship", approve: "Ship it?", at: [400, 400] }] };
+    expect(connect(shot, "shot", "ship").error).toBe("ship takes text; shot gives an image");
+    expect(connect(shot, "shot", "fix").error).toBeUndefined();
   });
 
   test("a connection back makes a loop with a max, one forward doesn't", () => {
@@ -159,6 +162,19 @@ describe("nodes", () => {
     expect(renameNode(FLOW, "test", "fix").error).toBe("Another step has this name");
     expect(renameNode(FLOW, "test", "input").error).toBe('"input" is taken');
     expect(renameNode(FLOW, "test", "9 lives").error).toContain("letter");
+  });
+});
+
+describe("what a step gives", () => {
+  test("Gives image or file drops the answer fields, since the answer is a path; text takes the field away", () => {
+    const typed = { ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "implement" ? { ...node, answer: { ok: "boolean" } } : node)) };
+    const image = setField(typed, "implement", "gives", "image").nodes[1];
+    expect(image).toMatchObject({ gives: "image" });
+    expect(image).not.toHaveProperty("answer");
+    expect(setField({ ...typed, nodes: [typed.nodes[0], image] }, "implement", "gives", "text").nodes[1]).not.toHaveProperty("gives");
+    const text = serialize(setField(FLOW, "test", "gives", "file"));
+    expect(text.indexOf('"gives": "file"')).toBeGreaterThan(text.indexOf('"id": "test"'));
+    expect(text.indexOf('"gives": "file"')).toBeLessThan(text.indexOf('"at": [800, 0]'));
   });
 });
 

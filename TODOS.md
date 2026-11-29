@@ -395,17 +395,3 @@
 **Effort:** M
 **Priority:** P2
 **Depends on:** Nothing
-
-## Workflows
-
-### Typed ports
-
-**What:** Ports that carry an image or a file as well as text, drawn by type, with a connection refused when the types don't match.
-
-**Why:** A step that makes a screenshot or a file hands it on today as a path in text, which the next agent has to be told about.
-
-**Context:** A port's type goes on the node in the file; the runner hands an agent a file input as its path in the message's input block.
-
-**Effort:** L
-**Priority:** P3
-**Depends on:** Nothing

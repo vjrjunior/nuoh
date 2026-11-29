@@ -115,6 +115,13 @@ Agent and continue steps:
   An answer that is missing or invalid gets one more request, then the step fails.
 - "cwd" (agent only) and "timeout" (seconds) are optional.
 
+What a step gives. Agent, continue and run steps give text unless "gives" says "image" or "file". Such an agent
+is asked to write only the path to its answer file; a command names it on its last line of output. The path is
+read against the step's folder, must exist, and an image must end in .png, .jpg, .jpeg, .gif or .webp. The
+output is the path; agents after it get "--- image from <step>: <path> ---" (or file). Agents and commands
+take anything, a write takes text or a file (with no "text", it copies the file that comes in), and the other
+steps take text only: a connection from an image into an approval is refused.
+
 Templates, in task, approve, show, cwd, condition, the run argv and the outputs' fields, can use the steps before:
 - {{input.task}}               an input of the run
 - {{<step>.output}}             a step's answer text, a command's output, a condition's yes or no

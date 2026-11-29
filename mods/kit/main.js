@@ -37,6 +37,8 @@ export default class Kit extends View {
       .child(agent("selected"))
       .child(agent("running", { meta: "0:42", result: nodeResult({ text: "Reading src/auth/login.ts", color: t.working }, t), actions: nodeButton("kit-node-stop", { label: "Stop", icon: "square", onClick: noop }, t) }))
       .child(agent("done", { meta: "3:18", result: nodeResult({ head: "ANSWER", fields: { blocking: 0, summary: "Nothing blocking." } }, t) }))
+      .child(agent("image", { state: "done", meta: "0:52", result: nodeResult({ image: { path: iconPath("image"), name: "login.png", openId: "kit-image-open", onOpen: noop }, font: "JetBrains Mono" }, t) }))
+      .child(agent("file", { state: "done", meta: "0:10", result: nodeResult({ file: { name: "notes/plan.md", openId: "kit-file-open", onOpen: noop }, font: "JetBrains Mono" }, t) }))
       .child(agent("failed", { meta: "1:05", result: nodeResult({ text: "No answer in implement-1.md after a second request.", color: t.blocked }, t), actions: nodeButton("kit-node-retry", { label: "Retry", icon: "rotate-cw", onClick: noop }, t) }))
       .child(
         agent("history", {
@@ -84,7 +86,15 @@ export default class Kit extends View {
       .child(nodeShell("kit-node-notify", { kind: "notify", name: "tell-me", state: "done", meta: "0:01", body: [field("Morning brief", { rows: 1 }), nodeSegment("kit-level", { items: ["info", "success", "warning", "error"].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) })), on: "info", onPick: noop }, t)], result: nodeResult({ text: "Shown in Herdr at 09:02" }, t), actions: runStep("kit-run-notify") }, t))
       .child(nodeShell("kit-node-write", { kind: "write", name: "save-brief", body: [field("~/notes/brief-{{run.number}}.md", mono), nodeSegment("kit-mode", { items: [{ id: "replace", label: "Replace" }, { id: "append", label: "Append" }], on: "append", onPick: noop }, t)], actions: runStep("kit-run-write") }, t))
       .child(nodeShell("kit-node-comment", { kind: "comment", name: "comment", state: "done", meta: "0:02", body: [agentPicker("kit-target", { icon: "github", name: "GitHub", onClick: noop }, t), field("{{review.summary}}")], result: nodeResult({ text: "github.com/vjrjunior/nuoh/pull/42#issuecomment-2981", color: t.accent }, t), actions: runStep("kit-run-comment") }, t));
-    const ports = row().gap(16).children(["idle", "connected", "target", "under", "dimmed", "refused"].map((state) => v_flex().gap(4).items_center().text_size(TEXT.xs).text_color(t.muted).child(port(`kit-port-${state}`, { state }, t)).child(state)));
+    const ports = v_flex()
+      .gap(8)
+      .children(
+        ["text", "image", "file"].map((shape) =>
+          row()
+            .gap(16)
+            .children(["idle", "connected", "target", "under", "dimmed", "refused"].map((state) => v_flex().gap(4).items_center().text_size(TEXT.xs).text_color(t.muted).child(port(shape === "text" ? `kit-port-${state}` : `kit-port-${shape}-${state}`, { state, shape }, t)).child(shape === "text" ? state : `${shape} · ${state}`))),
+        ),
+      );
     const edges = row()
       .gap(16)
       .children(["idle", "done", "running", "selected", "pulling", "refused", "faded"].map((state) => {

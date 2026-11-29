@@ -11,6 +11,8 @@ import {
   branchName,
   checkWorkflow,
   folderOfKey,
+  givesOf,
+  givenPath,
   isWorkflowKey,
   parseRunId,
   repoKey,
@@ -36,6 +38,8 @@ import {
   scopeOf,
   staleNodes,
   takeLoop,
+  takesOf,
+  typeProblem,
   templateRefs,
   warnings,
   worktreeFolder,
@@ -473,6 +477,49 @@ describe("expressions and templates", () => {
     const value = scopeOf({ id: "r", inputs: {}, steps: [record("test", "done", { output: "fail" }), record("test", "done", { output: "pass" }), record("fix", "skipped")] });
     expect(value.steps.test.output).toBe("pass");
     expect(value.steps.fix).toEqual({ output: "", fields: {} });
+  });
+});
+
+describe("what a step gives and takes", () => {
+  const shot = agent("shot", { gives: "image" });
+  const ship = { id: "ship", approve: "Ship it?" };
+
+  test("agents and commands give text unless they say image or file; agents and commands take anything, a file write text or a file, the rest text", () => {
+    expect(givesOf(agent("a"))).toBe("text");
+    expect(givesOf(shot)).toBe("image");
+    expect(givesOf({ id: "c", run: ["make"], gives: "file" })).toBe("file");
+    expect(givesOf(ship)).toBe("text");
+    expect(takesOf(agent("a"))).toEqual(["text", "image", "file"]);
+    expect(takesOf({ id: "w", write: "~/a.md", text: "" })).toEqual(["text", "file"]);
+    expect(takesOf(ship)).toEqual(["text"]);
+    expect(typeProblem(shot, ship)).toBe("ship takes text; shot gives an image");
+    expect(typeProblem({ id: "f", run: ["make"], gives: "file" }, { id: "n", notify: "x" })).toBe("n takes text; f gives a file");
+    expect(typeProblem(shot, agent("b"))).toBeNull();
+  });
+
+  test("check refuses an unknown type, fields with a path, and a connection whose types don't match", () => {
+    expect(problems(flow([agent("a", { gives: "video" })], [{ from: "start", to: "a" }]))).toContain('step "a": gives must be text, image or file');
+    expect(problems(flow([agent("a", { gives: "file", answer: { ok: "boolean" } })], [{ from: "start", to: "a" }]))).toContain('step "a": a step that gives a file answers with its path, not with fields');
+    expect(problems(flow([{ id: "n", notify: "x", gives: "image" }], [{ from: "start", to: "n" }]))).toContain('a notify step has no field "gives"');
+    expect(problems(flow([shot, ship], [{ from: "start", to: "shot" }, { from: "shot", to: "ship" }]))).toContain("shot → ship: ship takes text; shot gives an image");
+    expect(problems(flow([shot, agent("b")], [{ from: "start", to: "shot" }, { from: "shot", to: "b" }]))).toBe("");
+  });
+
+  test("a path given back is read from the first line, against the step's folder, and an image needs an image's extension", () => {
+    expect(givenPath("  shots/login.png\nmore text", "/app", "image")).toEqual({ ok: true, path: "/app/shots/login.png" });
+    expect(givenPath("/tmp/notes.md", "/app", "file")).toEqual({ ok: true, path: "/tmp/notes.md" });
+    expect(givenPath("", "/app", "file")).toEqual({ ok: false, error: "it names no file" });
+    expect(givenPath("shots/login.txt", "/app", "image")).toEqual({ ok: false, error: "shots/login.txt isn't a PNG, JPEG, GIF or WebP image" });
+  });
+
+  test("the message asks for the path, and a step after gets the image or file as a path", () => {
+    expect(agentMessage({ title: "Flow", step: "shot", task: "Take it", file: "/r/shot-1.md", gives: "image", inputs: [] })).toBe(
+      'Workflow "Flow", step "shot".\n\nTake it\n\nWhen you finish, write your answer to /r/shot-1.md: only the path of the image you made, nothing else. The workflow reads only that file.',
+    );
+    expect(agentMessage({ title: "Flow", step: "ship", task: "Look", file: "/r/ship-1.md", inputs: [{ id: "shot", output: "/app/login.png", gives: "image" }, { id: "plan", output: "/app/plan.md", gives: "file" }] })).toContain(
+      "--- image from shot: /app/login.png ---\n\n--- file from plan: /app/plan.md ---",
+    );
+    expect(retryMessage({ file: "/r/shot-1.md", gives: "image", error: "it names no file" })).toBe("Your answer in /r/shot-1.md cannot be used: it names no file. Write only the path of the image there.");
   });
 });
 

@@ -1,12 +1,12 @@
 import { WEEKDAYS } from "../../lib/schedule.js";
-import { DEFAULT_BRANCH, graphOf, isOutput, isTrigger, nodeKind, parseType } from "../../lib/workflow.js";
+import { DEFAULT_BRANCH, graphOf, isOutput, isTrigger, nodeKind, parseType, typeProblem } from "../../lib/workflow.js";
 
 export const SNAP = 8;
 export const HISTORY = 100;
 export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
-const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "allowFail", "cwd", "timeout", "at", "size"];
+const NODE_ORDER = ["id", "start", "schedule", "webhook", "event", "file", "late", "folder", "inputs", "overlap", "agent", "continue", "run", "approve", "condition", "notify", "write", "comment", "on", "title", "task", "text", "show", "level", "mode", "answer", "gives", "allowFail", "cwd", "timeout", "at", "size"];
 const TOP_ORDER = ["title", "about", "inputs", "worktree", "locked", "nodes", "edges", "groups", "notes"];
 const NOTE_ORDER = ["id", "kind", "at", "size", "text", "tone", "points"];
 export const NOTE_SIZE = { w: 160, h: 104 };
@@ -315,7 +315,7 @@ export function connectProblem(workflow, from, to, branch) {
   if (isOutput(source)) return "An output sends nothing on";
   if (nodeKind(source) === "condition" && !["yes", "no"].includes(branch)) return "Pick yes or no";
   if ((workflow.edges ?? []).some((edge) => edge.from === from && edge.to === to && (edge.branch ?? null) === (branch ?? null))) return "Already connected";
-  return null;
+  return typeProblem(source, target);
 }
 
 export function makesLoop(workflow, from, to) {
@@ -481,6 +481,11 @@ export function setField(workflow, id, field, value) {
       else if (field === "allowFail") {
         if (value) next.allowFail = true;
         else delete next.allowFail;
+      } else if (field === "gives") {
+        if (value && value !== "text") {
+          next.gives = value;
+          delete next.answer;
+        } else delete next.gives;
       } else if ((field === "show" || field === "title") && !value) delete next[field];
       else if (field === "answer") {
         if (value && Object.keys(value).length) next.answer = value;

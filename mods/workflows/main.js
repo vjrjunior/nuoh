@@ -3,6 +3,7 @@ import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
 import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
+import { openMarkdown } from "../../lib/open-markdown.js";
 import { spaceColor } from "../../lib/space-colors.js";
 import { agentTerminal, DEFAULT_BRANCH, FINAL, graphOf, isTrigger, nodeKind } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
@@ -1500,6 +1501,12 @@ export default class Workflows extends View {
   select(nodes = [], edge = null, notes = []) {
     this.sel = { node: nodes.length === 1 && !notes.length ? nodes[0] : null, edge, nodes, notes };
     if (this.history && this.history.node !== this.sel.node) this.history = null;
+  }
+
+  openResult(path) {
+    if (!path) return;
+    if (/\.(md|markdown|mdx)$/i.test(path)) openMarkdown(path);
+    else exec("open", [path]).catch(() => exec("xdg-open", [path]).catch(() => {}));
   }
 
   pickHistory(id, run, cx) {

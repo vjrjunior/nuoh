@@ -13,6 +13,9 @@ export const EDGE_HIT = 14;
 export const MAP = { width: 200, height: 128, pad: 8 };
 export const RESULT_H = 74;
 export const HISTORY_H = 22;
+export const IMAGE_RESULT_H = 195;
+export const FILE_RESULT_H = 41;
+export const GIVES_H = 32;
 export const COMET_MS = 90;
 const FIELD_1 = 34;
 const FIELD_2 = 52;
@@ -40,13 +43,13 @@ export function nodeHeight(node, { history = false, ...options } = {}) {
   return baseHeight(node, options) + (history ? HISTORY_H : 0);
 }
 
-function baseHeight(node, { result = false, fields = 0, waiting = false, inputs = 0, worktree = false } = {}) {
+function baseHeight(node, { result = false, image = false, file = false, fields = 0, waiting = false, inputs = 0, worktree = false } = {}) {
   const kind = nodeKind(node);
   const card = (inner) => LABEL + 20 + inner;
-  const extra = result ? 8 + (fields ? 23 + fields * 17 : RESULT_H) : 0;
+  const extra = result ? 8 + (image ? IMAGE_RESULT_H : file ? FILE_RESULT_H : fields ? 23 + fields * 17 : RESULT_H) : 0;
   if (kind === "start") return card(inputs * (FIELD_1 + 8) + 22 + 8 + (worktree ? FIELD_1 + 8 : 0) + 28);
-  if (kind === "agent" || kind === "continue") return card(FIELD_3 + 8 + 24 + 8 + 28) + extra;
-  if (kind === "run") return card(FIELD_1 + 8 + 22 + 8 + 28) + extra;
+  if (kind === "agent" || kind === "continue") return card(FIELD_3 + 8 + 24 + GIVES_H + 8 + 28) + extra;
+  if (kind === "run") return card(FIELD_1 + 8 + 22 + GIVES_H + 8 + 28) + extra;
   if (kind === "condition") return card(FIELD_1 + 8 + 22 + 8 + 22);
   if (kind === "approve") return card(18 + (node.show ? 8 + 34 : 0) + (waiting ? 8 + 28 : 0)) + extra;
   if (kind === "notify" || kind === "write") return card(FIELD_1 + 8 + FIELD_2 + 8 + 24 + 8 + 28) + extra;
