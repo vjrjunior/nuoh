@@ -745,6 +745,20 @@ describe("motion", () => {
     expect(view.sel.node).toBe("ship");
   });
 
+  test("⇧1 fits whether the key comes as ! or as Shift and 1", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    draw();
+    for (const event of [{ key: "!", key_char: "!", modifiers: MODS }, { key: "1", modifiers: { ...MODS, shift: true } }]) {
+      view.setCamera({ x: 500, y: 300, z: 1 }, cx);
+      draw();
+      view.glide = null;
+      view.key(event, cx);
+      expect(view.glide).toBeTruthy();
+      expect(view.camera).not.toEqual({ x: 500, y: 300, z: 1 });
+    }
+  });
+
   test("Tidy slides the steps to their new places", async () => {
     writeWorkflow("flow", { ...FLOW, nodes: FLOW.nodes.map((node, index) => ({ ...node, at: [index * 400, index * 200] })) });
     const { view, cx, draw } = await open();

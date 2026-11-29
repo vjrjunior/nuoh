@@ -2129,7 +2129,7 @@ export default class Workflows extends View {
       return;
     }
     if (key === "backspace" || key === "delete") return this.remove(cx);
-    if (mods.shift && (key === "1" || key === "!")) return this.fitView(cx);
+    if (key === "!" || (mods.shift && key === "1")) return this.fitView(cx);
     if (mods.shift && key === "t") return this.tidyUp(cx);
     if (key === "v") return this.setTool("select", cx);
     if (key === "h") return this.setTool("hand", cx);
