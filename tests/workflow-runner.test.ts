@@ -191,6 +191,23 @@ describe("starting a run", () => {
     context.world.self = null;
     await expect(startRun(context.io, context.dirs, "flow", { task: "x" })).rejects.toThrow("pass --space <id>");
   });
+
+  test("refuses a space whose folder is gone, and leaves no run behind", async () => {
+    const context = setup({ flow: EXAMPLE });
+    const gone = join(context.root, "gone");
+    context.world.spaces.push({ id: "s3", name: "old", folder: gone, machine: null });
+    await expect(startRun(context.io, context.dirs, "flow", { task: "x" }, { space: "s3" })).rejects.toThrow(`space old starts in ${gone}, which no longer exists: pick another space`);
+    expect(existsSync(join(context.dirs.runs, "flow-1"))).toBe(false);
+  });
+
+  test("leaves no run behind when its runner can't start", async () => {
+    const context = setup({ flow: EXAMPLE });
+    context.io.start = async () => {
+      throw new Error("could not start bun");
+    };
+    await expect(startRun(context.io, context.dirs, "flow", { task: "x" })).rejects.toThrow("could not start bun");
+    expect(existsSync(join(context.dirs.runs, "flow-1"))).toBe(false);
+  });
 });
 
 describe("running a graph", () => {
@@ -375,6 +392,7 @@ describe("triggers", () => {
   test("a trigger whose folder no space shows opens one there without focus; a manual run skips the trigger's steps", async () => {
     const context = setup({ flow: flow() });
     context.world.spaces[0].folder = join(context.root, "elsewhere");
+    mkdirSync(context.world.spaces[0].folder, { recursive: true });
     const run = await startAndRun(context, "flow", {}, { trigger: "nightly", event: {} });
     expect(context.world.acts).toContainEqual({ name: "space.new", args: { folder: join(context.root, "app"), focus: false } });
     expect(run.space).toBe("s9");
@@ -557,6 +575,20 @@ describe("a worktree per run", () => {
     expect(run.space).toBe("s9");
     expect(run.folder).toBe(join(path, "src"));
     expect(context.world.spawned.at(-1)).toEqual({ argv: ["echo", "made"], cwd: join(path, "src") });
+  });
+
+  test("a run whose runner can't start keeps its worktree as a failed run, so it can be removed", async () => {
+    const context = setup({ flow: flow() });
+    repoAt(context.root);
+    context.world.worktrees = join(context.root, "wt");
+    context.world.spaces[0].folder = join(context.root, "app");
+    context.io.start = async () => {
+      throw new Error("could not start bun");
+    };
+    await expect(startRun(context.io, context.dirs, "flow", {}, { space: "s1" })).rejects.toThrow("could not start bun");
+    const run = loadRun(context.dirs, "flow-1");
+    expect(run).toMatchObject({ status: "failed", error: "could not start bun" });
+    expect(run.worktree?.path).toBe(join(context.root, "wt", "app", "wf-flow-1"));
   });
 
   test("retry and run from a step find the run's checkout again; a new run makes a new one", async () => {

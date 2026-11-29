@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, click, find, flush, herdr, makeCx, type Node, painted, texts } from "./app-mocks";
@@ -719,6 +719,9 @@ describe("several steps, groups and lock", () => {
 });
 
 describe("motion", () => {
+  beforeEach(() => setSystemTime(new Date("2026-11-28T12:00:00Z")));
+  afterEach(() => setSystemTime());
+
   test("Fit and Find glide the camera, ticking only while it moves", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx, draw } = await open();

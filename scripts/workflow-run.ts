@@ -333,6 +333,7 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
       : previous && !options.space
         ? { id: previous.space, folder: previous.folder }
         : await whereToRun(io, options.space);
+  if (!io.exists(where.folder)) throw new Error(`${"name" in where ? `space ${where.name}` : "the last run"} starts in ${where.folder}, which no longer exists: pick another space`);
   const made = makeRunDir(dirs, name);
   let place = { space: where.id, folder: where.folder, worktree: undefined as Worktree | undefined };
   const kept = previous?.worktree && !previous.worktree.removed && io.exists(previous.worktree.path) ? previous.worktree : null;
@@ -368,7 +369,13 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
     created: io.now(),
   };
   saveRun(dirs, run);
-  await launch(io, dirs, run);
+  try {
+    await launch(io, dirs, run);
+  } catch (error) {
+    if (run.worktree) saveRun(dirs, { ...run, status: "failed", error: error instanceof Error ? error.message : String(error) });
+    else rmSync(made.dir, { recursive: true, force: true });
+    throw error;
+  }
   return run;
 }
 
