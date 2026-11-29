@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byKey, click, find, flush, herdr, makeCx, type Node, painted, texts } from "./app-mocks";
+import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Workflows } = await import("../mods/workflows/main.js");
@@ -715,6 +715,78 @@ describe("several steps, groups and lock", () => {
     click(byKey(draw(), "workflows-locked-unlock"), cx);
     expect(view.doc.workflow.locked).toBeUndefined();
     expect(texts(draw())).not.toContain("Locked: nothing moves or changes");
+  });
+});
+
+describe("templates as chips", () => {
+  const withShip = (approve: string) => ({ ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "ship" ? { ...node, approve } : node)) });
+
+  test("a field draws each {{ref}} as a chip, broken with the reason when the step can't use it, and the file keeps the text", async () => {
+    writeWorkflow("flow", withShip("Ship {{implement.output}} for {{implemnt.output}}?"));
+    const { view, draw } = await open();
+    const state = view.field("ship", "approve");
+    expect(state.tokens().map((span: { token: { label: string } }) => span.token.label)).toEqual(["implement.output", "implemnt.output"]);
+    expect(state.value()).toBe("Ship {{implement.output}} for {{implemnt.output}}?");
+    const field = byKey(draw(), "workflows-field-ship-approve");
+    const render = own(find(field, (node) => own(node, "token").length > 0), "token")[0][0] as (token: unknown) => Node;
+    const chip = (label: string) => render({ range: { start: 5, end: 9 + label.length }, token: { id: "ref-5", text: `{{${label}}}`, label }, selected: false, line_height: 18 });
+    expect(texts(chip("implement.output"))).toEqual(["implement.output"]);
+    expect(calls(chip("implement.output"), "tooltip")).toEqual([]);
+    expect(calls(chip("implemnt.output"), "tooltip")).toEqual(['There is no step "implemnt"']);
+  });
+
+  test("typing {{ lists what the step can use, the arrows move through it, and Enter in a one-line field puts the pick in as a chip", async () => {
+    writeWorkflow("flow", withShip("Ship it?"));
+    const { view, cx, draw } = await open();
+    const state = view.field("ship", "approve");
+    state.set_value("Ship {{");
+    state.emit("change", cx);
+    expect(view.menu).toMatchObject({ kind: "ref", node: "ship", field: "approve", start: 5, query: "", index: 0 });
+    const list = texts(byKey(draw(), "workflows-ref-menu"));
+    expect(list).toEqual(expect.arrayContaining(["INPUTS", "input.task", "STEPS BEFORE", "implement.output", "RUN", "run.number"]));
+    view.key({ key: "down", modifiers: MODS }, cx);
+    expect(view.menu.index).toBe(1);
+    state.set_value("Ship {{impl");
+    state.emit("change", cx);
+    expect(view.menu).toMatchObject({ query: "impl", index: 0 });
+    expect(texts(byKey(draw(), "workflows-ref-menu"))).toEqual(expect.arrayContaining(["implement.output"]));
+    expect(texts(byKey(draw(), "workflows-ref-menu"))).not.toContain("input.task");
+    state.emit("submit", cx);
+    expect(state.value()).toBe("Ship {{implement.output}}");
+    expect(state.tokens().map((span: { token: { label: string } }) => span.token.label)).toEqual(["implement.output"]);
+    expect(view.menu).toBeNull();
+    expect(view.doc.workflow.nodes[2].approve).toBe("Ship {{implement.output}}");
+    await saved(cx);
+    expect(readWorkflow("flow").nodes[2].approve).toBe("Ship {{implement.output}}");
+  });
+
+  test("in the task, Enter picks instead of starting a line, a click picks too, Esc closes the list, and a ref typed in full turns into a chip", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    const state = view.field("implement", "task");
+    state.set_value("Do {{");
+    state.emit("change", cx);
+    state.set_value("Do {{\n");
+    state.emit("change", cx);
+    expect(state.value()).toBe("Do {{input.task}}");
+    expect(view.menu).toBeNull();
+    expect(view.doc.workflow.nodes[1].task).toBe("Do {{input.task}}");
+    state.set_value("Do {{input.task}} on {{");
+    state.emit("change", cx);
+    expect(state.tokens().map((span: { token: { label: string } }) => span.token.label)).toEqual(["input.task"]);
+    click(byKey(draw(), "workflows-ref-1"), cx);
+    expect(state.value()).toBe("Do {{input.task}} on {{run.id}}");
+    const focused = state.focused;
+    state.set_value("Do {{input.task}} on {{run.id}} {{");
+    state.emit("change", cx);
+    expect(view.menu?.kind).toBe("ref");
+    view.key({ key: "escape", modifiers: MODS }, cx);
+    expect(view.menu).toBeNull();
+    expect(state.focused).toBe(focused + 1);
+    state.set_value("Do {{run.number}} now");
+    state.emit("change", cx);
+    expect(state.tokens().map((span: { token: { label: string } }) => span.token.label)).toEqual(["run.number"]);
+    expect(state.value()).toBe("Do {{run.number}} now");
   });
 });
 

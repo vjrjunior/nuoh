@@ -33,11 +33,15 @@ import {
   triggerLine,
   nodeToolbar,
   port,
+  refMenu,
+  refMenuHeight,
+  REF_MENU,
   refusal,
   selectionToolbar,
   stickyNote,
   TEXT,
   taskRow,
+  templateChip,
   textareaField,
   toneColor,
   zoomBar,
@@ -47,7 +51,7 @@ import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
 import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
-import { agentLabel, ago, edgeState, historyCount, historyDots, nodeMeta, pickedResult, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
+import { agentLabel, ago, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
@@ -183,10 +187,20 @@ function holdField(view, id, el) {
   });
 }
 
+function chipsFor(view, id, field, t, z) {
+  if (!CHIP_FIELDS.includes(field)) return null;
+  return (token) => {
+    const label = token.token.label ?? token.token.text;
+    return templateChip(`workflows-chip-${id}-${field}-${token.range.start}`, { label, problem: view.chipProblem(id, label), selected: token.selected, height: token.line_height, font: MONO }, t, z);
+  };
+}
+
 function fieldFor(view, id, field, t, z, options) {
   const state = view.preview || view.isLocked() ? null : view.field(id, field);
   const focused = view.typing === `${id}:${field}`;
-  const content = !state ? nodeField(options.text ?? "", t, { z, ...options }) : options.line ? nodeField(Input.new(state), t, { z, focused, ...options }) : textareaField(state, t, { z, focused, ...options });
+  const chips = state ? chipsFor(view, id, field, t, z) : null;
+  const line = state && options.line ? (chips ? Input.new(state).token(chips) : Input.new(state)) : null;
+  const content = !state ? nodeField(options.text ?? "", t, { z, ...options }) : line ? nodeField(line, t, { z, focused, ...options }) : textareaField(state, t, { z, focused, ...options, token: chips });
   return holdField(view, id, div().id(`workflows-field-${id}-${field}`).w_full()).child(content);
 }
 
@@ -712,6 +726,15 @@ export function menuLayer(view, scene, t) {
       }))
       .filter((group) => group.items.length);
     return menuBox("workflows-add-menu", anchor, scene.viewport, MENU_W, 50 + kinds.length * 30 + groups.length * 20, addNodeMenu("workflows-add", { search: view.addSearch, groups }, t));
+  }
+  if (menu.kind === "ref") {
+    const place = scene.places[menu.node];
+    if (!place) return null;
+    const refs = shownRefs(scene.workflow, menu.node, menu.query);
+    const groups = REF_GROUPS.map((label) => ({ label, items: refs.filter((ref) => ref.group === label) })).filter((group) => group.items.length);
+    const at = toScreen(place, scene.camera);
+    const below = { x: at.x, y: at.y + (scene.heights[menu.node] ?? 0) * scene.camera.z + 6 };
+    return menuBox("workflows-ref-menu", below, scene.viewport, REF_MENU.width, refMenuHeight(groups), refMenu("workflows-ref", { groups, index: menu.index, font: MONO, onPick: (ref, cx) => view.pickRef(ref, cx) }, t));
   }
   if (menu.kind === "align") {
     const items = ALIGN.map((entry) => menuItem(`workflows-align-${entry.id}`, { icon: entry.icon, label: entry.label, onClick: (cx) => view.align(entry.id, cx) }, t));

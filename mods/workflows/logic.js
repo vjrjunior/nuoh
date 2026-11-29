@@ -1,4 +1,4 @@
-import { branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, parseRunId, runSummary, scopeOf, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { ancestors, branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, runSummary, scopeOf, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
@@ -188,6 +188,59 @@ export function historyCount(history) {
   const total = history.entries.length;
   if (!history.picked) return `${total} ${total === 1 ? "run" : "runs"}`;
   return `${history.entries.indexOf(history.picked) + 1} of ${total}`;
+}
+
+export const REF_ROWS = 10;
+export const REF_GROUPS = ["INPUTS", "STEPS BEFORE", "RUN"];
+export const CHIP_FIELDS = ["task", "run", "condition", "approve", "show", "notify", "title", "write", "text", "on"];
+const REF = /\{\{\s*([^{}]+?)\s*\}\}/g;
+const KIND_HINT = { agent: "agent", continue: "agent", run: "command", condition: "condition", approve: "approval", notify: "notify", write: "write file", comment: "comment" };
+
+export function tokensOf(text) {
+  return [...String(text ?? "").matchAll(REF)].map((match) => ({ range: { start: match.index, end: match.index + match[0].length }, token: { id: `ref-${match.index}`, text: match[0], label: match[1] } }));
+}
+
+export function untokened(content) {
+  const taken = (content.tokens ?? []).map((span) => span.range);
+  return tokensOf(content.text).filter((span) => !taken.some((range) => range.start < span.range.end && span.range.start < range.end));
+}
+
+export function refQuery(text, cursor) {
+  const match = /\{\{([\w.-]*)$/.exec(String(text ?? "").slice(0, cursor));
+  return match ? { start: match.index, query: match[1] } : null;
+}
+
+export function refsFor(workflow, id, query = "") {
+  const graph = graphOf(workflow);
+  const refs = Object.entries(workflow?.inputs ?? {}).map(([name, input]) => ({ group: "INPUTS", ref: `input.${name}`, hint: input?.label ?? "input" }));
+  const before = ancestors(graph, id);
+  for (const node of workflow?.nodes ?? []) {
+    if (!before.has(node.id)) continue;
+    const kind = nodeKind(node);
+    if (kind === "start") continue;
+    if (TRIGGERS.includes(kind)) {
+      refs.push({ group: "STEPS BEFORE", ref: `${node.id}.output`, hint: "trigger" });
+      for (const field of TRIGGER_FIELDS[kind]) refs.push({ group: "STEPS BEFORE", ref: `${node.id}.${field}`, hint: "event" });
+      continue;
+    }
+    refs.push({ group: "STEPS BEFORE", ref: `${node.id}.output`, hint: KIND_HINT[kind] ?? kind });
+    if (kind === "run") refs.push({ group: "STEPS BEFORE", ref: `${node.id}.exit`, hint: "exit code" });
+    for (const field of Object.keys(node.answer && typeof node.answer === "object" ? node.answer : {})) refs.push({ group: "STEPS BEFORE", ref: `${node.id}.${field}`, hint: "answer field" });
+  }
+  for (const field of RUN_FIELDS) refs.push({ group: "RUN", ref: `run.${field}`, hint: "run" });
+  const want = query.toLowerCase();
+  return want ? refs.filter((ref) => ref.ref.toLowerCase().includes(want)) : refs;
+}
+
+export function shownRefs(workflow, id, query = "") {
+  return refsFor(workflow, id, query).slice(0, REF_ROWS);
+}
+
+export function chipProblem(workflow, graph, id, ref) {
+  const problem = refProblem(ref, id, graph, workflow?.inputs ?? {});
+  if (!problem) return null;
+  const reason = problem.replace(/^\{\{[^}]*\}\}:?\s*/, "").replace(/^is not a known value$/, "not a value a step can use");
+  return reason ? reason[0].toUpperCase() + reason.slice(1) : problem;
 }
 
 export function settingsOf(node) {

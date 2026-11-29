@@ -1106,7 +1106,79 @@ export function nodeField(content, t, { z = 1, rows = 3, focused = false, mono =
 }
 
 export function textareaField(state, t, options = {}) {
-  return nodeField(Textarea.new(state), t, options);
+  const area = Textarea.new(state);
+  return nodeField(options.token ? area.token(options.token) : area, t, options);
+}
+
+export function templateChip(id, { label, problem = null, selected = false, height = 18, font = null }, t, z = 1) {
+  const bad = problem != null;
+  const tone = bad ? t.blocked : t.accent;
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(Math.min(18 * z, height))
+    .px(5 * z)
+    .items_center()
+    .rounded(4 * z)
+    .bg(selected ? tone : tone + "24")
+    .text_size(11.5 * z)
+    .text_color(selected ? t.background : tone)
+    .when(font != null, (el) => el.font_family(font))
+    .when(bad, (el) => el.tooltip(problem))
+    .child(label);
+}
+
+export const REF_MENU = { width: 300, row: 28, head: 22, foot: 33, pad: 12 };
+
+export function refMenuHeight(groups) {
+  return REF_MENU.pad + groups.reduce((sum, group) => sum + REF_MENU.head + group.items.length * REF_MENU.row, 0) + REF_MENU.foot;
+}
+
+export function refMenu(id, { groups = [], index = 0, font = null, onPick }, t) {
+  let at = -1;
+  const rows = [];
+  for (const group of groups) {
+    rows.push(menuHead(group.label, {}, t));
+    for (const item of group.items) {
+      at += 1;
+      const on = at === index;
+      rows.push(
+        h_flex()
+          .id(`${id}-${at}`)
+          .h(REF_MENU.row)
+          .flex_none()
+          .px(8)
+          .gap(8)
+          .items_center()
+          .rounded(6)
+          .cursor_pointer()
+          .when(on, (el) => el.bg(t.foreground + "0F"))
+          .hover((style) => style.bg(t.foreground + "0D"))
+          .on_click((_event, cx) => onPick(item.ref, cx))
+          .child(div().flex_none().when(font != null, (el) => el.font_family(font)).text_size(TEXT.base).text_color(on ? t.foreground : t.muted).child(item.ref))
+          .child(div().flex_1())
+          .child(div().min_w(0).truncate().text_size(TEXT.sm).text_color(t.unknown).child(item.hint ?? "")),
+      );
+    }
+  }
+  return v_flex()
+    .id(id)
+    .w(REF_MENU.width)
+    .p(6)
+    .rounded(10)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.foreground + "1F")
+    .shadow_lg()
+    .children(rows.length ? rows : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child("Nothing this step can use matches")])
+    .child(div().w_full().h(1).my(4).bg(t.foreground + "0A"))
+    .child(
+      h_flex()
+        .h(24)
+        .px(8)
+        .items_center()
+        .child(div().when(font != null, (el) => el.font_family(font)).text_size(TEXT.xs).text_color(t.unknown).child("type to filter · ↵ insert · esc close")),
+    );
 }
 
 export function nodeResult({ head = "RESULT", text, color, fields = null, back = null }, t, z = 1) {

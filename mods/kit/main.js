@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -106,6 +106,27 @@ export default class Kit extends View {
       .child(zoomBar("kit-zoom-bar", { percent: 100, minimap: true, locked: true, onOut: noop, onIn: noop, onPercent: noop, onFit: noop, onTidy: noop, onMinimap: noop, onLock: noop }, t))
       .child(selectionToolbar("kit-selection-toolbar", { count: 3, onGroup: noop, onAlign: noop, onDuplicate: noop, onDelete: noop }, t))
       .child(lockNotice("kit-lock-notice", { onUnlock: noop }, t))
+      .child(
+        row()
+          .child(templateChip("kit-chip", { label: "input.task", font: "JetBrains Mono" }, t))
+          .child(templateChip("kit-chip-selected", { label: "run.number", selected: true, font: "JetBrains Mono" }, t))
+          .child(templateChip("kit-chip-broken", { label: "implemnt.output", problem: 'There is no step "implemnt"', font: "JetBrains Mono" }, t)),
+      )
+      .child(
+        refMenu(
+          "kit-ref-menu",
+          {
+            groups: [
+              { label: "INPUTS", items: [{ ref: "input.task", hint: "Task" }] },
+              { label: "STEPS BEFORE", items: [{ ref: "implement.output", hint: "agent" }, { ref: "test.exit", hint: "exit code" }] },
+              { label: "RUN", items: [{ ref: "run.number", hint: "run" }] },
+            ],
+            font: "JetBrains Mono",
+            onPick: noop,
+          },
+          t,
+        ),
+      )
       .child(div().relative().child(groupBox("kit-group-box", { title: "Review loop", w: 260, h: 120 }, t)))
       .child(
         minimap(

@@ -23,6 +23,12 @@ import {
   settingsOf,
   STARTING_MS,
   agentLabel,
+  chipProblem,
+  refQuery,
+  refsFor,
+  shownRefs,
+  tokensOf,
+  untokened,
   edgeState,
   itemOf,
   nodeMeta,
@@ -123,6 +129,56 @@ describe("runs", () => {
     expect(duration(0, 45_000)).toBe("");
     expect(duration(1, 45_001)).toBe("45s");
     expect(duration(1, 1 + 3725_000)).toBe("1h 2m");
+  });
+});
+
+describe("templates as chips", () => {
+  test("finds each {{ref}} in a text as a token, spaces inside the braces trimmed", () => {
+    expect(tokensOf("Do {{input.task}} then {{ review.blocking }}.")).toEqual([
+      { range: { start: 3, end: 17 }, token: { id: "ref-3", text: "{{input.task}}", label: "input.task" } },
+      { range: { start: 23, end: 44 }, token: { id: "ref-23", text: "{{ review.blocking }}", label: "review.blocking" } },
+    ]);
+    expect(tokensOf("no braces, {{ open")).toEqual([]);
+  });
+
+  test("a {{ref}} typed out in full is found once, apart from the chips already there", () => {
+    const text = "Do {{input.task}} then {{fix.output}}";
+    expect(untokened({ text, tokens: tokensOf(text).slice(0, 1) }).map((span) => span.token.label)).toEqual(["fix.output"]);
+    expect(untokened({ text, tokens: tokensOf(text) })).toEqual([]);
+  });
+
+  test("{{ before the cursor opens the list, with what's typed after it as the filter", () => {
+    expect(refQuery("Check {{", 8)).toEqual({ start: 6, query: "" });
+    expect(refQuery("Check {{impl tail", 12)).toEqual({ start: 6, query: "impl" });
+    expect(refQuery("Check {{impl}} ", 15)).toBeNull();
+    expect(refQuery("Check {", 7)).toBeNull();
+  });
+
+  test("a step can use its inputs, the steps before it with their fields, and the run, filtered by what's typed", () => {
+    const refs = refsFor(WORKFLOW, "check");
+    expect(refs.filter((ref) => ref.group === "INPUTS").map((ref) => [ref.ref, ref.hint])).toEqual([
+      ["input.task", "Task"],
+      ["input.branch", "input"],
+    ]);
+    expect(refs.filter((ref) => ref.group === "STEPS BEFORE").map((ref) => [ref.ref, ref.hint])).toEqual([
+      ["implement.output", "agent"],
+      ["test.output", "command"],
+      ["test.exit", "exit code"],
+      ["review.output", "agent"],
+      ["review.blocking", "answer field"],
+    ]);
+    expect(refs.filter((ref) => ref.group === "RUN").map((ref) => ref.ref)).toEqual(["run.id", "run.dir", "run.folder", "run.space", "run.workflow", "run.number"]);
+    expect(refsFor(WORKFLOW, "implement").filter((ref) => ref.group === "STEPS BEFORE")).toEqual([]);
+    expect(refsFor(WORKFLOW, "check", "BLOCK").map((ref) => ref.ref)).toEqual(["review.blocking"]);
+    expect(shownRefs(WORKFLOW, "check").map((ref) => ref.ref)).toEqual(refs.slice(0, 10).map((ref) => ref.ref));
+  });
+
+  test("a chip is broken when check would refuse its reference, and says why", () => {
+    const graph = graphOf(WORKFLOW);
+    expect(chipProblem(WORKFLOW, graph, "check", "review.blocking")).toBeNull();
+    expect(chipProblem(WORKFLOW, graph, "check", "implemnt.output")).toBe('There is no step "implemnt"');
+    expect(chipProblem(WORKFLOW, graph, "implement", "review.output")).toBe(`Step "review" doesn't come before this one`);
+    expect(chipProblem(WORKFLOW, graph, "check", "input.nope")).toBe('There is no input "nope"');
   });
 });
 

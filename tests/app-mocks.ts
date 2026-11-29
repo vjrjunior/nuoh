@@ -203,10 +203,14 @@ mock.module("gpui-kit", () => ({
   image: (path: string) => recorded("image", path),
   PathBuilder: { stroke: (width: number) => new FakePath("stroke", width), fill: () => new FakePath("fill") },
 }));
+type Span = { range: { start: number; end: number }; token: { id: string; text: string; label?: string } };
+
 export class FakeInput {
   text: string;
   placeholder?: string;
   handlers: Record<string, Handler> = {};
+  spans: Span[] = [];
+  selection: { start: number; end: number } | null = null;
   constructor(options?: { placeholder?: string; value?: string }) {
     this.placeholder = options?.placeholder;
     this.text = options?.value ?? "";
@@ -214,10 +218,37 @@ export class FakeInput {
   value() {
     return this.text;
   }
-  set_value(next: string) {
-    this.text = next;
+  set_value(next: string | { text: string; tokens: Span[] }) {
+    this.text = typeof next === "string" ? next : next.text;
+    this.spans = typeof next === "string" ? [] : [...next.tokens];
+    this.selection = null;
   }
-  set_selected_range(_range: { start: number; end: number }) {}
+  content() {
+    return { text: this.text, tokens: this.spans };
+  }
+  tokens() {
+    return this.spans;
+  }
+  selected_range() {
+    return this.selection ?? { start: this.text.length, end: this.text.length };
+  }
+  set_selected_range(range: { start: number; end: number }) {
+    this.selection = range;
+  }
+  replace(text: string) {
+    const range = this.selected_range();
+    this.splice(range, text);
+  }
+  replace_range_with_token(range: { start: number; end: number }, token: Span["token"]) {
+    this.splice(range, token.text);
+    this.spans = [...this.spans, { range: { start: range.start, end: range.start + token.text.length }, token }].sort((a, b) => a.range.start - b.range.start);
+  }
+  splice(range: { start: number; end: number }, text: string) {
+    const shift = text.length - (range.end - range.start);
+    this.text = this.text.slice(0, range.start) + text + this.text.slice(range.end);
+    this.spans = this.spans.filter((span) => span.range.end <= range.start || span.range.start >= range.end).map((span) => (span.range.start >= range.end ? { ...span, range: { start: span.range.start + shift, end: span.range.end + shift } } : span));
+    this.selection = { start: range.start + text.length, end: range.start + text.length };
+  }
   masked = false;
   set_masked(masked: boolean) {
     this.masked = masked;

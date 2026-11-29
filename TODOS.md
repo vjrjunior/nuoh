@@ -398,18 +398,6 @@
 
 ## Workflows
 
-### Show templates in text as chips
-
-**What:** `{{implement.output}}` drawn as a chip in a node's text, and typing `{{` offers the steps above it and their fields.
-
-**Why:** Templates are easy to mistype, and a typo only shows when `check` fails.
-
-**Context:** `InputState` has tokens (`replace_with_token`); `lib/workflow.js`'s `ancestors` gives what a step can reference. The file keeps plain `{{…}}` text.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Typed ports
 
 **What:** Ports that carry an image or a file as well as text, drawn by type, with a connection refused when the types don't match.
