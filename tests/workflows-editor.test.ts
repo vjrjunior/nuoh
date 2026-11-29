@@ -30,6 +30,7 @@ import {
   removeNodes,
   renameGroup,
   renameNode,
+  replaceSettings,
   serialize,
   setAgent,
   setField,
@@ -158,6 +159,16 @@ describe("nodes", () => {
     expect(renameNode(FLOW, "test", "fix").error).toBe("Another step has this name");
     expect(renameNode(FLOW, "test", "input").error).toBe('"input" is taken');
     expect(renameNode(FLOW, "test", "9 lives").error).toContain("letter");
+  });
+});
+
+describe("settings from an earlier run", () => {
+  test("puts back every setting but keeps where the step sits", () => {
+    const placed = { ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "implement" ? { ...node, size: [320, 200] } : node)) };
+    const next = replaceSettings(placed, "implement", { id: "implement", agent: ["codex"], task: "Do it differently", at: [9, 9] });
+    expect(next.nodes[1]).toEqual({ id: "implement", agent: ["codex"], task: "Do it differently", at: [400, 0], size: [320, 200] });
+    expect(next.nodes[2]).toBe(placed.nodes[2]);
+    expect(replaceSettings(placed, "nope", { id: "nope" })).toEqual(placed);
   });
 });
 

@@ -718,6 +718,47 @@ describe("several steps, groups and lock", () => {
   });
 });
 
+describe("a node's earlier runs", () => {
+  test("a selected step shows a dot per run; a dot shows that run's result, and Use these settings puts its task back", async () => {
+    writeWorkflow("flow", FLOW);
+    const old = { ...FLOW, nodes: FLOW.nodes.map((node) => (node.id === "implement" ? { ...node, task: "Do it the old way", at: [0, 900] } : node)) };
+    writeRun("flow-1", { status: "done", definition: old, steps: [{ id: "implement", status: "done", output: "Old answer" }] });
+    writeRun("flow-2", { status: "failed", definition: FLOW, steps: [{ id: "implement", status: "failed", error: "it broke" }] });
+    writeRun("flow-3", { status: "done", definition: FLOW, steps: [{ id: "implement", status: "done", output: "New answer" }] });
+    const { view, cx, draw } = await open();
+    expect(find(draw(), (node) => node.key === "workflows-history-implement")).toBeNull();
+    view.select(["implement"]);
+    const before = view.lastScene.heights.implement;
+    let tree = draw();
+    expect(view.lastScene.heights.implement).toBe(before + 22);
+    expect(texts(byKey(tree, "workflows-history-implement"))).toContain("3 runs");
+    expect(find(tree, (node) => node.key === "workflows-history-use-implement")).toBeNull();
+    click(byKey(tree, "workflows-history-implement-0"), cx);
+    tree = draw();
+    const node = () => texts(byKey(draw(), "workflows-node-implement"));
+    expect(node()).toContain("Old answer");
+    expect(node()).toContain("RESULT · RUN #1 · JUST NOW");
+    expect(node()).toContain("1 of 3");
+    expect(node()).toContain("Back to latest");
+    click(byKey(tree, "workflows-history-use-implement"), cx);
+    expect(view.doc.workflow.nodes[1]).toMatchObject({ task: "Do it the old way", at: [400, 0] });
+    expect(view.historySettings("implement")).toBeNull();
+    view.undo(cx);
+    expect(view.doc.workflow.nodes[1].task).toBe("Do {{input.task}}");
+    view.toggleLock(cx);
+    expect(view.historySettings("implement")).toBeNull();
+    view.toggleLock(cx);
+    click(byKey(draw(), "workflows-history-back-implement"), cx);
+    expect(view.history).toBeNull();
+    expect(node()).toContain("New answer");
+    click(byKey(draw(), "workflows-history-implement-1"), cx);
+    expect(node()).toContain("it broke");
+    view.select([]);
+    expect(view.history).toBeNull();
+    expect(find(draw(), (one) => one.key === "workflows-history-implement")).toBeNull();
+  });
+});
+
 describe("motion", () => {
   beforeEach(() => setSystemTime(new Date("2026-11-28T12:00:00Z")));
   afterEach(() => setSystemTime());

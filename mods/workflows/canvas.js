@@ -12,6 +12,7 @@ export const LOOP = { drop: 56, side: 48 };
 export const EDGE_HIT = 14;
 export const MAP = { width: 200, height: 128, pad: 8 };
 export const RESULT_H = 74;
+export const HISTORY_H = 22;
 export const COMET_MS = 90;
 const FIELD_1 = 34;
 const FIELD_2 = 52;
@@ -35,7 +36,11 @@ export function zoomAt(camera, z, point) {
   return { z: next, x: point.x - world.x * next, y: point.y - world.y * next };
 }
 
-export function nodeHeight(node, { result = false, fields = 0, waiting = false, inputs = 0, worktree = false } = {}) {
+export function nodeHeight(node, { history = false, ...options } = {}) {
+  return baseHeight(node, options) + (history ? HISTORY_H : 0);
+}
+
+function baseHeight(node, { result = false, fields = 0, waiting = false, inputs = 0, worktree = false } = {}) {
   const kind = nodeKind(node);
   const card = (inner) => LABEL + 20 + inner;
   const extra = result ? 8 + (fields ? 23 + fields * 17 : RESULT_H) : 0;

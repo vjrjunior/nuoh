@@ -63,6 +63,7 @@ export const ICONS = [
   "grip-vertical",
   "group",
   "hand",
+  "history",
   "image",
   "layers",
   "layout-grid",
@@ -1108,12 +1109,30 @@ export function textareaField(state, t, options = {}) {
   return nodeField(Textarea.new(state), t, options);
 }
 
-export function nodeResult({ head = "RESULT", text, color, fields = null }, t, z = 1) {
+export function nodeResult({ head = "RESULT", text, color, fields = null, back = null }, t, z = 1) {
   return v_flex()
     .w_full()
     .gap(4 * z)
     .child(div().w_full().h(1).bg(t.foreground + "0A"))
-    .child(div().text_size(TEXT.xs * z).font_medium().text_color(t.unknown).child(head))
+    .child(
+      h_flex()
+        .w_full()
+        .items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.xs * z).font_medium().text_color(t.unknown).child(head))
+        .when(back != null, (el) =>
+          el.child(
+            div()
+              .id(back.id)
+              .flex_none()
+              .cursor_pointer()
+              .text_size(TEXT.sm * z)
+              .font_medium()
+              .text_color(t.accent)
+              .child(back.label)
+              .on_click((_event, cx) => back.onClick(cx)),
+          ),
+        ),
+    )
     .when(fields == null, (el) => el.child(div().w_full().text_size(12 * z).text_color(color ?? t.muted).child(text ?? "")))
     .when(fields != null, (el) =>
       el.children(
@@ -1127,6 +1146,40 @@ export function nodeResult({ head = "RESULT", text, color, fields = null }, t, z
         ),
       ),
     );
+}
+
+export const HISTORY_DOT = { slot: 14, dot: 8 };
+
+function historyDot(id, { tone = "unknown", hollow = false, shown = false, tooltip = null, onClick = null }, t, z) {
+  const dot = div()
+    .size(HISTORY_DOT.dot * z)
+    .flex_none()
+    .rounded(HISTORY_DOT.dot * z)
+    .when(hollow, (el) => el.border(1.5).border_color(t.dim))
+    .when(!hollow, (el) => el.bg(t[tone] ?? t.unknown));
+  return h_flex()
+    .id(id)
+    .size(HISTORY_DOT.slot * z)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(HISTORY_DOT.slot * z)
+    .when(shown, (el) => el.border(1.5).border_color(t.accent))
+    .when(tooltip != null, (el) => el.tooltip(tooltip))
+    .when(onClick != null, (el) => el.cursor_pointer().on_click((_event, cx) => onClick(cx)))
+    .child(dot);
+}
+
+export function historyStrip(id, { dots = [], count = "", font = null }, t, z = 1) {
+  return h_flex()
+    .id(id)
+    .w_full()
+    .h(HISTORY_DOT.slot * z)
+    .gap(1 * z)
+    .items_center()
+    .children(dots.map((dot, index) => historyDot(`${id}-${index}`, dot, t, z)))
+    .child(div().flex_1())
+    .child(div().flex_none().when(font != null, (el) => el.font_family(font)).text_size(TEXT.xs * z).text_color(t.unknown).child(count));
 }
 
 export function nodeButton(id, { label, icon: iconName, variant = "secondary", disabled = false, loading = false, fill = true, onClick }, t, z = 1) {

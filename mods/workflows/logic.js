@@ -4,6 +4,7 @@ import { nodeHeight } from "./canvas.js";
 export const RUNS_SHOWN = 20;
 export const STARTING_MS = 30000;
 export const PREVIEW_LINES = 3;
+export const HISTORY_DOTS = 10;
 
 export const RUN_LOOK = {
   starting: { tone: "working", label: "Starting", pill: "starting" },
@@ -141,6 +142,69 @@ export function resultOf(node, view) {
   return null;
 }
 
+export function nodeHistory(runs, id, live, now) {
+  const entries = [];
+  for (const run of runs ?? []) {
+    const record = latest(run, id);
+    if (!record || record.reused) continue;
+    const node = (run.definition?.nodes ?? []).find((one) => one.id === id) ?? null;
+    entries.push({ run: run.id, number: run.number, created: run.created, status: record.status, view: nodeState(run, runStatus(run, live, now), id), node });
+    if (entries.length === HISTORY_DOTS) break;
+  }
+  return entries.reverse();
+}
+
+const NO_HISTORY = ["start", "condition", "approve"];
+
+export function historyFor({ workflow, name, runs, id, pick, shown, live, now }) {
+  const node = (workflow?.nodes ?? []).find((one) => one.id === id);
+  if (!node || NO_HISTORY.includes(nodeKind(node))) return null;
+  const entries = nodeHistory(runs, id, live, now);
+  if (!entries.some((entry) => entry.run !== shown)) return null;
+  const picked = pick?.name === name && pick.node === id ? (entries.find((entry) => entry.run === pick.run) ?? null) : null;
+  return { node: id, entries, picked };
+}
+
+export const DOT_TONE = { done: "done", failed: "blocked", running: "working", approval: "working" };
+
+export function historyDots(history, shown, now) {
+  const at = history.picked?.run ?? shown;
+  return history.entries.map((entry) => ({
+    run: entry.run,
+    tone: DOT_TONE[entry.status] ?? "unknown",
+    hollow: entry.status === "skipped",
+    shown: entry.run === at,
+    tooltip: `Run #${entry.number} · ${RUN_LOOK[entry.status]?.label ?? (entry.status === "skipped" ? "Skipped" : "Stopped")} · ${ago(entry.created, now)}`,
+  }));
+}
+
+export function pickedResult(node, picked, now) {
+  const result = resultOf(node, picked.view) ?? { text: picked.status === "skipped" ? "Skipped in this run" : "No result in this run" };
+  const head = result.head ?? (result.fields ? "ANSWER" : "RESULT");
+  return { ...result, head: `${head} · RUN #${picked.number} · ${ago(picked.created, now).toUpperCase()}` };
+}
+
+export function historyCount(history) {
+  const total = history.entries.length;
+  if (!history.picked) return `${total} ${total === 1 ? "run" : "runs"}`;
+  return `${history.entries.indexOf(history.picked) + 1} of ${total}`;
+}
+
+export function settingsOf(node) {
+  const { at, size, ...settings } = node ?? {};
+  return settings;
+}
+
+function sorted(value) {
+  if (Array.isArray(value)) return value.map(sorted);
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+  return value;
+}
+
+export function sameSettings(a, b) {
+  return JSON.stringify(sorted(settingsOf(a))) === JSON.stringify(sorted(settingsOf(b)));
+}
+
 export function edgeState(graph, run, edge, status) {
   if (!run) return "idle";
   const source = latest(run, edge.from);
@@ -159,13 +223,14 @@ export function viewsOf(workflow, run, status) {
   return views;
 }
 
-export function heightsOf(workflow, views) {
+export function heightsOf(workflow, views, history = null) {
   const heights = {};
   const inputs = Object.keys(workflow?.inputs ?? {}).length;
   for (const node of workflow?.nodes ?? []) {
+    const strip = history?.node === node.id ? history : null;
     const view = views?.[node.id];
-    const result = view ? resultOf(node, view) : null;
-    heights[node.id] = nodeHeight(node, { result: Boolean(result), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree) });
+    const result = strip?.picked ? pickedResult(node, strip.picked, 0) : view ? resultOf(node, view) : null;
+    heights[node.id] = nodeHeight(node, { result: Boolean(result), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree), history: Boolean(strip) });
   }
   return heights;
 }

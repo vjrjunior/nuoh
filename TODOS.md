@@ -398,18 +398,6 @@
 
 ## Workflows
 
-### Keep a node's past results
-
-**What:** A strip under a node's result with its results from earlier runs, and "Use these settings", which puts back the task and agent that produced one.
-
-**Why:** Comparing what a prompt gave before and after a change now means opening old runs one by one.
-
-**Context:** Each run keeps its `definition`; a node's history is its id across the workflow's runs, read when the node is selected, not for every node on every render.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Show templates in text as chips
 
 **What:** `{{implement.output}}` drawn as a chip in a node's text, and typing `{{` offers the steps above it and their fields.

@@ -364,6 +364,14 @@ function renameInText(text, from, to) {
   return typeof text === "string" ? text.replace(new RegExp(`\\{\\{(\\s*)${from.replace(/[-]/g, "\\-")}\\.`, "g"), `{{$1${to}.`) : text;
 }
 
+export function replaceSettings(workflow, id, settings) {
+  const { at, size, ...kept } = settings;
+  return {
+    ...workflow,
+    nodes: workflow.nodes.map((node) => (node.id === id ? { ...kept, id, ...(node.at ? { at: node.at } : {}), ...(node.size ? { size: node.size } : {}) } : node)),
+  };
+}
+
 export function renameNode(workflow, from, to) {
   const id = String(to).trim();
   if (!/^[a-z][a-z0-9_-]*$/i.test(id)) return { error: "Use a letter, then letters, digits, - and _" };

@@ -6,15 +6,21 @@ import {
   duration,
   editPrompt,
   groupRuns,
+  historyCount,
+  historyDots,
+  historyFor,
   inputsOf,
   liveRuns,
   missingInputs,
+  nodeHistory,
   RUN_POPUP,
   runActions,
   runArgs,
   runLine,
   runPopupHeight,
   runStatus,
+  sameSettings,
+  settingsOf,
   STARTING_MS,
   agentLabel,
   edgeState,
@@ -117,6 +123,51 @@ describe("runs", () => {
     expect(duration(0, 45_000)).toBe("");
     expect(duration(1, 45_001)).toBe("45s");
     expect(duration(1, 1 + 3725_000)).toBe("1h 2m");
+  });
+});
+
+describe("a node's earlier runs", () => {
+  const past = (number: number, steps: Record<string, unknown>[]) => run({ id: `flow-${number}`, number, status: "done", created: number * 1000, steps });
+  const runs = Array.from({ length: 13 }, (_, index) => 13 - index).map((number) =>
+    number === 10
+      ? past(number, [{ id: "implement", status: "done", output: "old", reused: true, epoch: 0 }])
+      : number === 9
+        ? past(number, [{ id: "start", status: "done", epoch: 0 }])
+        : past(number, [{ id: "implement", status: number === 11 ? "failed" : "done", output: `pass ${number}`, error: number === 11 ? "it broke" : undefined, epoch: 0 }]),
+  );
+
+  test("lists up to ten runs that ran the node, oldest first, leaving out reused results and runs that never got there", () => {
+    const history = nodeHistory(runs, "implement", new Set(), 0);
+    expect(history.map((entry) => entry.number)).toEqual([2, 3, 4, 5, 6, 7, 8, 11, 12, 13]);
+    expect(history[7]).toMatchObject({ run: "flow-11", number: 11, created: 11000, status: "failed", view: { state: "failed" } });
+    expect(history[9].view.record.output).toBe("pass 13");
+    expect(nodeHistory([], "implement", new Set(), 0)).toEqual([]);
+  });
+
+  test("a selected node shows the strip when an earlier run has it, and a pick shows that run until it's gone", () => {
+    const base = { workflow: WORKFLOW, name: "flow", runs, live: new Set(), now: 14000 };
+    const strip = historyFor({ ...base, id: "implement", pick: null, shown: "flow-13" })!;
+    expect(strip.picked).toBeNull();
+    expect(historyCount(strip)).toBe("10 runs");
+    const dots = historyDots(strip, "flow-13", 14000);
+    expect(dots.map((dot) => dot.tone)).toEqual(["done", "done", "done", "done", "done", "done", "done", "blocked", "done", "done"]);
+    expect(dots[9]).toMatchObject({ run: "flow-13", shown: true, tooltip: "Run #13 · Done · just now" });
+    const picked = historyFor({ ...base, id: "implement", pick: { name: "flow", node: "implement", run: "flow-11" }, shown: "flow-13" })!;
+    expect(picked.picked).toMatchObject({ run: "flow-11", status: "failed" });
+    expect(historyCount(picked)).toBe("8 of 10");
+    expect(historyDots(picked, "flow-13", 14000).filter((dot) => dot.shown).map((dot) => dot.run)).toEqual(["flow-11"]);
+    expect(historyFor({ ...base, id: "implement", pick: { name: "other", node: "implement", run: "flow-11" }, shown: "flow-13" })!.picked).toBeNull();
+    expect(historyFor({ ...base, id: "implement", pick: { name: "flow", node: "implement", run: "flow-99" }, shown: "flow-13" })!.picked).toBeNull();
+    expect(historyFor({ ...base, runs: runs.slice(0, 1), id: "implement", pick: null, shown: "flow-13" })).toBeNull();
+    expect(historyFor({ ...base, id: "check", pick: null, shown: "flow-13" })).toBeNull();
+    expect(historyFor({ ...base, id: "nope", pick: null, shown: "flow-13" })).toBeNull();
+  });
+
+  test("a node's settings are everything but its place, and two nodes match whatever the order of their keys", () => {
+    expect(settingsOf({ id: "a", at: [1, 2], size: [3, 4], run: ["x"] })).toEqual({ id: "a", run: ["x"] });
+    expect(sameSettings({ id: "a", run: ["x"], at: [0, 0] }, { run: ["x"], id: "a" })).toBe(true);
+    expect(sameSettings({ id: "a", run: ["x"] }, { id: "a", run: ["y"] })).toBe(false);
+    expect(sameSettings({ id: "a", run: ["x"] }, { id: "a", run: ["x"], allowFail: true })).toBe(false);
   });
 });
 

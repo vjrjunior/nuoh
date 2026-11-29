@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -38,6 +38,18 @@ export default class Kit extends View {
       .child(agent("running", { meta: "0:42", result: nodeResult({ text: "Reading src/auth/login.ts", color: t.working }, t), actions: nodeButton("kit-node-stop", { label: "Stop", icon: "square", onClick: noop }, t) }))
       .child(agent("done", { meta: "3:18", result: nodeResult({ head: "ANSWER", fields: { blocking: 0, summary: "Nothing blocking." } }, t) }))
       .child(agent("failed", { meta: "1:05", result: nodeResult({ text: "No answer in implement-1.md after a second request.", color: t.blocked }, t), actions: nodeButton("kit-node-retry", { label: "Retry", icon: "rotate-cw", onClick: noop }, t) }))
+      .child(
+        agent("history", {
+          meta: "3:18",
+          state: "selected",
+          result: v_flex()
+            .w_full()
+            .gap(8)
+            .child(nodeResult({ head: "RESULT · RUN #12 · 2H AGO", text: "Changed the cookie check in the middleware.", back: { id: "kit-history-back", label: "Back to latest", onClick: noop } }, t))
+            .child(historyStrip("kit-history", { dots: ["done", "done", "blocked", "done", "unknown", "done", "done", "done", "blocked", "done"].map((tone, index) => ({ tone, shown: index === 7, tooltip: `Run #${index + 5}`, onClick: noop })), count: "8 of 10", font: "JetBrains Mono" }, t)),
+          actions: [nodeButton("kit-history-use", { label: "Use these settings", icon: "history", onClick: noop }, t), nodeButton("kit-history-run", { label: "Run step", icon: "play", onClick: noop }, t)],
+        }),
+      )
       .child(nodeShell("kit-node-command", { kind: "run", name: "test", body: [field("bun test", { rows: 1, mono: "JetBrains Mono" }), nodeCheck("kit-node-allow", { label: "Goes on when it fails", checked: true, onClick: noop }, t)], actions: nodeButton("kit-node-run-command", { label: "Run step", icon: "play", onClick: noop }, t) }, t))
       .child(nodeShell("kit-node-condition", { kind: "condition", name: "clean", body: [field("{{review.blocking}} = 0", { rows: 1, mono: "JetBrains Mono" }), branchRow("kit-yes", { label: "Yes", taken: true }, t), branchRow("kit-no", { label: "No", taken: false }, t)] }, t))
       .child(

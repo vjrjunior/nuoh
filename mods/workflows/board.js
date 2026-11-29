@@ -12,6 +12,7 @@ import {
   emptyState,
   groupBox,
   heading,
+  historyStrip,
   icon,
   iconButton,
   input,
@@ -46,7 +47,7 @@ import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
 import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
-import { agentLabel, ago, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
+import { agentLabel, ago, edgeState, historyCount, historyDots, nodeMeta, pickedResult, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
@@ -374,7 +375,21 @@ export function nodeLayer(view, scene, t) {
     const missed = isTrigger(node) && nodeView.state === "idle" ? view.missed(scene.name, id) : null;
     const state = view.sel.nodes.includes(id) && ["idle", "done", "skipped"].includes(nodeView.state) ? "selected" : missed ? "missed" : nodeView.state;
     const { body, actions } = nodeBody(view, node, scene, nodeView, t);
-    const result = resultOf(node, nodeView);
+    const strip = scene.history?.node === id ? scene.history : null;
+    const picked = strip?.picked ?? null;
+    const result = picked ? pickedResult(node, picked, scene.now) : resultOf(node, nodeView);
+    const resultHead = result ? (result.head ?? (result.fields ? "ANSWER" : "RESULT")) : null;
+    const resultEl = result
+      ? nodeResult({ head: resultHead, text: result.text, color: result.tone ? t[result.tone] : null, fields: result.fields ?? null, back: picked ? { id: `workflows-history-back-${id}`, label: "Back to latest", onClick: (cx) => view.backToLatest(cx) } : null }, t, z)
+      : null;
+    const stripEl = strip
+      ? historyStrip(`workflows-history-${id}`, { dots: historyDots(strip, scene.run?.id ?? null, scene.now).map((dot) => ({ ...dot, onClick: (cx) => view.pickHistory(id, dot.run, cx) })), count: historyCount(strip), font: MONO }, t, z)
+      : null;
+    const resultBlock = resultEl && stripEl ? v_flex().w_full().gap(8 * z).child(resultEl).child(stripEl) : (resultEl ?? stripEl);
+    const pickedRun = picked ? scene.runs.find((run) => run.id === picked.run) : null;
+    const shownActions = picked
+      ? [nodeButton(`workflows-history-use-${id}`, { label: "Use these settings", icon: "history", disabled: !view.historySettings(id), onClick: (cx) => view.useSettings(id, cx) }, t, z), ...[].concat(actions ?? [])]
+      : actions;
     const name = view.renaming === id ? div().w(160 * z).child(input(view.renameState, t, { height: 18 * z })) : id;
     return div()
       .id(`workflows-place-${id}`)
@@ -396,11 +411,11 @@ export function nodeLayer(view, scene, t) {
           {
             kind: nodeKind(node),
             name,
-            meta: missed ? `Missed ${missed.missed}` : nodeMeta(scene.run, id, nodeView, scene.now),
+            meta: missed ? `Missed ${missed.missed}` : pickedRun ? nodeMeta(pickedRun, id, picked.view, scene.now) : nodeMeta(scene.run, id, nodeView, scene.now),
             state,
             body,
-            result: result ? nodeResult({ head: result.head ?? (result.fields ? "ANSWER" : "RESULT"), text: result.text, color: result.tone ? t[result.tone] : null, fields: result.fields ?? null }, t, z) : null,
-            actions,
+            result: resultBlock,
+            actions: shownActions,
           },
           t,
           z,

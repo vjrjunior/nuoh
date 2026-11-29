@@ -33,6 +33,7 @@ import {
   removeNotes,
   renameGroup,
   renameNode,
+  replaceSettings,
   serialize,
   setAgent,
   setField,
@@ -52,6 +53,7 @@ import {
   editPrompt,
   groupRuns,
   heightsOf,
+  historyFor,
   inputsOf,
   moveTargets,
   itemOf,
@@ -65,6 +67,8 @@ import {
   runPopupHeight,
   RUNS_SHOWN,
   runStatus,
+  sameSettings,
+  settingsOf,
   SWITCHER,
   switcherGroups,
   switcherHeight,
@@ -936,7 +940,8 @@ export default class Workflows extends View {
     const now = Date.now();
     const status = runStatus(chosen, live, now);
     const views = viewsOf(workflow, chosen, status);
-    const heights = heightsOf(workflow, views);
+    const strip = this.sel.node && !this.preview ? historyFor({ workflow, name, runs: list, id: this.sel.node, pick: this.history, shown: chosen?.id ?? null, live, now }) : null;
+    const heights = heightsOf(workflow, views, strip);
     let places = placesOf(workflow, heights);
     const box = bounds(workflow.nodes, places, heights);
     if (this.memo?.workflow !== workflow) this.memo = { workflow, ...checked(workflow) };
@@ -952,7 +957,7 @@ export default class Workflows extends View {
       if (p >= 1 || this.tidying.workflow !== workflow) this.tidying = null;
       else places = lerpPlaces(this.tidying.from, places, ease(p));
     }
-    return { name, workflow, run: chosen, status, views, heights, places, box, camera, viewport: this.viewport, now, runs: list, live, problems: this.memo.problems, warnings: this.memo.warnings, valid: !this.memo.problems.length && !item.problems.length };
+    return { name, workflow, run: chosen, status, views, heights, places, box, camera, viewport: this.viewport, now, runs: list, live, history: strip, problems: this.memo.problems, warnings: this.memo.warnings, valid: !this.memo.problems.length && !item.problems.length };
   }
 
   board(item, t) {
@@ -1414,6 +1419,30 @@ export default class Workflows extends View {
 
   select(nodes = [], edge = null, notes = []) {
     this.sel = { node: nodes.length === 1 && !notes.length ? nodes[0] : null, edge, nodes, notes };
+    if (this.history && this.history.node !== this.sel.node) this.history = null;
+  }
+
+  pickHistory(id, run, cx) {
+    const name = this.lastScene?.name ?? null;
+    this.history = run === (this.lastScene?.run?.id ?? null) ? null : { name, node: id, run };
+    cx.notify();
+  }
+
+  backToLatest(cx) {
+    this.history = null;
+    cx.notify();
+  }
+
+  historySettings(id) {
+    const past = this.lastScene?.history?.node === id ? this.lastScene.history.picked?.node : null;
+    const node = this.doc?.workflow?.nodes?.find((one) => one.id === id);
+    if (!past || !node || this.isLocked()) return null;
+    return sameSettings(past, node) ? null : settingsOf(past);
+  }
+
+  useSettings(id, cx) {
+    const settings = this.historySettings(id);
+    if (settings) this.commit(replaceSettings(this.doc.workflow, id, settings), cx);
   }
 
   selected() {
