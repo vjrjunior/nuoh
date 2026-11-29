@@ -44,7 +44,7 @@ import {
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind } from "../../lib/workflow.js";
-import { bounds, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, TEXT_LINE, toScreen } from "./canvas.js";
+import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, ago, edgeState, nodeMeta, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
@@ -117,11 +117,30 @@ export function edgesLayer(view, scene, t) {
   const routes = edgeRoutes(workflow, places, heights);
   const groups = {};
   const badges = [];
+  let comets = 0;
   for (const route of routes) {
     const index = route.edge.index;
     const selected = view.sel.edge === index;
     const state = selected ? "selected" : view.hotEdges?.has(index) ? "delete" : edgeState(graph, run, route.edge, status);
     const look = edgeLook(state, t);
+    if (state === "running") {
+      const comet = cometAt(samples(route.segments, 16).map((point) => toScreen(point, camera)), scene.now, COMET_MS);
+      if (comet) {
+        comets += 1;
+        const dot = (key, point, size, alpha) =>
+          div()
+            .id(`workflows-comet-${index}-${key}-${comet.lap}`)
+            .absolute()
+            .left(point.x - size / 2)
+            .top(point.y - size / 2)
+            .size(size)
+            .rounded(size / 2)
+            .bg(t.accent + alpha)
+            .transition("left", { duration: COMET_MS, easing: "linear" })
+            .transition("top", { duration: COMET_MS, easing: "linear" });
+        badges.push(dot("tail-2", comet.trail[1], 4 * camera.z, "40"), dot("tail-1", comet.trail[0], 6 * camera.z, "80"), dot("head", comet.point, 8 * camera.z, ""));
+      }
+    }
     const key = state === "running" ? "running" : `${look.color}|${look.width}|${look.dash ? 1 : 0}`;
     (groups[key] ??= { look, z: camera.z, segments: [] }).segments.push(...screenSegments(route.segments, camera));
     if (!route.loop) continue;
@@ -153,7 +172,7 @@ export function edgesLayer(view, scene, t) {
     const bend = Math.max(48, Math.abs(to.x - from.x) / 2);
     groups.pull = { look: edgeLook(view.pull.refused ? "refused" : "pulling", t), z: camera.z, segments: [{ from, c1: { x: from.x + bend, y: from.y }, c2: { x: to.x - bend, y: to.y }, to }] };
   }
-  return { paths: paintPaths(groups), badges, routes };
+  return { paths: paintPaths(groups), badges, routes, comets };
 }
 
 function holdField(view, id, el) {

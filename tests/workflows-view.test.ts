@@ -718,6 +718,60 @@ describe("several steps, groups and lock", () => {
   });
 });
 
+describe("motion", () => {
+  test("Fit and Find glide the camera, ticking only while it moves", async () => {
+    writeWorkflow("flow", FLOW);
+    const { view, cx, draw } = await open();
+    view.setCamera({ x: 500, y: 300, z: 1 }, cx);
+    draw();
+    const ticking = () => cx.tasks.filter((task: { cancelled: boolean }) => !task.cancelled).map((task: { ms: number }) => task.ms);
+    view.fitView(cx);
+    const target = { ...view.camera };
+    draw();
+    expect(view.lastScene.camera).toEqual({ x: 500, y: 300, z: 1 });
+    expect(ticking()).toContain(16);
+    view.glide.start -= 140;
+    draw();
+    expect(view.lastScene.camera.x).not.toBe(500);
+    expect(view.lastScene.camera.x).not.toBe(target.x);
+    view.glide.start -= 1000;
+    draw();
+    expect(view.glide).toBeNull();
+    expect(view.lastScene.camera).toEqual(target);
+    draw();
+    expect(ticking()).not.toContain(16);
+    view.find("ship", cx);
+    expect(view.glide).toBeTruthy();
+    expect(view.sel.node).toBe("ship");
+  });
+
+  test("Tidy slides the steps to their new places", async () => {
+    writeWorkflow("flow", { ...FLOW, nodes: FLOW.nodes.map((node, index) => ({ ...node, at: [index * 400, index * 200] })) });
+    const { view, cx, draw } = await open();
+    draw();
+    view.tidyUp(cx);
+    draw();
+    expect(view.lastScene.places.ship).toEqual({ x: 800, y: 400 });
+    view.tidying.start -= 1000;
+    draw();
+    expect(view.tidying).toBeNull();
+    expect(view.lastScene.places.ship).toEqual({ x: view.doc.workflow.nodes[2].at[0], y: view.doc.workflow.nodes[2].at[1] });
+  });
+
+  test("a dot with a trail runs along a connection work is going through", async () => {
+    writeWorkflow("flow", FLOW);
+    writeRun("flow-1", { status: "running", runner: "t9", steps: [{ id: "start", status: "done" }, { id: "implement", status: "running", terminal: "t10", started: Date.now() }] });
+    terminalsNow = [{ address: "t9", labels: { "nuoh.workflow": "flow-1" } }, { address: "t10", labels: { "nuoh.workflow": "flow-1:implement" } }];
+    const { cx, draw } = await open();
+    const tree = draw();
+    const head = find(tree, (node) => /^workflows-comet-0-head-[01]$/.test(String(node.key)));
+    expect(head).toBeTruthy();
+    expect(head!.calls.filter(([name]) => name === "transition").map(([, args]) => args)).toEqual([["left", { duration: 90, easing: "linear" }], ["top", { duration: 90, easing: "linear" }]]);
+    expect(find(tree, (node) => String(node.key).startsWith("workflows-comet-1-"))).toBeNull();
+    expect(cx.tasks.filter((task: { cancelled: boolean }) => !task.cancelled).map((task: { ms: number }) => task.ms)).toContain(90);
+  });
+});
+
 describe("notes and shapes", () => {
   test("Note, Text, Rectangle and Pen add their kind where you click or drag, and save with the workflow", async () => {
     writeWorkflow("flow", FLOW);

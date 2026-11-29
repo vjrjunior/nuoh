@@ -12,6 +12,7 @@ export const LOOP = { drop: 56, side: 48 };
 export const EDGE_HIT = 14;
 export const MAP = { width: 200, height: 128, pad: 8 };
 export const RESULT_H = 74;
+export const COMET_MS = 90;
 const FIELD_1 = 34;
 const FIELD_2 = 52;
 const FIELD_3 = 70;
@@ -270,6 +271,31 @@ export function guides(moving, others, z) {
     lines.push({ axis: "y", at: gy.at, from: Math.min(...on.map((box) => box.x)), to: Math.max(...on.map((box) => box.x + box.w)) });
   }
   return { dx: gx?.d ?? 0, dy: gy?.d ?? 0, lines };
+}
+
+export function ease(progress) {
+  const p = Math.max(0, Math.min(1, progress));
+  return 1 - (1 - p) ** 3;
+}
+
+export function lerpCamera(from, to, p) {
+  return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p, z: from.z + (to.z - from.z) * p };
+}
+
+export function lerpPlaces(from, to, p) {
+  const out = {};
+  for (const [id, place] of Object.entries(to)) {
+    const start = from[id];
+    out[id] = start ? { x: start.x + (place.x - start.x) * p, y: start.y + (place.y - start.y) * p } : place;
+  }
+  return out;
+}
+
+export function cometAt(points, now, stepMs) {
+  if (points.length < 2) return null;
+  const tick = Math.floor(now / stepMs);
+  const index = tick % points.length;
+  return { index, lap: Math.floor(tick / points.length) % 2, trail: [1, 2].map((back) => points[(index - back * 2 + points.length * 2) % points.length]), point: points[index] };
 }
 
 export function fit(box, viewport) {

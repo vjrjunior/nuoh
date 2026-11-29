@@ -1505,7 +1505,7 @@ export function stickyNote(id, { text, tone = "accent", w, h, selected = false, 
     .border_1()
     .border_color(selected ? t.accent : look.line)
     .when(selected, (el) => el.border_2())
-    .child(editor ?? div().w_full().text_size(TEXT.base * z).line_height(17 * z).text_color(text ? t.foreground : t.dim).child(text || "Write a note"));
+    .child(editor ?? div().w_full().text_size(TEXT.base * z).line_height(`${17 * z}px`).text_color(text ? t.foreground : t.dim).child(text || "Write a note"));
 }
 
 export function noteToolbar(id, { tone = "accent", hot = false, onTone, onDuplicate, onDelete, onDeleteHover }, t) {

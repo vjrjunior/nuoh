@@ -11,8 +11,12 @@ import {
   FIT_MARGIN,
   fit,
   freeSpot,
+  cometAt,
+  ease,
   GROUP,
   groupBoxes,
+  lerpCamera,
+  lerpPlaces,
   noteBox,
   simplify,
   guides,
@@ -241,5 +245,20 @@ describe("notes on the canvas", () => {
   test("ink keeps the points that bend it more than 1.5px", () => {
     expect(simplify([[0, 0], [5, 0.5], [10, 1], [10, 10]], 1.5)).toEqual([[0, 0], [10, 1], [10, 10]]);
     expect(simplify([[0, 0], [5, 1], [10, 0]], 1.5)).toEqual([[0, 0], [10, 0]]);
+  });
+});
+
+describe("motion", () => {
+  test("a glide eases out from where it was to where it goes", () => {
+    expect([0, 0.5, 1, 2].map(ease)).toEqual([0, 0.875, 1, 1]);
+    expect(lerpCamera({ x: 0, y: 0, z: 1 }, { x: 100, y: -40, z: 2 }, 0.5)).toEqual({ x: 50, y: -20, z: 1.5 });
+    expect(lerpPlaces({ a: { x: 0, y: 0 } }, { a: { x: 80, y: 40 }, b: { x: 5, y: 5 } }, 0.25)).toEqual({ a: { x: 20, y: 10 }, b: { x: 5, y: 5 } });
+  });
+
+  test("the comet steps along the curve's points with a trail, and flips its lap when it starts over", () => {
+    const points = [0, 1, 2, 3, 4].map((x) => ({ x, y: 0 }));
+    expect(cometAt(points, 0, 90)).toEqual({ index: 0, lap: 0, point: { x: 0, y: 0 }, trail: [{ x: 3, y: 0 }, { x: 1, y: 0 }] });
+    expect(cometAt(points, 90 * 7, 90)).toMatchObject({ index: 2, lap: 1, point: { x: 2, y: 0 } });
+    expect(cometAt(points.slice(0, 1), 0, 90)).toBeNull();
   });
 });

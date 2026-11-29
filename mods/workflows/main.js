@@ -6,7 +6,7 @@ import { button, emptyState, heading, icon, iconButton, input, menuHead, menuIte
 import { spaceColor } from "../../lib/space-colors.js";
 import { agentTerminal, DEFAULT_BRANCH, FINAL, isTrigger, nodeKind } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
-import { bounds, boxesOf, clampZoom, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
+import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
   addNode,
   addNote,
@@ -79,6 +79,9 @@ const MONO = "JetBrains Mono";
 const VIEW_KEY = "workflows.view";
 const MAP_KEY = "workflows.minimap";
 const AGO_MS = 30000;
+const GLIDE_MS = 280;
+const TIDY_MS = 400;
+const FRAME_MS = 16;
 const POLL_MS = 5000;
 const COMMAND_MS = 30000;
 const SAVE_MS = 400;
@@ -710,6 +713,11 @@ export default class Workflows extends View {
     if (this.role === "new") return this.newPopup(t);
     this.follows(cx);
     if (this.role === "switcher") return this.switcher(t);
+    if (this.role === "body") {
+      const body = this.body(t);
+      this.animate(cx);
+      return body;
+    }
     if (this.role === "bar") return this.band(t);
     return this.body(t);
   }
@@ -929,11 +937,21 @@ export default class Workflows extends View {
     const status = runStatus(chosen, live, now);
     const views = viewsOf(workflow, chosen, status);
     const heights = heightsOf(workflow, views);
-    const places = placesOf(workflow, heights);
+    let places = placesOf(workflow, heights);
     const box = bounds(workflow.nodes, places, heights);
     if (this.memo?.workflow !== workflow) this.memo = { workflow, ...checked(workflow) };
     if (!this.camera && this.viewport.width) this.camera = this.cameras[name] ?? fit(box, this.viewport);
-    const camera = this.camera ?? { x: 64, y: 64, z: 1 };
+    let camera = this.camera ?? { x: 64, y: 64, z: 1 };
+    if (this.glide) {
+      const p = (now - this.glide.start) / GLIDE_MS;
+      if (p >= 1) this.glide = null;
+      else camera = lerpCamera(this.glide.from, camera, ease(p));
+    }
+    if (this.tidying) {
+      const p = (now - this.tidying.start) / TIDY_MS;
+      if (p >= 1 || this.tidying.workflow !== workflow) this.tidying = null;
+      else places = lerpPlaces(this.tidying.from, places, ease(p));
+    }
     return { name, workflow, run: chosen, status, views, heights, places, box, camera, viewport: this.viewport, now, runs: list, live, problems: this.memo.problems, warnings: this.memo.warnings, valid: !this.memo.problems.length && !item.problems.length };
   }
 
@@ -945,8 +963,9 @@ export default class Workflows extends View {
       this.seenFocus = focus.focusAt;
       if (scene.places[focus.focus]) this.centerOn(focus.focus, scene);
     }
-    const edges = edgesLayer(this, { ...scene, camera: this.camera ?? scene.camera }, t);
+    const edges = edgesLayer(this, scene, t);
     this.routes = edges.routes;
+    this.comets = edges.comets > 0;
     return viewCard("workflows-canvas", t)
       .relative()
       .size_full()
@@ -1318,6 +1337,23 @@ export default class Workflows extends View {
 
   remember() {
     if (this.doc) this.cameras[this.doc.name] = this.camera;
+  }
+
+  animate(cx) {
+    const ms = this.glide || this.tidying ? FRAME_MS : this.comets ? COMET_MS : null;
+    if (ms === this.tickMs) return;
+    this.ticker?.cancel?.();
+    this.ticker = null;
+    this.tickMs = ms;
+    if (ms) this.ticker = cx.timer.every(ms, (cx) => window()?.visible !== false && cx.notify());
+  }
+
+  glideTo(camera, cx = null) {
+    const from = this.lastScene?.camera ?? this.camera ?? camera;
+    this.camera = camera;
+    this.remember();
+    this.glide = { from, start: Date.now() };
+    cx?.notify();
   }
 
   setCamera(camera, cx) {
@@ -1734,21 +1770,22 @@ export default class Workflows extends View {
   }
 
   fitView(cx) {
-    if (this.lastScene) this.setCamera(fit(this.lastScene.box, this.viewport), cx);
+    if (this.lastScene) this.glideTo(fit(this.lastScene.box, this.viewport), cx);
   }
 
   centerOn(id, scene) {
     const place = scene.places[id];
     const camera = this.camera ?? scene.camera;
     const z = Math.max(camera.z, 0.75);
-    this.camera = { z, x: this.viewport.width / 2 - (place.x + NODE_W / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z };
+    this.glideTo({ z, x: this.viewport.width / 2 - (place.x + NODE_W / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z });
     this.select([id]);
-    this.remember();
   }
 
   tidyUp(cx) {
     if (!this.lastScene) return;
+    const from = this.lastScene.places;
     this.commit(placeAll(this.doc.workflow, tidy(this.doc.workflow, this.lastScene.heights)), cx);
+    if (this.doc.workflow !== this.lastScene.workflow) this.tidying = { from, start: Date.now(), workflow: this.doc.workflow };
     cx.spawn(async (cx) => {
       await cx.sleep(0);
       this.fitView(cx);
@@ -1766,7 +1803,7 @@ export default class Workflows extends View {
     if (!box) return;
     const z = zoomOf();
     const point = { x: (event.position.x - box.x) / z, y: (event.position.y - box.y) / z };
-    this.setCamera(fromMinimap(point, map, this.viewport, this.camera ?? this.lastScene.camera), cx);
+    this.glideTo(fromMinimap(point, map, this.viewport, this.camera ?? this.lastScene.camera), cx);
   }
 
   setTool(tool, cx) {

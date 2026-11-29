@@ -99,10 +99,14 @@ export function makeCx(extra: Record<string, unknown> = {}) {
     stopped: 0,
     clipboard: [] as string[],
     ticks: [] as Handler[],
+    tasks: [] as { ms: number; cancelled: boolean; cancel: () => void }[],
     afters: [] as Handler[],
     timer: {
-      every(_ms: number, work: Handler) {
+      every(ms: number, work: Handler) {
         cx.ticks.push(work);
+        const task = { ms, cancelled: false, cancel: () => (task.cancelled = true) };
+        cx.tasks.push(task);
+        return task;
       },
       after(_ms: number, work: Handler) {
         cx.afters.push(work);

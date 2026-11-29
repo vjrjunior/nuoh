@@ -398,18 +398,6 @@
 
 ## Workflows
 
-### Animate the canvas
-
-**What:** The camera glides to a step (Fit, Find, the band's "Waiting at ship"), Tidy moves the nodes to their new places, and a bright dot travels along a connection while data goes through it.
-
-**Why:** Jumps lose the eye's place; motion shows where things went.
-
-**Context:** Herdr animates natively with `.transition(...)` and `.loop(...)`, never with a timer. The camera is a position on every node, so a glide is a transition on the layer that holds them, which today has none: the nodes would move into one layer with its own offset.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Keep a node's past results
 
 **What:** A strip under a node's result with its results from earlier runs, and "Use these settings", which puts back the task and agent that produced one.
