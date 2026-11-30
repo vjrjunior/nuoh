@@ -328,20 +328,6 @@
 **Priority:** P2
 **Depends on:** Nothing
 
-## Verify
-
-### Confirm comeback after a real reboot
-
-**What:** Ready to check: the Mac restarted on 2026-11-26. Confirm that each Claude Code that was running came back on its conversation, that the toast listed them, and that `~/.claude/sessions/` matches the resumed sessions.
-
-**Why:** The resume was tested by writing a note from another boot by hand. Only a real restart proves the boot check and the wait for recovered shells.
-
-**Context:** Claudes running before `comeback` was installed have no note and won't come back. `hc get <t> --json` shows each terminal's `comeback` label, whose `boot` should now be the new boot's.
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** Nothing
-
 ## Previews
 
 ### A preview template, then a preview.png for each mod
