@@ -1,6 +1,6 @@
 # kit/
 
-`kit.js` is the UI kit every mod in this repo draws with: its tokens (`CONTROL`, `TEXT`, `RADIUS`, `ICON_SIZE`, `CARD_HEADER`, `MENU_ITEM`), its components (`divider`, `popover` (the raised surface of menus and drawers), `button`, `iconButton`, `segment`, `tag`, `chip`, `statusChip`, `pill`, `input`, `menuItem`, `menuHead`, `paneTile`, `cardHeader`, `avatar`, `programIcon`, `viewTile`, `viewCard`, the step parts `stepNode`, `timelineStep`, `stepCard`, `detailLine`, `checkRow`, `nextStep`, `releaseCard`, `laneRow`, `profile`, `emptyState`, `lastClick`, the view parts `statCard`, `cardLink`, `needRow`, `flightRow`, `prRow`, `taskRow`, `logLine`, `segmentGroup`, the board's `columnHead`, `taskCard`, `meta`, `sheet`, `sheetBar`, `spaceCard`, and the Workflows canvas's `nodeShell`, `nodeField`, `textareaField`, `nodeResult` (with its `back` link and its `image` and `file` rows, `NODE_IMAGE_H`), `historyStrip`, `templateChip`, `refMenu` (with `REF_MENU` and `refMenuHeight`), `nodeButton`, `branchRow`, `nodeCheck`, `agentPicker`, `port` (shaped by what it carries: text, image, file), `edgeLook` (with `EDGE`), `edgeBadge`, `refusal`, `nodeToolbar`, `selectionToolbar`, `groupBox`, `lockNotice`, `stickyNote`, `noteToolbar` (with `noteTone` and `NOTE_TOOLS`), `canvasBar`, `zoomBar`, `minimap`, `runPill`, `addNodeMenu`, the run popup's `trustNotice` and `worktreeRow`, and for triggers and outputs `nodeHead`, `triggerLine`, `nodeSegment`, `nodeToggle`, `spacePicker`) and the SVG icons in `icons/`. The extras' mods draw with it too: an extra has no kit of its own.
+`kit.js` is the UI kit every mod in this repo draws with: its tokens (`CONTROL`, `TEXT`, `RADIUS`, `ICON_SIZE`, `CARD_HEADER`, `MENU_ITEM`), its components and the SVG icons in `icons/`. Its exports are the list of components, and the gallery, `mods/kit/main.js`, draws every one of them and every icon. The extras' mods draw with it too: an extra has no kit of its own.
 
 ## Rules
 
@@ -24,8 +24,4 @@
 
 ## Gallery
 
-`nuoh-kit` shows every component and icon. Open it beside the focused terminal:
-
-```sh
-herdr-app do pane.split --direction right --mod nuoh-kit
-```
+`nuoh-kit` shows every component and icon: `herdr-app do pane.split --direction right --mod nuoh-kit` opens it beside the focused terminal.
