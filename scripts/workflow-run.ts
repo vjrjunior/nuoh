@@ -1,22 +1,15 @@
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   activeIn,
-  agentMessage,
   agentRoot,
-  agentTerminal,
   branchName,
   cap,
-  commentPath,
   ENTRIES,
   current,
   epochOf,
-  evaluate,
   FINAL,
-  fill,
   graphOf,
-  givenPath,
-  givesOf,
   folderOfKey,
   isRepoKey,
   isWorkflowKey,
@@ -31,16 +24,12 @@ import {
   loopsExhausted,
   loopsTaken,
   MAX_PARALLEL,
-  nodeInputs,
   nodeKind,
   parseWorkflow,
-  readAnswer,
   readyNodes,
   resolveInputs,
-  retryMessage,
   reuseFor,
   runSummary,
-  scopeOf,
   takeLoop,
   waitingAt,
   warnings,
@@ -48,6 +37,15 @@ import {
 } from "../lib/workflow.js";
 import { expandHome } from "../lib/paths.js";
 import { writeAtomic } from "./files";
+import { agent } from "./workflow-steps/agent";
+import { approval } from "./workflow-steps/approval";
+import { command } from "./workflow-steps/command";
+import { comment } from "./workflow-steps/comment";
+import { condition } from "./workflow-steps/condition";
+import { notify } from "./workflow-steps/notify";
+import { POLL_MS, type Step, Stopped } from "./workflow-steps/step";
+import { trigger } from "./workflow-steps/trigger";
+import { write } from "./workflow-steps/write";
 
 export type Dirs = { workflows: string; runs: string };
 export type Status = "idle" | "working" | "blocked" | "done" | "error";
@@ -127,16 +125,8 @@ export type Run = {
   error?: string;
 };
 
-export const READY_MS = 120_000;
-export const POLL_MS = 1000;
-export const SCREEN_MS = 5000;
 export const RENAME_TRIES = 10;
-export const COMMENT_MS = 60_000;
-export type Notice = { id: string; title: string; body: string; level: string; node: string; at: number };
-const TRUST = /trust (this|the files in this) folder|do you trust/i;
 const STOP_LINES = ["s", "stop"];
-
-class Stopped extends Error {}
 
 export class Busy extends Error {}
 
@@ -302,10 +292,6 @@ async function spaceAt(io: Io, folder: string): Promise<Space> {
   const id = made?.space;
   if (!id) throw new Error(`could not open a space in ${folder}`);
   return { id, name: folder.split("/").pop() ?? folder, folder, machine: null };
-}
-
-export function eventText(event: Record<string, unknown> | undefined): Record<string, string> {
-  return Object.fromEntries(Object.entries(event ?? {}).map(([key, value]) => [key, typeof value === "string" ? value : JSON.stringify(value)]));
 }
 
 export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<string, string>, options: StartOptions = {}): Promise<Run> {
@@ -566,41 +552,18 @@ function capEvent(event: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === "string" ? cap(value) : value]));
 }
 
-export function noticesFile(dir: string): string {
-  return join(dir, "notices.json");
-}
-
-export function readNotices(dir: string): Notice[] {
-  try {
-    const value = JSON.parse(readFileSync(noticesFile(dir), "utf8"));
-    return Array.isArray(value) ? value : [];
-  } catch {
-    return [];
-  }
-}
-
-function lastLine(text: string): string {
-  return (
-    text
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .at(-1) ?? ""
-  );
-}
-
-export class Runner {
-  private run: Run;
-  private graph: any;
+export class Runner implements Step {
+  run: Run;
+  graph: any;
   private tasks = new Map<string, Promise<void>>();
-  private gates = new Map<string, (decision: string) => void>();
-  private stopping: string | null = null;
+  gates = new Map<string, (decision: string) => void>();
+  stopping: string | null = null;
   private failure: string | null = null;
   private closed = false;
   private shownStatus: string | null = null;
 
   constructor(
-    private io: Io,
+    public io: Io,
     private dirs: Dirs,
     id: string,
   ) {
@@ -610,19 +573,19 @@ export class Runner {
     this.graph = graphOf(this.run.definition);
   }
 
-  private save(): void {
+  save(): void {
     if (!this.closed) saveRun(this.dirs, this.run);
   }
 
-  private log(text: string): void {
+  log(text: string): void {
     this.io.print(text);
   }
 
-  private now(): number {
+  now(): number {
     return this.io.now();
   }
 
-  private async live(address: string): Promise<boolean> {
+  async live(address: string): Promise<boolean> {
     return (await this.io.get(address))?.state === "live";
   }
 
@@ -647,7 +610,7 @@ export class Runner {
     }
   }
 
-  private status(): void {
+  status(): void {
     const waiting = this.gates.size > 0;
     const next = waiting ? "approval" : "running";
     if (this.run.status !== next) {
@@ -766,11 +729,7 @@ export class Runner {
     if (ENTRIES.includes(kind ?? "")) {
       const fired = (this.run.trigger ?? this.graph.start) === id;
       const record = this.record(id, fired ? "done" : "skipped");
-      if (fired && kind === "start") record.output = Object.entries(this.run.inputs).map(([name, value]) => `${name}: ${value}`).join("\n");
-      else if (fired) {
-        record.fields = eventText(this.run.event);
-        record.output = kind === "webhook" ? String(record.fields.body ?? "") : Object.entries(record.fields).map(([name, value]) => `${name}: ${value}`).join("\n");
-      }
+      if (fired) trigger(this, kind, record);
       record.ended = this.now();
       if (fired) this.log(`> ${id}`);
       this.save();
@@ -780,9 +739,7 @@ export class Runner {
     if (kind === "condition") {
       const record = this.record(id, "done");
       try {
-        const yes = evaluate(node.condition, scopeOf(this.run));
-        record.output = yes ? "yes" : "no";
-        record.fields = { branch: record.output };
+        condition(this, node, record);
         record.ended = this.now();
         this.log(`> ${id}: ${record.output}`);
         this.save();
@@ -806,16 +763,16 @@ export class Runner {
     const kind = nodeKind(node);
     const work =
       kind === "run"
-        ? this.command(node, record)
+        ? command(this, node, record)
         : kind === "approve"
-          ? this.approval(node, record)
+          ? approval(this, node, record)
           : kind === "notify"
-            ? this.notify(node, record)
+            ? notify(this, node, record)
             : kind === "write"
-              ? this.write(node, record)
+              ? write(this, node, record)
               : kind === "comment"
-                ? this.comment(node, record)
-                : this.agent(node, record);
+                ? comment(this, node, record)
+                : agent(this, node, record);
     const task = work
       .then(() => {
         if (this.closed) return;
@@ -891,235 +848,6 @@ export class Runner {
     this.log("Press Enter to close.");
     await this.io.enter();
     return run;
-  }
-
-  private file(node: any, record: Record_, extension: string): string {
-    return join(this.run.dir, `${node.id}-${record.attempt}.${extension}`);
-  }
-
-  private cwd(node: any): string {
-    return expandHome(node.cwd ? fill(node.cwd, scopeOf(this.run)) : this.run.folder, this.io.home());
-  }
-
-  private check(): void {
-    if (this.stopping) throw new Stopped(this.stopping);
-  }
-
-  private async command(node: any, record: Record_): Promise<void> {
-    const scope = scopeOf(this.run);
-    const argv = node.run.map((part: string) => fill(part, scope));
-    this.log(`  $ ${argv.join(" ")}`);
-    const result = await this.io.spawn(argv, this.cwd(node), node.timeout ? node.timeout * 1000 : null);
-    const file = this.file(node, record, "log");
-    writeFileSync(file, result.output);
-    record.file = file;
-    record.output = cap(result.output);
-    record.exit = result.exit;
-    if (result.exit !== 0 && !node.allowFail) throw new Error(`${argv.join(" ")} exited with ${result.exit}`);
-    const gives = givesOf(node);
-    if (gives === "text") return;
-    const last = result.output.trim().split("\n").at(-1) ?? "";
-    const given = this.given(node, last, gives);
-    if (!given.ok) throw new Error(`${node.id} gave no usable ${gives}: ${given.error}`);
-    this.keep(node, record, gives, given.path);
-  }
-
-  private given(node: any, text: string, gives: string): { ok: true; path: string } | { ok: false; error: string } {
-    const found = givenPath(text, this.cwd(node), gives, this.io.home());
-    if (!found.ok) return found;
-    if (!existsSync(found.path)) return { ok: false, error: `${found.path} isn't there` };
-    return found;
-  }
-
-  private keep(node: any, record: Record_, gives: string, path: string): void {
-    record.gives = gives;
-    record.output = path;
-    if (gives !== "image") return;
-    const ext = path.split(".").pop()!.toLowerCase();
-    const image = `data/nuoh-workflows/${this.run.id}/${node.id}.${ext}`;
-    try {
-      mkdirSync(dirname(join(this.io.appHome(), image)), { recursive: true });
-      copyFileSync(path, join(this.io.appHome(), image));
-      record.image = image;
-    } catch (error) {
-      this.log(`  ${node.id}: no thumbnail: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  private async notify(node: any, record: Record_): Promise<void> {
-    const scope = scopeOf(this.run);
-    const notice: Notice = {
-      id: `${this.run.id}:${node.id}:${record.attempt}:${record.epoch}`,
-      title: fill(node.title ?? "", scope).trim() || (this.run.definition.title ?? this.run.workflow),
-      body: fill(node.notify, scope).trim(),
-      level: node.level ?? "info",
-      node: node.id,
-      at: this.now(),
-    };
-    const file = noticesFile(this.run.dir);
-    writeAtomic(file, `${JSON.stringify([...readNotices(this.run.dir), notice], null, 2)}\n`);
-    this.log(`  ${node.id}: ${notice.title}: ${notice.body.split("\n")[0]}`);
-    record.output = notice.body;
-  }
-
-  private async write(node: any, record: Record_): Promise<void> {
-    const scope = scopeOf(this.run);
-    const home = resolve(this.io.home());
-    const path = resolve(expandHome(fill(node.write, scope).trim(), home));
-    if (!path.startsWith(home + sep)) throw new Error(`${path} is not in the home folder`);
-    const text = fill(node.text ?? "", scope);
-    const incoming = text.trim() ? null : nodeInputs(this.graph, this.run, node.id).find((input) => input.gives === "file");
-    mkdirSync(dirname(path), { recursive: true });
-    if (incoming) {
-      if (node.mode === "append") appendFileSync(path, readFileSync(incoming.output));
-      else copyFileSync(incoming.output, path);
-    } else if (node.mode === "append") appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
-    else writeFileSync(path, text);
-    this.log(`  ${node.mode === "append" ? "added to" : "wrote"} ${path}`);
-    record.file = path;
-    record.output = path;
-  }
-
-  private async comment(node: any, record: Record_): Promise<void> {
-    const scope = scopeOf(this.run);
-    const on = fill(node.on, scope).trim();
-    const text = fill(node.text, scope);
-    let argv: string[];
-    let cwd = this.run.folder;
-    if (node.comment === "github") {
-      const path = commentPath(on);
-      if (!path) throw new Error(`"${on}" is not an issue or pull request number, or its URL`);
-      argv = ["gh", "api", path, "-F", "body=@-", "--jq", ".html_url"];
-    } else {
-      const targets = await this.io.targets();
-      const target = targets.find((one) => one.name === node.comment);
-      if (!target) throw new Error(`there is no comment target "${node.comment}": the targets are ${targets.map((one) => one.name).join(", ")}`);
-      argv = target.argv.map((part) => part.replaceAll("{{on}}", on));
-      if (target.dir) cwd = target.dir;
-    }
-    this.log(`  comment on ${on} (${node.comment})`);
-    const result = await this.io.spawn(argv, cwd, COMMENT_MS, text);
-    const file = this.file(node, record, "log");
-    writeFileSync(file, result.output);
-    record.file = file;
-    if (result.exit !== 0) throw new Error(`${argv[0]} exited with ${result.exit}${lastLine(result.output) ? `: ${lastLine(result.output)}` : ""}`);
-    record.output = lastLine(result.output) || "Commented";
-  }
-
-  private async approval(node: any, record: Record_): Promise<void> {
-    const scope = scopeOf(this.run);
-    record.status = "approval";
-    this.save();
-    this.log(`  ${node.id}: ${fill(node.approve, scope)}`);
-    if (node.show) this.log(fill(node.show, scope));
-    this.log(this.gates.size ? `  Type a ${node.id} to approve or r ${node.id} to reject, then Enter.` : "  Type a to approve or r to reject, then Enter.");
-    const answer = await new Promise<string>((resolve) => {
-      this.gates.set(node.id, resolve);
-      this.status();
-    });
-    this.gates.delete(node.id);
-    if (answer === "reject") throw new Stopped("rejected");
-    record.status = "running";
-    record.output = "approved";
-    this.status();
-  }
-
-  private async agent(node: any, record: Record_): Promise<void> {
-    const run = this.run;
-    const scope = scopeOf(run);
-    const limit = node.timeout ? { at: this.now() + node.timeout * 1000, seconds: node.timeout } : null;
-    if (!record.sent) {
-      let terminal: string | null;
-      if (node.continue) {
-        terminal = agentTerminal(run, run.definition, node.continue);
-        if (!terminal || !(await this.live(terminal))) throw new Error(`the agent of ${node.continue} is gone`);
-      } else {
-        terminal = await this.io.start({
-          argv: node.agent,
-          cwd: this.cwd(node),
-          labels: { "herdr.space": run.space, ...(run.tab ? { "herdr.tab": run.tab } : {}), [RUN_LABEL]: `${run.id}:${node.id}` },
-          child: true,
-        });
-        record.terminal = terminal;
-        this.save();
-        this.log(`  ${node.agent.join(" ")} in ${terminal}`);
-        await this.ready(terminal);
-      }
-      record.terminal = terminal;
-      record.file = this.file(node, record, node.answer ? "json" : "md");
-      rmSync(record.file, { force: true });
-      record.turn = (await this.io.get(terminal))?.turn ?? 0;
-      const message = agentMessage({ title: run.definition.title ?? run.workflow, step: node.id, task: fill(node.task, scope), file: record.file, answer: node.answer, gives: givesOf(node), inputs: nodeInputs(this.graph, run, node.id) });
-      await this.io.send(terminal, message);
-      record.sent = true;
-      this.save();
-    }
-    const terminal = record.terminal as string;
-    const file = record.file as string;
-    await this.settle(terminal, record.turn ?? 0, limit);
-    let answer = this.answer(node, file);
-    if (!answer.ok) {
-      this.log(`  ${node.id}: ${answer.error ?? "no answer yet"}; asking once more`);
-      const turn = (await this.io.get(terminal))?.turn ?? 0;
-      await this.io.send(terminal, retryMessage({ file, answer: node.answer, error: answer.error, gives: givesOf(node) }));
-      await this.settle(terminal, turn, limit);
-      answer = this.answer(node, file);
-    }
-    if (!answer.ok) {
-      const tail = (await this.io.screen(terminal, 40)).trim();
-      throw new Error(`${node.id} wrote no usable answer${answer.error ? ` (${answer.error})` : ""}${tail ? `\n${tail}` : ""}`);
-    }
-    record.output = cap(answer.text);
-    if (answer.fields) record.fields = answer.fields;
-    if (answer.path) this.keep(node, record, givesOf(node), answer.path);
-  }
-
-  private answer(node: any, file: string): { ok: boolean; text: string; fields?: Record<string, unknown>; error?: string; path?: string } {
-    if (!existsSync(file)) return { ok: false, text: "" };
-    const text = readFileSync(file, "utf8");
-    const gives = givesOf(node);
-    if (gives !== "text") {
-      const given = this.given(node, text, gives);
-      return given.ok ? { ok: true, text: given.path, path: given.path } : { ok: false, text, error: given.error };
-    }
-    if (!node.answer) return text.trim() ? { ok: true, text } : { ok: false, text };
-    const read = readAnswer(text, node.answer);
-    return read.ok ? { ok: true, text, fields: read.fields } : { ok: false, text, error: read.error };
-  }
-
-  private async ready(terminal: string): Promise<void> {
-    const since = this.now();
-    let looked = -Infinity;
-    for (;;) {
-      this.check();
-      const info = await this.io.get(terminal);
-      if (!info || info.state !== "live") throw new Error(`the agent in ${terminal} exited before it was ready\n${(await this.io.screen(terminal, 20)).trim()}`);
-      if (info.reported && info.status === "idle") return;
-      if (this.now() - looked >= SCREEN_MS) {
-        looked = this.now();
-        if (TRUST.test(await this.io.screen(terminal, 40))) throw new Error(`the agent in ${terminal} asks whether to trust ${this.run.folder}: answer it there, then retry`);
-      }
-      if (this.now() - since > READY_MS) throw new Error(`the agent in ${terminal} never reported ready: agent steps are for agents`);
-      await this.io.sleep(POLL_MS);
-    }
-  }
-
-  private async settle(terminal: string, before: number, limit: { at: number; seconds: number } | null): Promise<void> {
-    let told = false;
-    for (;;) {
-      this.check();
-      if (limit && this.now() > limit.at) throw new Error(`timed out after ${limit.seconds}s`);
-      const info = await this.io.get(terminal);
-      if (!info || info.state !== "live") throw new Error(`the agent in ${terminal} exited`);
-      if (info.turn > before && (info.status === "idle" || info.status === "done")) {
-        if (await this.io.waitChildren(terminal)) return;
-        continue;
-      }
-      if (info.status === "blocked" && !told) this.log(`  the agent in ${terminal} waits for you`);
-      told = info.status === "blocked";
-      if (info.status === "working") await this.io.waitTurn(terminal);
-      else await this.io.sleep(POLL_MS);
-    }
   }
 }
 
