@@ -1,8 +1,11 @@
+import { kit } from "../recipes/kit";
+import { PREFIX } from "../recipes/recipe";
+
 export type Entries = Record<string, unknown>;
 export type Merged = { text: string | null; owned: Entries; warning?: string };
 
 const PROGRAMS: Entries = {
-  workflow: { name: "Workflow", icon: "mods/nuoh-kit/icons/route.svg", tint: true },
+  workflow: { name: "Workflow", icon: `mods/${PREFIX}${kit.name}/icons/route.svg`, tint: true },
 };
 
 function isTable(value: unknown): value is Record<string, unknown> {
