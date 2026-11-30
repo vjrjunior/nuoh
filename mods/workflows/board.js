@@ -23,6 +23,7 @@ import {
   NODE_WIDTH,
   noteTone,
   noteToolbar,
+  popover,
   nodeButton,
   nodeField,
   nodeResult,
@@ -89,10 +90,6 @@ const MODES = [
   { id: "replace", label: "Replace" },
   { id: "append", label: "Append" },
 ];
-
-function card(el, t) {
-  return el.rounded(10).bg(t.raised).border_1().border_color(t.foreground + "1F").shadow_lg();
-}
 
 function screenSegments(segments, camera) {
   return segments.map((seg) => ({
@@ -740,7 +737,7 @@ function menuBox(id, at, viewport, width, height, child) {
 }
 
 function listBox(t, width, items, empty) {
-  return card(v_flex().w(width).p(4).gap(1), t).children(items.length ? items : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child(empty)]);
+  return popover(v_flex().w(width).p(4).gap(1), t).children(items.length ? items : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child(empty)]);
 }
 
 function matches(node, query) {
@@ -773,7 +770,7 @@ export function menuLayer(view, scene, t) {
   }
   if (menu.kind === "align") {
     const items = ALIGN.map((entry) => menuItem(`workflows-align-${entry.id}`, { icon: entry.icon, label: entry.label, onClick: (cx) => view.align(entry.id, cx) }, t));
-    return menuBox("workflows-align-menu", anchor, scene.viewport, ALIGN_W, 16 + ALIGN.length * 30, card(v_flex().w(ALIGN_W).p(6).gap(2), t).children(items));
+    return menuBox("workflows-align-menu", anchor, scene.viewport, ALIGN_W, 16 + ALIGN.length * 30, popover(v_flex().w(ALIGN_W).p(6).gap(2), t).children(items));
   }
   if (menu.kind === "find") {
     const query = (view.findState.value() ?? "").trim().toLowerCase();
@@ -785,7 +782,7 @@ export function menuLayer(view, scene, t) {
       scene.viewport,
       MENU_W,
       300,
-      card(v_flex().w(MENU_W).p(6).gap(4), t)
+      popover(v_flex().w(MENU_W).p(6).gap(4), t)
         .child(input(view.findState, t, { kind: "search", height: 30 }))
         .child(v_flex().gap(1).children(items.length ? items : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child("No step matches")])),
     );
@@ -832,7 +829,7 @@ export function menuLayer(view, scene, t) {
       scene.viewport,
       320,
       150,
-      card(v_flex().w(320).p(10).gap(6), t)
+      popover(v_flex().w(320).p(10).gap(6), t)
         .child(heading("Answer fields", t))
         .child(div().text_size(TEXT.sm).text_color(t.unknown).child("name: type, … with text, number, boolean or a|b|c, and ? when optional. Empty for a plain answer."))
         .child(input(view.answerState, t, { height: 30, font: MONO }))
@@ -1020,7 +1017,7 @@ export function drawerLayer(view, scene, t) {
     const look = RUN_LOOK[status] ?? RUN_LOOK.running;
     return taskRow(`workflows-run-${one.id}`, { ring: toneColor(look.tone, t), title: `#${one.number} · ${look.label}`, code: view.spaceName(one.space), meta: [one.worktree?.branch, startedBy(one), runLine(one, status, scene.now)].filter(Boolean).join(" · "), hovered: one.id === scene.run?.id, onClick: () => view.chooseRun(one.id) }, t);
   });
-  return card(v_flex().id("workflows-drawer").absolute().top(12).right(12).bottom(12).w(300), t)
+  return popover(v_flex().id("workflows-drawer").absolute().top(12).right(12).bottom(12).w(300), t)
     .rounded(14)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_scroll_wheel((_e, cx) => cx.stop_propagation())

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, divider, popover, trustNotice, worktreeRow, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -450,6 +450,23 @@ export default class Kit extends View {
       .child(section("board", "Board and sheet", t).child(board))
       .child(section("menu-items", "Menu items", t).child(menuItems))
       .child(section("workflows-canvas", "Workflows canvas", t).child(this.canvasParts(t, noop)))
+      .child(
+        section("surfaces", "Surfaces", t).child(
+          popover(v_flex().id("kit-popover").w(260).p(10).gap(8), t)
+            .child(div().text_size(TEXT.base).text_color(t.foreground).child("A popover holds menus and drawers"))
+            .child(divider(t))
+            .child(div().text_size(TEXT.base).text_color(t.muted).child("A divider splits its parts")),
+        ),
+      )
+      .child(
+        section("run-popup", "Run popup", t).child(
+          v_flex()
+            .w(380)
+            .gap(12)
+            .child(trustNotice("kit-trust-notice", { title: "Written in nuoh, not by you", note: "Its agents and commands run as you. Read them before the first run:", lines: ["agent: claude", "run: bun test"], font: "JetBrains Mono" }, t))
+            .child(worktreeRow("kit-worktree-row", { label: "New worktree", branch: "flow/fix-login-3", font: "JetBrains Mono" }, t)),
+        ),
+      )
       .child(section("dots", "Dots", t).child(dots))
       .child(section("steps", "Steps", t).child(steps))
       .child(section("icons", "Icons", t).child(icons));

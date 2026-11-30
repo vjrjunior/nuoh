@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, click, type Node, own, svgs, texts, walk } from "./app-mocks";
 
-const { ICONS, historyStrip, refMenu, refMenuHeight, REF_MENU, templateChip, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
+const { ICONS, divider, popover, trustNotice, worktreeRow, historyStrip, refMenu, refMenuHeight, REF_MENU, templateChip, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
 
 const repo = join(import.meta.dir, "..");
 const t = new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }) as any;
@@ -806,4 +806,34 @@ test("the minimap draws a block per node and the view; the run pill takes its st
   expect(texts(runPill("r", { status: "done", number: 2 }, t))).toEqual(["Done", "#2"]);
   const menu = addNodeMenu("a", { groups: [{ label: "Steps", items: [{ id: "agent", icon: "bot", label: "Agent", note: "a task" }] }, { label: "Flow", items: [] }] }, t);
   expect(texts(menu)).toEqual(["STEPS", "Agent", "a task"]);
+});
+
+test("a divider is a 1 px line in a faint foreground", () => {
+  const line = divider(t) as Node;
+  expect(own(line, "h")).toEqual([[1]]);
+  expect(own(line, "bg")).toEqual([["t.foreground0A"]]);
+});
+
+test("a popover is a raised surface with 10 px corners, a faint line and a large shadow", async () => {
+  const { div } = await import("gpui-kit");
+  const surface = popover(div(), t) as Node;
+  expect(own(surface, "rounded")).toEqual([[10]]);
+  expect(own(surface, "bg")).toEqual([["t.raised"]]);
+  expect(own(surface, "border_color")).toEqual([["t.foreground1F"]]);
+  expect(own(surface, "shadow_lg")).toEqual([[]]);
+});
+
+test("the trust notice says who wrote the workflow and lists what it runs, in the given font", () => {
+  const notice = trustNotice("trust", { title: "Written in app, not by you", note: "Read them first:", lines: ["agent: claude", "run: bun test"], font: "Mono" }, t) as Node;
+  expect(texts(notice)).toEqual(["Written in app, not by you", "Read them first:", "agent: claude", "run: bun test"]);
+  expect(svgs(notice)).toEqual(["mods/kit/icons/circle-alert.svg"]);
+  expect(own(notice, "border_color")).toEqual([["t.accent59"]]);
+  expect(walk(notice).flatMap((n) => own(n, "font_family"))).toEqual([["Mono"], ["Mono"]]);
+});
+
+test("the worktree row shows the branch a run makes, after its label", () => {
+  const line = worktreeRow("tree", { label: "New worktree", branch: "flow/x-3" }, t) as Node;
+  expect(texts(line)).toEqual(["New worktree", "flow/x-3"]);
+  expect(svgs(line)).toEqual(["mods/kit/icons/git-branch.svg"]);
+  expect(own(line, "h")).toEqual([[28]]);
 });

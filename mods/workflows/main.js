@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, NODE_WIDTH, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
+import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, NODE_WIDTH, pill, runPill, TEXT, toneColor, trustNotice, viewCard, viewTile, worktreeRow } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { shortFolder } from "../../lib/paths.js";
 import { spaceColor } from "../../lib/space-colors.js";
@@ -2264,34 +2264,7 @@ export default class Workflows extends View {
           .gap(12)
           .overflow_y_scrollbar()
           .when(this.trust != null, (el) =>
-            el.child(
-              v_flex()
-                .id("workflows-run-trust")
-                .gap(8)
-                .p(12)
-                .rounded(10)
-                .bg(t.accent + "0F")
-                .border_1()
-                .border_color(t.accent + "59")
-                .child(
-                  h_flex()
-                    .gap(8)
-                    .items_center()
-                    .child(icon("circle-alert", { size: 14, color: t.accent }))
-                    .child(div().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(`Written in ${this.trust.repoName}, not by you`)),
-                )
-                .child(div().text_size(TEXT.base).text_color(t.muted).child("Its agents and commands run as you. Read them before the first run:"))
-                .child(
-                  v_flex()
-                    .p(8)
-                    .gap(2)
-                    .rounded(7)
-                    .bg(t.background)
-                    .border_1()
-                    .border_color(t.foreground + "14")
-                    .children(this.trust.lines.map((line) => div().text_size(TEXT.md).font_family(MONO).text_color(t.foreground).child(line))),
-                ),
-            ),
+            el.child(trustNotice("workflows-run-trust", { title: `Written in ${this.trust.repoName}, not by you`, note: "Its agents and commands run as you. Read them before the first run:", lines: this.trust.lines, font: MONO }, t)),
           )
           .children(
             this.inputs.map((one) =>
@@ -2314,23 +2287,7 @@ export default class Workflows extends View {
                   .children(local.map((space) => menuItem(`workflows-space-${space.id}`, { icon: "folder", label: space.name, check: space.id === this.space, onClick: (cx) => this.pickSpace(space.id, cx) }, t))),
               ),
           )
-          .when(this.worktree != null, (el) =>
-            el.child(
-              h_flex()
-                .id("workflows-run-worktree")
-                .h(28)
-                .px(10)
-                .gap(8)
-                .items_center()
-                .rounded(8)
-                .bg(t.foreground + "08")
-                .border_1()
-                .border_color(t.foreground + "14")
-                .child(icon("git-branch", { size: 13, color: t.muted }))
-                .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(this.worktree.label))
-                .child(div().min_w(0).truncate().text_size(TEXT.base).font_family(MONO).text_color(t.foreground).child(this.worktree.branch)),
-            ),
-          )
+          .when(this.worktree != null, (el) => el.child(worktreeRow("workflows-run-worktree", { label: this.worktree.label, branch: this.worktree.branch, font: MONO }, t)))
           .when(this.failure != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(this.failure)))
       )
       .child(

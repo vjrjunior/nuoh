@@ -463,7 +463,13 @@ export function heading(text, t, right) {
     .when(right != null, (el) => el.child(div().text_color(t.dim).child(String(right))));
 }
 
-const rule = (t) => div().h(1).flex_none().bg(t.foreground + "0A");
+export function divider(t) {
+  return div().h(1).flex_none().bg(t.foreground + "0A");
+}
+
+export function popover(el, t) {
+  return el.rounded(10).bg(t.raised).border_1().border_color(t.foreground + "1F").shadow_lg();
+}
 
 export function stepCard(t) {
   return v_flex().p(8).gap(4).rounded(RADIUS.panel).bg(t.surface).border_1().border_color(t.foreground + "0F");
@@ -471,7 +477,7 @@ export function stepCard(t) {
 
 export function detailLine(name, { detail, color, mark: kind }, t) {
   return v_flex()
-    .child(rule(t))
+    .child(divider(t))
     .child(
       h_flex()
         .h(26)
@@ -657,7 +663,7 @@ export function laneRow(id, { color, code, codeFont, title, badge = null, step, 
         )
         .when(action != null, (el) => el.child(action)),
     )
-    .when(!last, (el) => el.child(rule(t)));
+    .when(!last, (el) => el.child(divider(t)));
 }
 
 export function nextStep(id, { label, icon: iconName, disabled = false, loading = false, target, aside = null, note, onClick }, t) {
@@ -1170,15 +1176,7 @@ export function refMenu(id, { groups = [], index = 0, font = null, onPick }, t) 
       );
     }
   }
-  return v_flex()
-    .id(id)
-    .w(REF_MENU.width)
-    .p(6)
-    .rounded(10)
-    .bg(t.raised)
-    .border_1()
-    .border_color(t.foreground + "1F")
-    .shadow_lg()
+  return popover(v_flex().id(id).w(REF_MENU.width).p(6), t)
     .children(rows.length ? rows : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child("Nothing this step can use matches")])
     .child(div().w_full().h(1).my(4).bg(t.foreground + "0A"))
     .child(
@@ -1928,16 +1926,7 @@ export function menuHead(text, { icon: iconName = null } = {}, t) {
 }
 
 export function addNodeMenu(id, { search = null, groups = [] }, t) {
-  return v_flex()
-    .id(id)
-    .w(260)
-    .p(6)
-    .gap(4)
-    .rounded(10)
-    .bg(t.raised)
-    .border_1()
-    .border_color(t.foreground + "1F")
-    .shadow_lg()
+  return popover(v_flex().id(id).w(260).p(6).gap(4), t)
     .when(search != null, (el) => el.child(input(search, t, { kind: "search", height: 30 })))
     .children(
       groups
@@ -1950,4 +1939,49 @@ export function addNodeMenu(id, { search = null, groups = [] }, t) {
             .children(group.items.map((item) => menuItem(`${id}-${item.id}`, { icon: item.icon, label: item.label, detail: item.note, selected: item.selected, onClick: item.onClick }, t))),
         ),
     );
+}
+
+export function trustNotice(id, { title, note, lines = [], font = null }, t) {
+  return v_flex()
+    .id(id)
+    .gap(8)
+    .p(12)
+    .rounded(10)
+    .bg(t.accent + "0F")
+    .border_1()
+    .border_color(t.accent + "59")
+    .child(
+      h_flex()
+        .gap(8)
+        .items_center()
+        .child(icon("circle-alert", { size: 14, color: t.accent }))
+        .child(div().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(title)),
+    )
+    .child(div().text_size(TEXT.base).text_color(t.muted).child(note))
+    .child(
+      v_flex()
+        .p(8)
+        .gap(2)
+        .rounded(7)
+        .bg(t.background)
+        .border_1()
+        .border_color(t.foreground + "14")
+        .children(lines.map((line) => div().text_size(TEXT.md).when(font != null, (el) => el.font_family(font)).text_color(t.foreground).child(line))),
+    );
+}
+
+export function worktreeRow(id, { label, branch, font = null }, t) {
+  return h_flex()
+    .id(id)
+    .h(28)
+    .px(10)
+    .gap(8)
+    .items_center()
+    .rounded(8)
+    .bg(t.foreground + "08")
+    .border_1()
+    .border_color(t.foreground + "14")
+    .child(icon("git-branch", { size: 13, color: t.muted }))
+    .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(label))
+    .child(div().min_w(0).truncate().text_size(TEXT.base).when(font != null, (el) => el.font_family(font)).text_color(t.foreground).child(branch));
 }
