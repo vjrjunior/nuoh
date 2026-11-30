@@ -116,7 +116,7 @@ beforeEach(() => {
       sharedState[key] = value;
       return null;
     },
-    terminals: () => Object.entries(terminal).map(([address, found]) => ({ address, state: "live", labels: found.labels ?? {} })),
+    terminals: () => Object.entries(terminal).map(([address, found]) => ({ address, state: "live", labels: found.labels ?? {}, status_ms: found.status_ms ?? null })),
     home: () => home,
     agents: () => agentsNow,
     notify: (notice: Record<string, unknown>) => {
@@ -474,6 +474,11 @@ describe("a Claude stopped by its limit or a provider error", () => {
     terminal.t9.status = { app: "claude-code", state: status };
   }
 
+  function errorAgain(at: string) {
+    const entry = { type: "assistant", error: "server_error", isApiErrorMessage: true, message: { content: [{ type: "text", text: "API Error: The response stopped arriving." }] }, timestamp: at };
+    appendFileSync(transcript(), `${JSON.stringify(entry)}\n`);
+  }
+
   function limitIn(ms: number) {
     const entry = { type: "assistant", error: "rate_limit", isApiErrorMessage: true, message: { content: [{ type: "text", text: "You've hit your limit" }] }, quotaLimits: { resetsAt: Math.floor((Date.now() + ms) / 1000) }, timestamp: new Date().toISOString() };
     appendFileSync(transcript(), `${JSON.stringify(entry)}\n`);
@@ -547,14 +552,36 @@ describe("a Claude stopped by its limit or a provider error", () => {
     expect(sends()).toEqual([]);
     expect(stops()).toEqual({});
 
-    stoppedClaude("asleep");
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 3, status: "working" }];
     await view.stops(cx);
+    errorAgain("2026-11-30T11:00:00Z");
     stopNow();
     await view.stops(cx);
     expect(Object.keys(stops())).toEqual(["t9"]);
     agentsNow = [{ address: "t9", app: "claude-code", seq: 4, status: "working" }];
     await view.stops(cx);
     expect(stops()).toEqual({});
+  });
+
+  test("a turn shorter than the check still counts: a new status time while idle reads it, and the same error isn't offered twice", async () => {
+    stoppedClaude("limit");
+    terminal.t9.status_ms = 1000;
+    stopNow();
+    const view = newView();
+    await view.stops(cx);
+    expect(tails()).toEqual([]);
+    terminal.t9.status_ms = 2000;
+    await view.stops(cx);
+    expect(tails()).toHaveLength(1);
+    expect(notices).toHaveLength(1);
+    terminal.t9.status_ms = 3000;
+    await view.stops(cx);
+    expect(tails()).toHaveLength(2);
+    expect(notices).toHaveLength(1);
+    errorAgain("2026-11-30T11:00:00Z");
+    terminal.t9.status_ms = 4000;
+    await view.stops(cx);
+    expect(notices).toHaveLength(2);
   });
 
   test("the label continue=auto arms it without a click, and the toast says so", async () => {
@@ -587,6 +614,7 @@ describe("a Claude stopped by its limit or a provider error", () => {
     expect(sends()).toHaveLength(1);
     agentsNow = [{ address: "t9", app: "claude-code", seq: 5, status: "working" }];
     await view.stops(cx);
+    errorAgain("2026-11-30T11:00:00Z");
     stopNow();
     await view.stops(cx);
     expect(stops().t9?.armed).toBe(false);

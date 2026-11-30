@@ -144,8 +144,9 @@ export const CONTINUE_TRIES = 3;
 export const AUTO_GAP_MS = 10 * 60000;
 const STOPPED = new Set(["idle", "done"]);
 
-export function stoppedNow(before, now) {
-  return before !== undefined && STOPPED.has(now) && !STOPPED.has(before);
+export function stoppedNow(before, now, beforeAt = null, at = null) {
+  if (before === undefined || !STOPPED.has(now)) return false;
+  return !STOPPED.has(before) || (at != null && at !== beforeAt);
 }
 
 export function keepStops(stops, agents) {

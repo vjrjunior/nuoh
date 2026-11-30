@@ -62,6 +62,8 @@ export default class Comeback extends View {
     this.held = [];
     this.holding = false;
     this.statuses = {};
+    this.stoppedAt = {};
+    this.offered = {};
     this.autoSent = {};
     this.stopping = false;
     if (checking()) return;
@@ -268,13 +270,19 @@ export default class Comeback extends View {
     try {
       const now = Date.now();
       const listed = (agents() ?? []).filter((agent) => agent.app === "claude-code" && local(agent.address));
+      const times = new Map((terminals() ?? []).map((terminal) => [terminal.address, terminal.status_ms ?? null]));
       const found = [];
       for (const agent of listed) {
         const before = this.statuses[agent.address];
+        const beforeAt = this.stoppedAt[agent.address] ?? null;
+        const at = times.get(agent.address) ?? null;
         this.statuses[agent.address] = agent.status;
-        if (!stoppedNow(before, agent.status)) continue;
+        this.stoppedAt[agent.address] = at;
+        if (!stoppedNow(before, agent.status, beforeAt, at)) continue;
         const stop = await this.readStop(agent.address, now);
-        if (stop) found.push(stop);
+        if (!stop || this.offered[agent.address] === stop.at) continue;
+        this.offered[agent.address] = stop.at;
+        found.push(stop);
       }
       const held = shared(STOPS_KEY) ?? {};
       let next = keepStops(held, listed);

@@ -266,6 +266,14 @@ describe("stops", () => {
     expect(stoppedNow("idle", "working")).toBe(false);
   });
 
+  test("a new status time while stopped is a new stop too, so a turn shorter than the check isn't missed", () => {
+    expect(stoppedNow("idle", "idle", 1000, 2000)).toBe(true);
+    expect(stoppedNow("done", "idle", 1000, 1000)).toBe(false);
+    expect(stoppedNow("idle", "idle", 1000, null)).toBe(false);
+    expect(stoppedNow(undefined, "idle", null, 2000)).toBe(false);
+    expect(stoppedNow("idle", "working", 1000, 2000)).toBe(false);
+  });
+
   test("a stop stays while its Claude is listed and stopped", () => {
     const stops = { t1: { kind: "limit" }, t2: { kind: "provider" }, t3: { kind: "provider" } };
     expect(keepStops(stops, [{ address: "t1", status: "idle" }, { address: "t2", status: "working" }])).toEqual({ t1: { kind: "limit" } });
