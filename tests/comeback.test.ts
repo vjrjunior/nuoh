@@ -8,8 +8,10 @@ import {
   judge,
   keepArgs,
   lastLine,
+  looking,
   markTried,
   parseBoot,
+  passRecord,
   parseEtime,
   parseProcess,
   planPass,
@@ -192,7 +194,7 @@ describe("summary", () => {
       title: "Resumed 2 Claude conversations",
       body: "app / 1, web / 2",
       level: "success",
-      timeout: 5000,
+      timeout: 15000,
     });
   });
 
@@ -201,7 +203,7 @@ describe("summary", () => {
       title: "Resumed 1 of 2 Claude conversations",
       body: "Not resumed: web / 2: exited right away: Error",
       level: "warning",
-      timeout: 8000,
+      timeout: 600000,
     });
     expect(summary({ resumed: [], failed: [], skipped: [{ where: "web / 2", reason: "its folder is gone" }] }, false)?.title).toBe("Couldn't resume 1 Claude conversation");
   });
@@ -231,5 +233,19 @@ describe("the automatic pass", () => {
   test("a lost terminal with something else in front is skipped with a reason", () => {
     const busy = term({ foreground: { pid: 4000, argv: ["npm", "run", "dev"] } });
     expect(planPass([busy], { auto: true, boot, folderOk: () => true, transcriptOk: () => true, open: new Set() }).skipped.map((s) => s.reason)).toEqual(["something else is running there"]);
+  });
+});
+
+describe("the window", () => {
+  test("is looked at only while active and visible", () => {
+    expect(looking({ active: true, visible: true })).toBe(true);
+    expect(looking({ active: false, visible: true })).toBe(false);
+    expect(looking({ active: true, visible: false })).toBe(false);
+    expect(looking(null)).toBe(false);
+  });
+
+  test("a pass's record keeps what it did and no notification yet", () => {
+    const outcome = { resumed: ["app / 1"], failed: [], skipped: [{ where: "web / 2", reason: "its folder is gone" }] };
+    expect(passRecord(outcome, false, 42)).toEqual({ at: 42, manual: false, ...outcome, notified: null });
   });
 });

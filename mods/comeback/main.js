@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
-import { agents, terminals, exec, home, readTextFile, notify, nextCommand, shared, setShared, checking } from "herdr";
+import { agents, terminals, exec, home, readTextFile, notify, nextCommand, shared, setShared, checking, window } from "herdr";
 import { parseSession, resumeCommand } from "../../lib/claude.js";
 import {
   autoCandidate,
@@ -9,9 +9,11 @@ import {
   judge,
   keepArgs,
   lastLine,
+  looking,
   markTried,
   parseBoot,
   parseProcess,
+  passRecord,
   planPass,
   summary,
   triedNow,
@@ -25,6 +27,9 @@ const GAP = 150;
 const CONFIRM = 5000;
 const LEASE = 60000;
 const LEASE_KEY = "comeback.pass";
+const LAST_KEY = "comeback.last";
+const HOLD_EVERY = 2000;
+const HOLD_MAX = 12 * 60 * 60 * 1000;
 
 const local = (address) => typeof address === "string" && !address.includes("/");
 const sameNote = (a, b) =>
@@ -45,6 +50,8 @@ export default class Comeback extends View {
     this.checking = false;
     this.passing = false;
     this.boot = null;
+    this.held = [];
+    this.holding = false;
     if (checking()) return;
     cx.timer.every(CHECK, (cx) => cx.spawn(async (cx) => this.check(cx)));
     cx.spawn(async (cx) => this.startup(cx));
@@ -301,10 +308,44 @@ export default class Comeback extends View {
         }
       }
       const notice = summary(outcome, manual);
-      if (notice) notify(notice);
+      const record = passRecord(outcome, manual, Date.now());
+      if (notice && (manual || looking(window()))) {
+        notify(notice);
+        record.notified = record.at;
+      }
+      setShared(LAST_KEY, record);
+      if (notice && record.notified === null) this.hold(cx, notice, record.at);
     } finally {
       this.passing = false;
       this.release();
+    }
+  }
+
+  hold(cx, notice, at) {
+    this.held.push({ notice, at });
+    if (this.holding) return;
+    this.holding = true;
+    cx.spawn(async (cx) => {
+      try {
+        while (this.held.length > 0) {
+          await cx.sleep(HOLD_EVERY);
+          this.deliver(Date.now());
+        }
+      } finally {
+        this.holding = false;
+      }
+    });
+  }
+
+  deliver(now) {
+    if (!looking(window())) {
+      this.held = this.held.filter((one) => now - one.at < HOLD_MAX);
+      return;
+    }
+    for (const { notice, at } of this.held.splice(0)) {
+      notify(notice);
+      const last = shared(LAST_KEY);
+      if (last?.at === at) setShared(LAST_KEY, { ...last, notified: now });
     }
   }
 

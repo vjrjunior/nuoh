@@ -27,6 +27,7 @@ let down = false;
 let labelFails = false;
 let startOf: Record<string, string> = {};
 let dead = new Set<string>();
+let windowNow: { active: boolean; visible: boolean } | null = { active: true, visible: true };
 
 function session(pid: number, data: Record<string, unknown>) {
   mkdirSync(join(home, ".claude/sessions"), { recursive: true });
@@ -100,7 +101,9 @@ beforeEach(() => {
   labelFails = false;
   startOf = {};
   dead = new Set();
+  windowNow = { active: true, visible: true };
   Object.assign(herdr, {
+    window: () => windowNow,
     shared: (key: string) => sharedState[key],
     setShared: (key: string, value: unknown) => {
       sharedState[key] = value;
@@ -276,6 +279,81 @@ describe("resuming", () => {
   test("the automatic pass stays quiet with nothing to resume", async () => {
     await newView().pass(cx, false);
     expect(notices).toEqual([]);
+  });
+});
+
+describe("waiting for the person", () => {
+  const LAST = "comeback.last";
+
+  function holdingCx() {
+    const spawned: ((cx: unknown) => Promise<void>)[] = [];
+    let sleeps = 0;
+    const holder = makeCx({
+      spawn: (work: (cx: unknown) => Promise<void>) => void spawned.push(work),
+      sleep: async () => {
+        sleeps += 1;
+      },
+    });
+    return { holder, spawned, sleeps: () => sleeps };
+  }
+
+  test("an inactive window holds the automatic pass's toast", async () => {
+    lostTerminal("t8");
+    windowNow = { active: false, visible: true };
+    const view = newView();
+    const { holder, spawned } = holdingCx();
+    await view.pass(holder, false);
+    expect(notices).toEqual([]);
+    expect(spawned).toHaveLength(1);
+    view.deliver(Date.now());
+    windowNow = { active: true, visible: false };
+    view.deliver(Date.now());
+    expect(notices).toEqual([]);
+    expect(sharedState[LAST]).toMatchObject({ manual: false, resumed: ["app / 1"], notified: null });
+  });
+
+  test("the held toast goes out when the window is active and visible again, and the record says when", async () => {
+    lostTerminal("t8");
+    windowNow = { active: false, visible: false };
+    const view = newView();
+    const { holder, spawned } = holdingCx();
+    await view.pass(holder, false);
+    const at = (sharedState[LAST] as { at: number }).at;
+    windowNow = { active: true, visible: true };
+    await spawned[0]!(holder);
+    expect(notices).toEqual([expect.objectContaining({ title: "Resumed 1 Claude conversation", timeout: 15000 })]);
+    expect((sharedState[LAST] as { notified: number }).notified).toBeGreaterThanOrEqual(at);
+    view.deliver(Date.now());
+    expect(notices).toHaveLength(1);
+  });
+
+  test("a toast held for 12 hours is dropped", async () => {
+    lostTerminal("t8");
+    windowNow = { active: false, visible: true };
+    const view = newView();
+    const { holder } = holdingCx();
+    await view.pass(holder, false);
+    const at = (sharedState[LAST] as { at: number }).at;
+    view.deliver(at + 12 * 60 * 60 * 1000);
+    windowNow = { active: true, visible: true };
+    view.deliver(at + 12 * 60 * 60 * 1000 + 2000);
+    expect(notices).toEqual([]);
+  });
+
+  test("the manual pass posts at once, even with the window away", async () => {
+    windowNow = { active: false, visible: false };
+    const { holder, spawned } = holdingCx();
+    await newView().pass(holder, true);
+    expect(notices).toEqual([expect.objectContaining({ title: "No Claude conversation to resume", timeout: 3000 })]);
+    expect(spawned).toEqual([]);
+    expect(sharedState[LAST]).toMatchObject({ manual: true, resumed: [], failed: [], skipped: [] });
+    expect((sharedState[LAST] as { notified: number | null }).notified).not.toBeNull();
+  });
+
+  test("every pass writes comeback.last, a quiet one too", async () => {
+    await newView().pass(cx, false);
+    expect(sharedState[LAST]).toMatchObject({ manual: false, resumed: [], failed: [], skipped: [], notified: null });
+    expect(typeof (sharedState[LAST] as { at: number }).at).toBe("number");
   });
 });
 

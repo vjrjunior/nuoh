@@ -119,11 +119,23 @@ export function planPass(terminals, ctx) {
 
 const conversations = (count) => `${count} Claude conversation${count === 1 ? "" : "s"}`;
 
+export const NOTHING_MS = 3000;
+export const RESUMED_MS = 15000;
+export const WARNING_MS = 600000;
+
 export function summary({ resumed, failed, skipped }, manual) {
   const missed = [...failed, ...skipped];
   const total = resumed.length + missed.length;
-  if (total === 0) return manual ? { title: "No Claude conversation to resume", body: "No terminal lost its Claude.", level: "info", timeout: 3000 } : null;
-  if (missed.length === 0) return { title: `Resumed ${conversations(resumed.length)}`, body: resumed.join(", "), level: "success", timeout: 5000 };
+  if (total === 0) return manual ? { title: "No Claude conversation to resume", body: "No terminal lost its Claude.", level: "info", timeout: NOTHING_MS } : null;
+  if (missed.length === 0) return { title: `Resumed ${conversations(resumed.length)}`, body: resumed.join(", "), level: "success", timeout: RESUMED_MS };
   const title = resumed.length > 0 ? `Resumed ${resumed.length} of ${total} Claude conversations` : `Couldn't resume ${conversations(missed.length)}`;
-  return { title, body: `Not resumed: ${missed.map((item) => `${item.where}: ${item.reason}`).join("; ")}`, level: "warning", timeout: 8000 };
+  return { title, body: `Not resumed: ${missed.map((item) => `${item.where}: ${item.reason}`).join("; ")}`, level: "warning", timeout: WARNING_MS };
+}
+
+export function looking(win) {
+  return Boolean(win?.active && win?.visible);
+}
+
+export function passRecord({ resumed, failed, skipped }, manual, at) {
+  return { at, manual, resumed, failed, skipped, notified: null };
 }
