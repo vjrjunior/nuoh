@@ -89,10 +89,10 @@ function notices(run: string, list: Record<string, unknown>[]) {
   writeFileSync(join(runs, run, "notices.json"), JSON.stringify(list));
 }
 
-function start() {
+function start(given: Record<string, unknown> = {}) {
   const worker = new Worker();
   const cx = makeCx({ spawn: (work: (cx: unknown) => unknown) => work(cx), sleep: async () => {} });
-  worker.init({}, cx);
+  worker.init(given, cx);
   return Object.assign(worker, { cx });
 }
 
@@ -149,27 +149,35 @@ test("a second copy waits while the first holds the lease, and nothing runs duri
   expect(asked).toBe(0);
 });
 
-test("a schedule's slot starts a run with its time, after the worker writes down the slot", async () => {
-  workflow("brief", { id: "morning", schedule: { at: ["09:00"] } });
-  stored.set("schedule", JSON.stringify({ "brief/morning": { armed: Date.now() - 60_000, signature: "at:09:00|sun,mon,tue,wed,thu,fri,sat", last: null } }));
-  let keptFirst: unknown = null;
-  runAnswer = () => {
-    keptFirst = JSON.parse(stored.get("schedule") ?? "{}")["brief/morning"];
-    return { code: 0, stdout: "{}", stderr: "" };
-  };
-  const worker = start();
-  await flush();
-  worker.cx.ticks[0](worker.cx);
-  await flush();
-  expect(runs_()).toHaveLength(1);
-  const [run] = runs_();
-  expect(run.slice(0, 4)).toEqual(["run", "brief", "--trigger", "morning"]);
-  expect(JSON.parse(run[5])).toMatchObject({ missed: 0 });
-  expect((keptFirst as { last: number }).last).toBeGreaterThan(0);
-  worker.cx.ticks[0](worker.cx);
-  await flush();
-  expect(runs_()).toHaveLength(1);
-});
+for (const [hours, minutes, seconds] of [
+  [9, 0, 30],
+  [23, 59, 0],
+]) {
+  const time = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+  test(`a schedule's slot starts a run with its time, after the worker writes down the slot (clock at ${time}:${String(seconds).padStart(2, "0")})`, async () => {
+    const slot = new Date(2026, 10, 30, hours, minutes).getTime();
+    const now = slot + seconds * 1000;
+    workflow("brief", { id: "morning", schedule: { at: [time] } });
+    stored.set("schedule", JSON.stringify({ "brief/morning": { armed: slot, signature: `at:${time}|sun,mon,tue,wed,thu,fri,sat`, last: null } }));
+    let keptFirst: unknown = null;
+    runAnswer = () => {
+      keptFirst = JSON.parse(stored.get("schedule") ?? "{}")["brief/morning"];
+      return { code: 0, stdout: "{}", stderr: "" };
+    };
+    const worker = start({ now: () => now });
+    await flush();
+    worker.cx.ticks[0](worker.cx);
+    await flush();
+    expect(runs_()).toHaveLength(1);
+    const [run] = runs_();
+    expect(run.slice(0, 4)).toEqual(["run", "brief", "--trigger", "morning"]);
+    expect(JSON.parse(run[5])).toEqual({ time: `today ${time}`, missed: 0 });
+    expect((keptFirst as { last: number }).last).toBe(slot);
+    worker.cx.ticks[0](worker.cx);
+    await flush();
+    expect(runs_()).toHaveLength(1);
+  });
+}
 
 test("slots lost while Herdr was closed are counted as missed, told once and shown on the node", async () => {
   workflow("brief", { id: "morning", schedule: { every: "1h" } });

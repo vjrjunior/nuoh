@@ -61,7 +61,8 @@ export default class WorkflowWorker extends View {
     this.repo = own.repo ?? null;
     this.bun = own.bun ?? null;
     this.open = own.open ?? null;
-    this.me = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    this.now = typeof own.now === "function" ? own.now : () => Date.now();
+    this.me = `${this.now()}-${Math.random().toString(36).slice(2)}`;
     this.paths = null;
     this.watches = [];
     this.folders = new Map();
@@ -85,7 +86,7 @@ export default class WorkflowWorker extends View {
   }
 
   lease() {
-    const next = takeLease(load(LEASE_KEY, null), this.me, Date.now());
+    const next = takeLease(load(LEASE_KEY, null), this.me, this.now());
     if (next) keep(LEASE_KEY, next);
     return next != null;
   }
@@ -189,7 +190,7 @@ export default class WorkflowWorker extends View {
 
   async tick() {
     if (this.closed || !this.lease()) return;
-    const now = Date.now();
+    const now = this.now();
     const states = load(SCHEDULE_KEY, {});
     const kept = {};
     const fires = [];
@@ -220,7 +221,7 @@ export default class WorkflowWorker extends View {
     if (!changes.length || !watching.length || this.closed || !this.lease()) return;
     const labels = new Map((terminals() ?? []).map((terminal) => [terminal.address, terminal.labels ?? {}]));
     const cwds = new Map((panes() ?? []).map((pane) => [pane.pane, pane.cwd]));
-    const stamp = Date.now();
+    const stamp = this.now();
     for (const change of changes) {
       const cwd = cwds.get(change.agent.pane) ?? null;
       for (const trigger of watching) {
@@ -290,7 +291,7 @@ export default class WorkflowWorker extends View {
       return;
     }
     if (live.length) return;
-    this.listenerTried = Date.now();
+    this.listenerTried = this.now();
     const script = `${this.repo}/scripts/workflow.ts`;
     const argv = [this.bun, script, "listen", "--port", String(this.paths.port), "--workflows", this.paths.workflows, "--runs", this.paths.runs];
     await exec("hc", ["run", "--bg", "--no-parent", "--label", `${LISTENER}=${this.paths.port}`, "--", ...argv], { timeout: COMMAND_MS }).catch(() => null);
@@ -313,7 +314,7 @@ export default class WorkflowWorker extends View {
       } catch {}
     }
     const posted = load(POSTED_KEY, []);
-    const { show, late, old } = sortNotices(notices, posted, Date.now());
+    const { show, late, old } = sortNotices(notices, posted, this.now());
     const action = this.open ? { action: { name: "layout.select", args: this.open } } : {};
     for (const notice of show) notify({ title: notice.title, body: notice.body, level: notice.level, ...action });
     if (late.length) notify({ ...lateNotice(late), ...action });

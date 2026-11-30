@@ -395,15 +395,3 @@
 **Effort:** L
 **Priority:** P2
 **Depends on:** Nothing
-
-### Give the worker's schedule test a clock of its own
-
-**What:** Make `a schedule's slot starts a run with its time, after the worker writes down the slot` in `tests/workflow-worker-view.test.ts` independent of the time of day.
-
-**Why:** It uses the real clock with a 09:00 slot, and fails when `bun test` runs in the minute after 09:00, as it did on 2026-11-30, which blocks a commit at random.
-
-**Context:** The worker reads `Date.now()` in its ticks. Either hand it the clock, as Move tab's mover gets `now` from its `io`, or build the test's slot from the current time instead of 09:00.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** Nothing
