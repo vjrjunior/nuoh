@@ -22,7 +22,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 
 ## What you get
 
-- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the whole window between views: Search opens the command palette, Workspace is Herdr's window, a view an extra adds fills the window with its own mod, and Settings opens Herdr's Settings. The Workspace tile carries a dot in the most urgent agent's color, and a tab focused from elsewhere (a notification, `agent.next`) brings the Workspace back.
+- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the whole window between views: Search opens the command palette, Workspace is Herdr's window, Workflows its canvas, a view an extra adds fills the window with its own mod, and Settings opens Herdr's Settings. The Workspace tile carries a dot in the most urgent agent's color, and a tab focused from elsewhere (a notification, `agent.next`) brings the Workspace back.
 - **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the macOS window buttons over the rail, a button that folds the sidebar, the shown space with its branch, the tabs with `+` after them, the panel buttons in one group, and the space's machine, which opens Add machine.
 - **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with every worktree under it, open or closed, as a graph or as blocks. Gather repositories and spaces into folders with a name and a color, fold them, and pin a repository, a space or a folder to the top.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row: its space, its program, a `Needs you`, `Working` or `Done` chip, how long it has been in that state, and its title. Pins and sub-agents work as in Herdr's list.

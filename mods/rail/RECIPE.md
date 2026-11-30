@@ -1,22 +1,22 @@
 # Rail
 
-The `nuoh` layout's rail: a column of icons on the window's left edge that swaps the whole window between views. Search opens the command palette, Workspace shows Herdr's window in nuoh's frame (Spaces, Agents, tabs, panels), a view an extra adds shows its own mod full size, and Settings opens Herdr's Settings. The Workspace tile carries the most urgent agent's status, `cmd-shift-j` goes to the next agent waiting on the person, and focusing a tab from anywhere else brings the Workspace back.
+The `nuoh` layout's rail: a column of icons on the window's left edge that swaps the whole window between views. Search opens the command palette, Workspace shows Herdr's window in nuoh's frame (Spaces, Agents, tabs, panels), [Workflows](../workflows/RECIPE.md) shows the workflows canvas, a view an extra adds shows its own mod full size, and Settings opens Herdr's Settings. The Workspace tile carries the most urgent agent's status, `cmd-shift-j` goes to the next agent waiting on the person, and focusing a tab from anywhere else brings the Workspace back.
 
 ![Rail](preview.png)
 
 ## What you see
 
 - **The rail,** a card 54px wide on `surface` `#161616`, with 16px corners, a 1px `#FFFFFF12` line and a `md` shadow, under the 46px band that holds the macOS window buttons ([`mods/topbar/RECIPE.md`](../topbar/RECIPE.md)).
-  - A column of 40px tiles with 11px corners, centered, 6px apart, 7px from the card's top and bottom: **Search** (`search`), a 24 x 1px `border` line with 4px above and below, one tile per view in the rail's order (Workspace is `terminal`; a view an extra adds brings a kit icon's name, `layers` when it names none), an empty stretch, and **Settings** (`settings`).
+  - A column of 40px tiles with 11px corners, centered, 6px apart, 7px from the card's top and bottom: **Search** (`search`), a 24 x 1px `border` line with 4px above and below, one tile per view in the rail's order (Workspace is `terminal`, then Workflows `route`; a view an extra adds brings a kit icon's name, `layers` when it names none), an empty stretch, and **Settings** (`settings`).
   - Icons are 18px. The tile of the view on screen sits on `selected` `#232323` with a 1px `input` `#343434` line and its icon in `foreground`; the others have their icon in `muted` `#A0A0A0`, and on hover sit on `hover` `#282828` with the icon in `foreground`.
 - **The Workspace badge,** a 13px dot with a 2px `surface` ring, 2px in from the tile's top-right corner: `blocked` `#FF8080` when an agent needs the person, else `done` `#99FFE4` when one finished, else `working` `#FFC799` when one works; no dot while every agent is idle, or there are none. It shows whichever view is on screen.
 - **Tooltips:** a tile's name and, two spaces after, the key bound to it: `Workspace  ⌃⌘1`, `Search  ⌘⇧P`, `Settings  ⌘,`. Other systems spell the keys out (`Ctrl+Cmd+1`).
 - **`Nobody is waiting`,** an info toast for 2 s, when `cmd-shift-j` finds no agent waiting.
-- **The views,** right of the rail, 8px from it: the Workspace is Herdr's window in nuoh's frame; a view an extra adds fills the whole area with its mod, from the window's top.
+- **The views,** right of the rail, 8px from it: the Workspace is Herdr's window in nuoh's frame; Workflows and a view an extra adds fill the whole area with their mod, a 46px bar over a body, from the window's top.
 
 ## How it behaves
 
-- **Picking a view:** a click on its tile, or its key, runs `layout.select` on the `views` stack. The keys follow the rail's order: the first view gets `ctrl-cmd-1`, the next `ctrl-cmd-2`, up to 9, so the Workspace is `ctrl-cmd-1` unless an extra puts a view in front of it. Herdr keeps the choice across restarts, as it keeps any stack's.
+- **Picking a view:** a click on its tile, or its key, runs `layout.select` on the `views` stack. The keys follow the rail's order: the first view gets `ctrl-cmd-1`, the next `ctrl-cmd-2`, up to 9, so the Workspace is `ctrl-cmd-1` and Workflows `ctrl-cmd-2` unless an extra puts a view in front of them. Herdr keeps the choice across restarts, as it keeps any stack's.
 - **Search** runs `mod.open` of `nuoh-palette`, nuoh's copy of Herdr's palette, which also lists the keys of `keys.json`'s `layout:nuoh` section. **Settings** runs `app.settings`, Herdr's own Settings.
 - **Back to the Workspace:** the rail remembers the focused space, tab and pane. When they change while another view is on screen (a notification clicked, `agent.next`, the palette going to a tab, a view's mod opening a tab), it selects the Workspace. It doesn't when the pane that had the focus closed, when no pane has the focus, or when its own tile changed the view: a click takes the focus as it is then.
 - **The next agent waiting:** `cmd-shift-j`, or `Next agent waiting on you` in the palette, goes to an agent that waits on the person, in any space: the `blocked` ones first, then the `done` ones, each group the one waiting longest first. When the focused terminal is one of them, it goes to the one after, wrapping at the end, so each press moves on; a `done` agent turns `idle` once looked at and leaves the list by itself. It shows the Workspace if another view is on screen, then runs `pane.focus` on the agent's pane, or `terminal.peek` for a sub-agent with no pane. With nobody waiting, a toast says `Nobody is waiting`.
