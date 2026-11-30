@@ -15,7 +15,7 @@ The loop: **frame → prior art → plan → worktree and move → build → Don
 ## 2. Prior art and questions
 
 1. Read `TODOS.md`: an open item can change the scope.
-2. Run `AGENTS.md` › Planning's prior-art steps. A candidate is a herdr-app mod or layout that does the same job for the person; Herdr TUI plugins (`herdr-plugin.toml`) and other apps are not. Clone each into the scratchpad, one folder per repo, and only read it: its `RECIPE.md`, and the code of the ones you would adopt or take from. For each, note the link, commit, license, what it does well, what doesn't fit (a frozen copy of Herdr's mods, hooks, one OS, network calls) and the verdict: adopt at a commit, build ours from its ideas, or skip. Before adopting, tell the user if it reaches the network, runs programs (`exec`, `hc`) or reads files outside its folder.
+2. Run `AGENTS.md` › Planning's prior-art steps, which say what to read and note for each candidate and what to tell the user before adopting one. A candidate is a herdr-app mod or layout that does the same job for the person; Herdr TUI plugins (`herdr-plugin.toml`) and other apps are not. Clone each into the scratchpad, one folder per repo, and only read it; note its commit with the link.
 3. Ask what changes the code, with `AskUserQuestion`: at most three questions, the recommended answer first. Decide the rest and list it in the plan.
 
 ## 3. Plan
@@ -45,7 +45,7 @@ The user answers in the worktree's space, from a new pane: read `$HC_TERMINAL_ID
 In the worktree, with the plan approved:
 
 - Read the `AGENTS.md` of each folder you touch first: `mods/`, `recipes/`, `kit/`, `lib/`, `tests/`, `scripts/`.
-- Start from the closest recipe: `recipes/markdown.ts` (a pane mod), `recipes/comeback.ts` (an invisible floating worker), `recipes/move-tab.ts` (patches Herdr's `menu` and `tabs` and binds a key).
+- Start from the closest recipe: `recipes/workflows.ts` (a view on the rail with its worker, through `addView` and `addWorker`), `recipes/markdown.ts` (a pane mod), `recipes/comeback.ts` (an invisible floating worker), `recipes/move-tab.ts` (patches Herdr's `menu` and `tabs` and binds a key).
 - Try it with `bun run apply-layout` from the worktree, then `herdr-app status`. The window runs one build: the folder that ran it last.
 - A bug outside the feature gets its own branch and worktree. To try the fix live, apply from its worktree, then apply from the feature's again before going on, and say which build is live. Or ask to land the fix first, then rebase the feature on `main`, so its build carries both.
 
