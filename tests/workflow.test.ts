@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -42,6 +42,7 @@ import {
   typeProblem,
   templateRefs,
   warnings,
+  webhookSecret,
   workflowList,
   worktreeFolder,
 } from "../lib/workflow.js";
@@ -54,6 +55,38 @@ const agent = (id: string, extra = {}) => ({ id, agent: ["claude"], task: "Do it
 const flow = (nodes: unknown[], edges: unknown[] = [], extra = {}) => ({ nodes: [start, ...nodes], edges, ...extra });
 const problems = (value: unknown) => checkWorkflow(value).join("\n");
 const record = (id: string, status: string, extra = {}) => ({ id, status, attempt: 1, epoch: 0, started: 0, ...extra });
+
+describe("webhookSecret", () => {
+  test("is 24 letters and digits from the system's random source, never Math.random", () => {
+    const random = spyOn(Math, "random").mockImplementation(() => {
+      throw new Error("Math.random");
+    });
+    const bytes = spyOn(crypto, "getRandomValues");
+    try {
+      const secret = webhookSecret();
+      expect(secret).toMatch(/^[A-Za-z0-9]{24}$/);
+      expect(bytes).toHaveBeenCalled();
+      expect(webhookSecret()).not.toBe(secret);
+    } finally {
+      random.mockRestore();
+      bytes.mockRestore();
+    }
+  });
+
+  test("skips the bytes that would favour the first letters", () => {
+    let calls = 0;
+    const bytes = spyOn(crypto, "getRandomValues").mockImplementation(((array: Uint8Array) => {
+      array.fill(calls++ === 0 ? 255 : 1);
+      return array;
+    }) as never);
+    try {
+      expect(webhookSecret(4)).toBe("bbbb");
+      expect(calls).toBe(2);
+    } finally {
+      bytes.mockRestore();
+    }
+  });
+});
 
 describe("workflowList", () => {
   test("keeps the .json files whose names the runner takes, at the top and one folder down", () => {

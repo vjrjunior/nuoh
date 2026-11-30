@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, slug } from "../lib/workflow.js";
+import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, slug, webhookSecret } from "../lib/workflow.js";
 import { readLocalConfig } from "./config";
 import type { Dirs } from "./workflow-run";
 
@@ -45,17 +45,12 @@ function short(folder: string): string {
   return folder === home ? "~" : folder.startsWith(`${home}/`) ? `~/${folder.slice(home.length + 1)}` : folder;
 }
 
-export function secret(): string {
-  const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  return Array.from(crypto.getRandomValues(new Uint8Array(24)), (byte) => letters[byte % letters.length]).join("");
-}
-
 export function newWorkflow(dirs: Dirs, { template = null, folder = null, here = null }: { template?: Template | null; folder?: string | null; here?: string | null }): string {
   const value: any = template ? JSON.parse(readFileSync(template.file, "utf8")) : structuredClone(BLANK);
   for (const node of value.nodes ?? []) {
     if (!isTrigger(node)) continue;
     if (here) node.folder = short(here);
-    if (nodeKind(node) === "webhook") node.webhook = { secret: secret() };
+    if (nodeKind(node) === "webhook") node.webhook = { secret: webhookSecret() };
   }
   if (folder && !isWorkflowName(folder)) throw new Error(`"${folder}" can't name a folder`);
   const dir = folder ? join(dirs.workflows, folder) : dirs.workflows;

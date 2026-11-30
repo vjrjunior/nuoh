@@ -5,7 +5,7 @@ import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, 
 import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { spaceColor } from "../../lib/space-colors.js";
-import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, workflowList } from "../../lib/workflow.js";
+import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, webhookSecret, workflowList } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
 import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
@@ -145,13 +145,6 @@ function viewState() {
 
 function setView(patch) {
   setShared(VIEW_KEY, { ...viewState(), ...patch });
-}
-
-function makeSecret() {
-  const letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  let secret = "";
-  for (let index = 0; index < 24; index += 1) secret += letters[Math.floor(Math.random() * letters.length)];
-  return secret;
 }
 
 function zoomOf() {
@@ -1966,7 +1959,7 @@ export default class Workflows extends View {
     } else {
       at = freeSpot(scene.workflow.nodes, scene.places, scene.heights, toWorld({ x: this.viewport.width / 2, y: this.viewport.height / 2 }, camera));
     }
-    const made = addNode(this.doc.workflow, kind, at, menu?.link ?? null, { folder: this.focusedFolder(), secret: makeSecret() });
+    const made = addNode(this.doc.workflow, kind, at, menu?.link ?? null, { folder: this.focusedFolder(), secret: webhookSecret() });
     this.menu = null;
     this.commit(made.workflow, cx);
     this.select([made.id]);
@@ -2028,7 +2021,7 @@ export default class Workflows extends View {
   duplicate(cx, id = null) {
     this.menu = null;
     if (this.isLocked()) return;
-    const made = duplicateNodes(this.doc.workflow, id != null ? [id] : this.sel.nodes, makeSecret);
+    const made = duplicateNodes(this.doc.workflow, id != null ? [id] : this.sel.nodes, () => webhookSecret());
     const notes = duplicateNotes(made.workflow, id != null ? [] : this.sel.notes);
     if (!made.ids.length && !notes.ids.length) return;
     this.commit(notes.workflow, cx);
@@ -2127,7 +2120,7 @@ export default class Workflows extends View {
   }
 
   newSecret(id, cx) {
-    this.edit(id, "webhook", { secret: makeSecret() }, cx);
+    this.edit(id, "webhook", { secret: webhookSecret() }, cx);
   }
 
   agentNamed(program) {
