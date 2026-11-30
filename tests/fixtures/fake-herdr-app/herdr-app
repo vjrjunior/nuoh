@@ -7,6 +7,7 @@ case "$1" in
   check)
     if [ -n "$FAKE_HERDR_CHECK_SLEEP" ]; then
       sleep "$FAKE_HERDR_CHECK_SLEEP"
+      echo "checked $2" >> "$FAKE_HERDR_LOG"
     fi
     if [ -n "$FAKE_HERDR_CHECK_FAIL" ]; then
       case "$2" in

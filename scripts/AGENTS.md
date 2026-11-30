@@ -9,7 +9,7 @@ The `package.json` commands run these files with Bun; there are no dependencies.
 1. Every copy is written to `build-<pid>`. A mod folder or layout file that exists but is not in the record stops it.
 2. The build is compared with what is installed, leaving out `gpui-kit.d.ts` and `jsconfig.json`, which the app writes. Nothing differs: `unchanged`.
 3. `herdr-app check` runs on each changed mod, 8 at a time, 60 s for all; one failure installs nothing.
-4. The old copies move to `previous-<pid>` and the new ones in. A new error in `herdr-app status` after `NUOH_RELOAD_MS` (1500 by default) puts the old copies and the record back. `herdr-app status` is only a safety check: when it fails or its output can't be read, apply goes on.
+4. The old copies move to `previous-<pid>` and the new ones in. A new error in `herdr-app status` after `NUOH_RELOAD_MS` (1500 by default) puts the old copies and the record back. `herdr-app status` is only a safety check: when it fails, takes longer than `NUOH_STATUS_TIMEOUT_MS` (3000 by default) or its output can't be read, apply goes on.
 5. `keys.json`, `programs.json` and the layout files are written, the layout's `.json` last. `programs.json` gets each entry of `PROGRAMS` only where it has none, or where it still holds what apply wrote; an entry the person wrote or changed stays theirs, and a file that isn't a JSON object is left alone with a warning.
 6. What the record lists and this build no longer makes goes too: its key sections leave `keys.json` in step 5, and its mods and layout files go last: with a window open, apply waits `NUOH_RELOAD_MS` for Herdr to reload, switches to `nuoh` if the window shows a layout being removed and waits again; then it deletes them.
 

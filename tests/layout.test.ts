@@ -203,12 +203,12 @@ describe("apply", () => {
 
   test("checks the mods side by side", () => {
     const { apply, log } = setup();
-    const started = Date.now();
+    apply([], { FAKE_HERDR_CHECK_SLEEP: "0.1" });
 
-    apply([], { FAKE_HERDR_CHECK_SLEEP: "0.5" });
-
-    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(17);
-    expect(Date.now() - started).toBeLessThan(8000);
+    const lines = log();
+    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(17);
+    const firstDone = lines.findIndex((line) => line.startsWith("checked "));
+    expect(lines.slice(0, firstDone).filter((line) => line.startsWith("check ")).length).toBeGreaterThan(1);
   });
 
   test("records what it created", () => {
@@ -524,7 +524,9 @@ describe("failures", () => {
     () => {
       const { apply } = setup();
 
-      expect(apply([], { FAKE_HERDR_WINDOW: "nuoh", FAKE_HERDR_STATUS_HANG: "1" }).code).toBe(0);
+      const started = Date.now();
+      expect(apply([], { FAKE_HERDR_WINDOW: "nuoh", FAKE_HERDR_STATUS_HANG: "1", NUOH_STATUS_TIMEOUT_MS: "200" }).code).toBe(0);
+      expect(Date.now() - started).toBeLessThan(10000);
     },
     { timeout: 12000 },
   );
