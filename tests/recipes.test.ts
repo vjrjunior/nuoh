@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { findNode } from "../lib/layout-tree.js";
-import type { Recipe } from "../recipes/recipe";
+import { addView, addWorker, railViews } from "../recipes/rail";
+import type { LayoutNode, Recipe } from "../recipes/recipe";
 import { type Generated, generate as generateLayout } from "../scripts/generate-layout";
 import { editFile, modsIn, removeTempDirs, repo, tempDir } from "./helpers";
 import { makeHerdrHome } from "./herdr-home";
@@ -27,6 +28,52 @@ function generate(overrides: Record<string, string> = {}): Generated {
 const meta = (generated: Generated, mod: string) => JSON.parse(generated.mods[`nuoh-${mod}`]?.["mod.json"] ?? "{}");
 
 const graphChild = (generated: Generated) => findNode(JSON.parse(generated.layoutText), "panel-body")?.children.at(-1);
+
+describe("the rail's helpers", () => {
+  const railed = (): LayoutNode => ({
+    id: "root",
+    type: "row",
+    children: [
+      { id: "rail", type: "block", content: { mod: "rail", props: { views: [{ id: "workspace", label: "Workspace", icon: "terminal" }] } } },
+      { id: "views", type: "stack", active: "workspace", children: [{ id: "workspace", type: "row" }] },
+    ],
+  });
+  const stack = (layout: LayoutNode) => (findNode(layout, "views")?.children ?? []).map((child: LayoutNode) => child.id);
+
+  test("addView puts a bar and a body in the stack and a tile on the rail, in the same place", () => {
+    const layout = railed();
+    addView(layout, { id: "notes", label: "Notes", icon: "file-text", props: { repo: "/r" } });
+    addView(layout, { id: "home", label: "Home", icon: "brain" }, "first");
+    addView(layout, { id: "flows", label: "Flows", icon: "route", mod: "workflows" }, { after: "workspace" });
+    expect(stack(layout)).toEqual(["home", "workspace", "flows", "notes"]);
+    expect(railViews(layout).map((view) => view.id)).toEqual(["home", "workspace", "flows", "notes"]);
+    expect(findNode(layout, "notes")).toEqual({
+      id: "notes",
+      type: "column",
+      gap: 8,
+      resizable: false,
+      children: [
+        { id: "notes-bar", type: "block", size: { px: 46 }, window_drag: true, content: { mod: "notes", props: { role: "bar", repo: "/r" } } },
+        { id: "notes-body", type: "block", content: { mod: "notes", props: { role: "body", repo: "/r" } } },
+      ],
+    });
+    expect(findNode(layout, "flows-body")?.content).toEqual({ mod: "workflows", props: { role: "body" } });
+  });
+
+  test("addView after a view the stack doesn't have fails the recipe", () => {
+    expect(() => addView(railed(), { id: "x", label: "X", icon: "x" }, { after: "gone" })).toThrow("x goes after gone, which is not there");
+  });
+
+  test("addWorker floats a block at the bottom left, after the ones there", () => {
+    const layout = railed();
+    addWorker(layout, "a", { mod: "a" });
+    addWorker(layout, "b", { mod: "b", props: { role: "watch" } });
+    expect(layout.floating).toEqual([
+      { id: "a", content: { mod: "a" }, edge: "left", align: "end" },
+      { id: "b", content: { mod: "b", props: { role: "watch" } }, edge: "left", align: "end" },
+    ]);
+  });
+});
 
 describe("palette", () => {
   test("the palette shows keys from its own layout section", () => {

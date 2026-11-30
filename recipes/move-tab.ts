@@ -1,4 +1,5 @@
-import { type Copy, exact, type LayoutNode, type Recipe } from "./recipe";
+import { addWorker } from "./rail";
+import { type Copy, exact, type Recipe } from "./recipe";
 
 const CLOSE = '        ["Close", "tab.close", { id: tg.id }],';
 const CHOOSE = 'if (it[1] === "worktree")';
@@ -40,7 +41,7 @@ export const moveTab: Recipe = {
     exact(tabs, TAB_PRESS, `${TAB_LOOK}${TAB_PRESS} this.from = e.position; setShared("move-tab.drag", { tab: c.id, space: space.id, at: Date.now() });`);
     exact(tabs, BAR_RELEASE, `.on_mouse_up("left", () => { this.pressed = null; if (${DRAG}) setShared("move-tab.drag", null); })${BAR_MOVE}`);
     exact(tabs, TAB_RELEASE, 'const from = shared("move-tab.drag") ? this.pressed : null; this.pressed = null;');
-    layout.floating = [...((layout.floating as LayoutNode[] | undefined) ?? []), { id: "move-tab", content: { mod: "move-tab", props: { role: "worker" } }, edge: "left", align: "end" }];
+    addWorker(layout, "move-tab", { mod: "move-tab", props: { role: "worker" } });
     keys["cmd-shift-m"] = "move-tab";
   },
 };

@@ -9,7 +9,7 @@ A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: 
 - `OWN` sees Herdr's tree as shipped: `spaces`, `agents`, `tabs`, `main`, `panel-body`, `files`.
 - `rail` moves the root's `children`, `divider`, `gap`, `padding` and `resizable` into `workspace`, the first child of the `views` stack, beside the `rail` block. Every id inside keeps its name.
 - `VIEWS` (`workflows-view`) puts this repo's views after `workspace` in the stack and after its tile on the rail. Its recipes get `repo` and `bun` in the context, for mods that run this repo's scripts.
-- The extras find Herdr's blocks inside `workspace`. An extra adds a whole view by pushing a child onto `findNode(layout, "views").children` and `{ id, label, icon }` (a kit icon's name) onto `findNode(layout, "rail").content.props.views`; at the front of both, it becomes the first view.
+- The extras find Herdr's blocks inside `workspace`. A view, this repo's or an extra's, goes in with `addView(layout, { id, label, icon, props }, place)` from `rail.ts`: a column of a 46px bar and a body, each the `id` mod with its `role`, in the `views` stack, and its tile (`icon` is a kit icon's name) on the rail, both at `place`: `"last"` (the default), `"first"`, which makes it the first view, or `{ after: "<id>" }`.
 - `rail-keys` gives each view `ctrl-cmd-<n>` in the rail's order, bound to `layout.select` on `views`. It fails on a view the stack doesn't have and on more than 9 views.
 - `nuoh-frame` (`frame.ts`) removes `brand`, `sidebar-footer` and `status`, wraps `rail` in `rail-column` under a 46px band, opens the sidebar with `space-title`, moves `tabs` into `work-top` beside `machine`, and draws the pane frame's corners and lines. A missing id fails it.
 - `nuoh-cards` (`cards.ts`) makes `spaces`, `agents` and every child of `work-body` but `main` a card, so a block an extra puts there becomes one too, swaps `agents` for `agent-list`, and gives panes their fill, veil and `pane-header`.
@@ -36,7 +36,7 @@ A key that Herdr binds globally but a mod needs while it has the keyboard goes i
 
 ## The layout tree
 
-- A worker that runs without showing (`sync`, `comeback`, the `move-tab` worker) is a floating block whose mod renders an empty `div()`. A `hidden: true` block never starts its mod.
+- A worker that runs without showing (`sync`, `comeback`, the `move-tab` worker) is a floating block whose mod renders an empty `div()`, added with `addWorker(layout, id, content)` from `rail.ts`. A `hidden: true` block never starts its mod.
 - Layout nodes take a theme name or `#rrggbb[aa]`, and a theme name carries no alpha, so `frame.ts` holds the window's gradient and its lines in hex (`#181818`, `#0D0D0D`, `#FFFFFF12`, `#FFC799B3`, `#00000000`). It is the one place besides `lib/space-colors.js` and `mods/files/icons/` where hex is allowed.
 - A node's `radius` rounds its own fill and line, not the mod inside: the mod keeps its rows inset from the corners.
 - The pane frame in Herdr 0.1.18 has no inset field and draws no shadow (`shadow: "md"` on it does nothing), and its `radius` doesn't clip the terminal, which keeps its own corners.
