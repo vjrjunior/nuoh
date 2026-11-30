@@ -314,20 +314,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Performance
-
-### Give the idle window a budget of programs run
-
-**What:** A test that counts the `exec` and `notify` calls the Spaces tree and Comeback make while nothing changes, against a budget each must stay under. Then, if Git Graph turns out to cost, mount it only while its panel shows, from a recipe, without changing Git Graph.
-
-**Why:** Several items here add reads (agents' screens, merged worktrees, ports), and without a budget nobody sees the cost add up.
-
-**Context:** `tests/app-mocks.ts` mocks `exec` and `notify`. The Spaces tree ticks every 250 ms (`mods/spaces-tree/main.js`), and Git Graph refreshes and warms its repositories every 15 s even with its panel closed (the `cx.timer.every(15000, …)` in `mods/git-graph/graph.js`).
-
-**Effort:** S, then M
-**Priority:** P2
-**Depends on:** Nothing
-
 ## Previews
 
 ### A preview template, then a preview.png for each mod

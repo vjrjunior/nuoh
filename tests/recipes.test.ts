@@ -114,6 +114,13 @@ describe("git-graph-panel", () => {
     expect(graph.LICENSE).toBe(readFileSync(join(repo, "mods/git-graph/LICENSE"), "utf8"));
   });
 
+  test("the Graph re-reads its folder on its timer only while its block shows", () => {
+    const graph = generate().mods["nuoh-git-graph"]?.["graph.js"] ?? "";
+    expect(graph).toContain('cx.timer.every(15000, (cx) => { if (!this.folder && !blockShown(layout(), "graph")) return; if (!this.watching');
+    expect(graph).toContain("const blockShown = (node, id) => {");
+    expect(readFileSync(join(repo, "mods/git-graph/graph.js"), "utf8")).not.toContain("blockShown");
+  });
+
   test("git-graph never asks GitHub for a new release", () => {
     expect(readFileSync(join(repo, "mods/git-graph/update.js"), "utf8")).toContain("const CHECK = false;");
   });

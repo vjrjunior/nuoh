@@ -283,6 +283,8 @@ mock.module("gpui-base", () => ({
   Input: { new: () => make() },
   TextareaState: { new: (options?: { placeholder?: string; value?: string }) => new FakeInput(options) },
   Textarea: { new: () => make() },
+  Scrollbar: { vertical: () => make(), horizontal: () => make(), both: () => make() },
+  v_virtual_list: make,
   ScrollHandle: { new: () => ({ shown: [] as number[], scroll_to_item(index: number) { this.shown.push(index); } }) },
   EditorState: { new: (options: Record<string, unknown>) => ({ options, released: false, release() { this.released = true; return true; } }) },
   Editor: { new: (state: { options: { value?: string } }) => make().child(state.options.value ?? "") },
