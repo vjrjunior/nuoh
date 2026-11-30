@@ -535,16 +535,16 @@ describe("moveTab", () => {
     const w = world({
       infos: { t1: claudeInfo(), t2: shellInfo(20, "/r/main") },
       trees: {
-        tb1: { type: "row", children: [block("p1", "t1"), { type: "column", children: [block("p2", "t2"), { type: "block", id: "p4", content: { mod: "vjr-markdown", props } }] }] },
+        tb1: { type: "row", children: [block("p1", "t1"), { type: "column", children: [block("p2", "t2"), { type: "block", id: "p4", content: { mod: "nuoh-markdown", props } }] }] },
       },
     });
-    w.panes.push(pane("p2", "t2", "tb1", "/r/main", "Shell"), { pane: "p4", terminal: null, mod: "vjr-markdown", tab: "tb1", cwd: null, program: { name: "vjr-markdown" } });
+    w.panes.push(pane("p2", "t2", "tb1", "/r/main", "Shell"), { pane: "p4", terminal: null, mod: "nuoh-markdown", tab: "tb1", cwd: null, program: { name: "nuoh-markdown" } });
     const { acts, result } = await move(w);
     expect(acts.slice(0, 4)).toEqual([
       { name: "tab.new", args: { space: "s2", folder: "/r/wt", argv: ARGV } },
       { name: "pane.focus", args: { pane: "p10" } },
       { name: "terminal.open", args: { place: "right", folder: "/r/wt" } },
-      { name: "pane.split", args: { direction: "down", pane: "p11", mod: "vjr-markdown", props } },
+      { name: "pane.split", args: { direction: "down", pane: "p11", mod: "nuoh-markdown", props } },
     ]);
     expect(result).toEqual({ moved: true });
   });

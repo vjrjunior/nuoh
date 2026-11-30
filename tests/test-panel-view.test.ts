@@ -19,7 +19,7 @@ beforeEach(() => {
     id: "r1",
     title: "Frame",
     shots: "/s",
-    steps: [{ title: "Square" }, { title: "nuoh", run: [{ command: "layout.switch", args: { name: "nuoh" } }] }],
+    steps: [{ title: "Spaces" }, { title: "nuoh", run: [{ command: "layout.switch", args: { name: "nuoh" } }] }],
   });
   store = { [KEY]: { run: "r1", step: 0, results: [], log: [], seen: null, closed: false, reported: false } };
   order = [];
@@ -59,7 +59,7 @@ describe("answering a step", () => {
     await flush();
     expect(order).toEqual(["herdr-app shot /s/01-passed.png", "layout.switch nuoh"]);
     expect(store[KEY].step).toBe(1);
-    expect(store[KEY].results).toMatchObject([{ step: 0, title: "Square", verdict: "passed", shot: "/s/01-passed.png" }]);
+    expect(store[KEY].results).toMatchObject([{ step: 0, title: "Spaces", verdict: "passed", shot: "/s/01-passed.png" }]);
   });
 
   test("the next step waits for the shot, and a second click meanwhile counts once", async () => {
@@ -122,7 +122,7 @@ describe("texts to paste", () => {
   });
 
   test("a step without texts to paste draws no rows", () => {
-    plan.steps = [{ title: "Square" }];
+    plan.steps = [{ title: "Spaces" }];
     const view = new TestPanel();
     view.init({}, cx);
     expect(() => byKey(view.render(cx) as Node, "test-paste-0")).toThrow("no element test-paste-0");

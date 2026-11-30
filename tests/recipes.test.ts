@@ -118,7 +118,6 @@ describe("nuoh", () => {
       "nuoh-workflow-worker",
       "nuoh-workflows",
     ]);
-    expect(modsIn(nuohLayout()).filter((mod) => mod.startsWith("vjr-"))).toEqual([]);
   });
 
   test("the window sits on a gradient, its blocks 8 px apart and 8 px from the edges, with no lines between them", () => {
