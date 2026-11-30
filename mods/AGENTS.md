@@ -49,4 +49,4 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 
 ## RECIPE.md
 
-A mod's `RECIPE.md` follows Herdr's six parts, in order: `# Name` with one paragraph and `![Name](preview.png)` (the `preview.png` sits next to it), What you see, How it behaves, Built from, Watch out, Done when. It owns the mod's detail and its limits; the README gives the mod one line and links to it.
+A mod's `RECIPE.md` follows Herdr's six parts, in order: `# Name` with one paragraph and `![Name](preview.png)` (the `preview.png` sits next to it, 1600 by 1000, made on the Previews page of the sketch in the main checkout's `docs/sketches/herdr-ui.fig` from its template, with demo data or a crop of a `herdr-app shot` of this repo's own files; `tests/previews.test.ts` checks each one), What you see, How it behaves, Built from, Watch out, Done when. It owns the mod's detail and its limits; the README gives the mod one line and links to it.

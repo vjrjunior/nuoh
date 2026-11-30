@@ -302,20 +302,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Previews
-
-### A preview template, then a preview.png for each mod
-
-**What:** Design one preview frame in the OpenPencil sketch, with the app's name and a fixed size, and take each mod's `preview.png` in it.
-
-**Why:** Every `mods/<mod>/RECIPE.md` opens with `![Name](preview.png)`, as Herdr's format asks, but no mod has the image yet, so the link is broken in all eleven.
-
-**Context:** The sketch is `docs/sketches/herdr-ui.fig` in the main checkout, with a "Design system" page. A `herdr-app shot` captures the whole window, so each preview needs a crop or a window that shows only that mod, without private data. `.gitignore` already lets `preview.png` in.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** Nothing
-
 ## Publish
 
 ### Publish comeback on herdr.dev
@@ -324,7 +310,7 @@
 
 **Why:** Comeback stands on its own, with no hooks, on macOS and Linux, so it is useful outside nuoh.
 
-**Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/paths.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: `preview.png` (a window with a resumed conversation and the toast, no private data) and the package folder. The install step asks people to add a floating block to a cloned layout.
+**Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/paths.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: the package folder; `mods/comeback/preview.png` is drawn on the sketch's Previews page. The install step asks people to add a floating block to a cloned layout.
 
 **Effort:** S
 **Priority:** P3
