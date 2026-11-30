@@ -1,4 +1,4 @@
-import { ancestors, branchName, checkWorkflow, current, fill, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, runSummary, scopeOf, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { ancestors, branchName, checkWorkflow, current, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, runSummary, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
@@ -291,10 +291,6 @@ export function heightsOf(workflow, views, history = null) {
     heights[node.id] = nodeHeight(node, { result: Boolean(result), image: Boolean(result?.image), file: Boolean(result?.file), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree), history: Boolean(strip) });
   }
   return heights;
-}
-
-export function scopedText(text, run) {
-  return run ? fill(text, scopeOf(run)) : text;
 }
 
 export function ago(ms, now) {

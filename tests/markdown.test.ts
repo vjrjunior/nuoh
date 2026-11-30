@@ -14,6 +14,7 @@ import {
   parseRepoMarkdown,
   pickerRows,
   REPO_MARKDOWN,
+  sourceOf,
   stripFrontMatter,
   where,
 } from "../mods/markdown/logic.js";
@@ -202,5 +203,30 @@ describe("the Cmd-click rule", () => {
     const meta = JSON.parse(readFileSync(join(import.meta.dir, "../mods/markdown/mod.json"), "utf8"));
     expect(MARKDOWN_FILE.flags).toBe("i");
     expect(meta.link_handlers).toEqual([{ kind: "file", pattern: `(?i)${MARKDOWN_FILE.source}` }]);
+  });
+});
+
+describe("the picker's source", () => {
+  const list = [
+    { pane: "p1", terminal: "t1", tab: "tb1", cwd: "/r/a" },
+    { pane: "p2", terminal: "vps/t2", tab: "tb2", cwd: "/w/b" },
+  ];
+
+  test("is the pane it was opened from, by pane then by terminal", () => {
+    expect(sourceOf({ terminal: "t1", pane: "p1" }, list, null)).toEqual({ terminal: "t1", pane: "p1", cwd: "/r/a" });
+    expect(sourceOf({ terminal: "t1", pane: "gone" }, list, null)).toEqual({ terminal: "t1", pane: "p1", cwd: "/r/a" });
+  });
+
+  test("without one, is the focused pane, else the first terminal of the focused tab", () => {
+    expect(sourceOf({}, list, { pane: "p1", tab: "tb1" })).toEqual({ terminal: "t1", pane: "p1", cwd: "/r/a" });
+    expect(sourceOf({}, list, { pane: null, tab: "tb1" })).toEqual({ terminal: "t1", pane: "p1", cwd: "/r/a" });
+  });
+
+  test("reads no screen from a terminal on another machine", () => {
+    expect(sourceOf({}, list, { pane: "p2", tab: "tb2" })).toEqual({ terminal: null, pane: "p2", cwd: "/w/b" });
+  });
+
+  test("falls back to the focused terminal block", () => {
+    expect(sourceOf({}, list, { pane: null, tab: "none", terminal: "t9", cwd: "/r/c" })).toEqual({ terminal: "t9", pane: null, cwd: "/r/c" });
   });
 });

@@ -1,7 +1,7 @@
 export type Entries = Record<string, unknown>;
 export type Merged = { text: string | null; owned: Entries; warning?: string };
 
-export const PROGRAMS: Entries = {
+const PROGRAMS: Entries = {
   workflow: { name: "Workflow", icon: "mods/nuoh-kit/icons/route.svg", tint: true },
 };
 

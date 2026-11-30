@@ -42,7 +42,7 @@ export function mostUrgent(statuses) {
   return statuses.reduce((top, status) => ((RANK[status] ?? 0) > (RANK[top] ?? 0) ? status : top), null);
 }
 
-export function urgencyOf(agent, kids, listed) {
+function urgencyOf(agent, kids, listed) {
   const own = RANK[agent.status] ?? 0;
   return Math.max(own, ...kids.map((kid) => RANK[settled(kidStatus(kid.terminal, listed))] ?? 0));
 }

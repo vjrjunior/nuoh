@@ -3,23 +3,11 @@ import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
 import { closeOverlay, exec, focused, hc, home, panes, theme } from "herdr";
 import { CONTROL, TEXT, heading, input, menuItem } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { EXISTING, LOOKUP, REPO_MARKDOWN, mentions, missingNames, onScreen, parseExisting, parseLookup, parseRepoMarkdown, pickerRows } from "./logic.js";
+import { EXISTING, LOOKUP, REPO_MARKDOWN, mentions, missingNames, onScreen, parseExisting, parseLookup, parseRepoMarkdown, pickerRows, sourceOf } from "./logic.js";
 
 const HISTORY = "400";
 const CHECKED = 200;
 const LIST_HEIGHT = 320;
-
-export function sourceOf(given, list, now) {
-  const local = (terminal) => (terminal && !terminal.includes("/") ? terminal : null);
-  if (given?.terminal) {
-    const pane = list.find((candidate) => candidate.pane === given.pane) ?? list.find((candidate) => candidate.terminal === given.terminal) ?? null;
-    return { terminal: local(given.terminal), pane: pane?.pane ?? null, cwd: pane?.cwd ?? null };
-  }
-  const focusedPane = now?.pane ? list.find((candidate) => candidate.pane === now.pane) : null;
-  const pane = focusedPane?.terminal ? focusedPane : list.find((candidate) => candidate.tab === now?.tab && candidate.terminal) ?? null;
-  if (pane) return { terminal: local(pane.terminal), pane: pane.pane, cwd: pane.cwd ?? null };
-  return { terminal: local(now?.terminal ?? null), pane: null, cwd: now?.cwd ?? null };
-}
 
 export class Picker {
   constructor(given, cx) {

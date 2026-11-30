@@ -4,7 +4,7 @@ import { h_flex, Input, Textarea, v_flex } from "gpui-base";
 export const KIT = { name: "kit" };
 export const CONTROL = { tiny: 18, small: 22, regular: 24, row: 28, large: 32 };
 export const TEXT = { xs: 10.5, sm: 11, md: 11.5, base: 12, lg: 12.5, xl: 13, title: 13.5 };
-export const RADIUS = { chip: 3, pill: 4, control: 5, card: 6, round: 9, panel: 10 };
+export const RADIUS = { pill: 4, control: 5, round: 9, panel: 10 };
 export const ICON_SIZE = { sm: 11, md: 12, lg: 14 };
 export const CARD_HEADER = 40;
 export const MENU_ITEM = 30;
@@ -68,7 +68,6 @@ export const ICONS = [
   "history",
   "image",
   "layers",
-  "layout-grid",
   "list",
   "list-checks",
   "list-filter",
@@ -1061,8 +1060,6 @@ export function edgeLook(state, t) {
   if (state === "faded") return { color: t.dim + "80", width: EDGE.width, dash: EDGE.dash };
   return { color: t.dim, width: EDGE.width, dash: EDGE.dash };
 }
-
-export const PORT_SHAPES = ["text", "image", "file"];
 
 function diamondPort(state, t, z) {
   const filled = ["connected", "target", "under"].includes(state);

@@ -5,8 +5,8 @@ import { iconFor } from "./icon-rules.js";
 export const PACK = { name: "files" };
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
-export const MATCHES = 200;
-export const PREVIEW_CHARS = 400000;
+const MATCHES = 200;
+const PREVIEW_CHARS = 400000;
 
 const IGNORED_MARK = ":ignored:";
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|ico|heic|tiff?)$/i;

@@ -2,7 +2,7 @@ export const RULE_PARTS = 2;
 
 const LIGHT = "_light";
 
-export function bareFolder(name) {
+function bareFolder(name) {
   const wrapped = /^__(.+)__$/.exec(name);
   if (wrapped) return wrapped[1];
   return /^[._-]./.test(name) ? name.slice(1) : name;

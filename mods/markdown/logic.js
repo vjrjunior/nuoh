@@ -156,3 +156,15 @@ export function pickerRows(screen, repo, filter, { top, home, limit = 200 } = {}
   if (query) shownRepo.sort(byName);
   return { screen: shownScreen.map(row), repo: shownRepo.slice(0, limit).map(row) };
 }
+
+export function sourceOf(given, list, now) {
+  const local = (terminal) => (terminal && !terminal.includes("/") ? terminal : null);
+  if (given?.terminal) {
+    const pane = list.find((candidate) => candidate.pane === given.pane) ?? list.find((candidate) => candidate.terminal === given.terminal) ?? null;
+    return { terminal: local(given.terminal), pane: pane?.pane ?? null, cwd: pane?.cwd ?? null };
+  }
+  const focusedPane = now?.pane ? list.find((candidate) => candidate.pane === now.pane) : null;
+  const pane = focusedPane?.terminal ? focusedPane : list.find((candidate) => candidate.tab === now?.tab && candidate.terminal) ?? null;
+  if (pane) return { terminal: local(pane.terminal), pane: pane.pane, cwd: pane.cwd ?? null };
+  return { terminal: local(now?.terminal ?? null), pane: null, cwd: now?.cwd ?? null };
+}

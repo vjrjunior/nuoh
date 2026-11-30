@@ -1,9 +1,9 @@
 import { isNarrow, sidebarPx } from "../../lib/layout-tree.js";
 
 export const ROLES = ["lights", "title", "machine"];
-export const FOLDED_PX = 44;
-export const OPEN_PX = 268;
-export const THIS_COMPUTER = "This computer";
+const FOLDED_PX = 44;
+const OPEN_PX = 268;
+const THIS_COMPUTER = "This computer";
 
 export function roleOf(props) {
   return ROLES.includes(props?.role) ? props.role : "lights";
