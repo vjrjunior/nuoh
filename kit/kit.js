@@ -1204,7 +1204,6 @@ export function folderBand(id, { color, name, count = null, alert = null, folded
     .gap(8)
     .items_center()
     .rounded(8)
-    .bg(t.foreground + "08")
     .hover((s) => s.bg(t.foreground + "0F"))
     .child(icon("folder", { size: 13, color }))
     .child(div().flex_1().min_w(0).truncate().text_size(TEXT.lg).line_height("18px").font_semibold().text_color(t.foreground).child(name))

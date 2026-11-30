@@ -116,7 +116,7 @@ describe("folders", () => {
       const card = node(view, "folder-card-f1").at(-1) as Node;
       expect([style(card, "bg"), style(card, "rounded"), style(card, "p"), style(card, "border_color")]).toEqual([["#surface"], [10], [4], ["#border"]]);
       const band = node(view, "folder-f1").at(-1) as Node;
-      expect([style(band, "h"), style(band, "bg"), style(band, "rounded")]).toEqual([[28], ["#foreground08"], [8]]);
+      expect([style(band, "h"), style(band, "bg"), style(band, "rounded")]).toEqual([[28], undefined, [8]]);
       const [glyph, name] = band.kids;
       expect(glyph?.calls[0]).toEqual(["svg", ["mods/kit/icons/folder.svg"]]);
       expect(style(glyph as Node, "text_color")).toEqual(["#5b8def"]);
@@ -199,7 +199,7 @@ describe("folders", () => {
       app.shared[FOLDERS] = folders({ x: "f1" }, true);
       const view = setup();
       expect(border(view, "f1")).toBe("#dim");
-      expect(style(node(view, "folder-f1").at(-1) as Node, "bg")).toEqual(["#foreground08"]);
+      expect(style(node(view, "folder-f1").at(-1) as Node, "bg")).toBeUndefined();
       app.shared[FOLDERS] = folders({ x: "f1" });
       expect(border(view, "f1")).toBe("#border");
     });

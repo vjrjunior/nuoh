@@ -884,9 +884,10 @@ describe("the sidebar's rows and the rail, at the design system's sizes", () => 
     expect(own(closed, "pl")).toEqual([[40]]);
   });
 
-  test("a folder band is 28 px on a faint fill, and folded with someone waiting shows the alert in its color", () => {
+  test("a folder band is 28 px with a fill only under the pointer, and folded with someone waiting shows the alert in its color", () => {
     const band = folderBand("f", { color: "#d9649a", name: "Clients", count: 2 }, t) as Node;
-    expect([own(band, "h"), own(band, "bg"), own(band, "rounded")]).toEqual([[[FOLDER_BAND]], [["t.foreground08"]], [[8]]]);
+    expect([own(band, "h"), own(band, "bg"), own(band, "rounded")]).toEqual([[[FOLDER_BAND]], [], [[8]]]);
+    expect(own(band, "hover")).toHaveLength(1);
     expect(svgs(band)).toEqual(["mods/kit/icons/folder.svg", "mods/kit/icons/chevron-down.svg"]);
     const alert = folderBand("f", { color: "#d9649a", name: "Clients", alert: { text: "1 needs you", color: "t.blocked" }, folded: true }, t) as Node;
     expect(texts(alert)).toEqual(["Clients", "1 needs you"]);
