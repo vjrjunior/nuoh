@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { checkWorkflow } from "../lib/workflow-check.js";
 import {
+  addKinds,
   addNode,
   addNote,
   duplicateNotes,
@@ -13,6 +14,9 @@ import {
   connect,
   duplicateNode,
   duplicateNodes,
+  FIELDS,
+  fieldsOf,
+  fieldValue,
   fileName,
   groupNodes,
   groupOf,
@@ -31,6 +35,7 @@ import {
   renameGroup,
   renameNode,
   replaceSettings,
+  sameValue,
   serialize,
   setAgent,
   setField,
@@ -213,6 +218,58 @@ describe("fields", () => {
     expect(answerText(parsed.answer)).toBe("verdict: approve|changes, notes: text?, count: text");
     expect(parseAnswer("9x: text, ok: colour").problems).toEqual(['"9x" is not a usable field name', "ok: use text, number, boolean or a|b|c, with ? when optional"]);
     expect("answer" in setField(setField(FLOW, "implement", "answer", parsed.answer), "implement", "answer", {}).nodes[1]).toBe(false);
+  });
+
+  test("each kind of step has its own text fields, and a trigger one per input", () => {
+    const inputs = { task: { label: "Task" }, pr: {} };
+    expect(fieldsOf(FLOW.nodes[1], FLOW)).toEqual(["task", "model"]);
+    expect(fieldsOf(FLOW.nodes[2], FLOW)).toEqual(["run"]);
+    expect(fieldsOf(FLOW.nodes[4], FLOW)).toEqual(["task"]);
+    expect(fieldsOf({ id: "go", approve: "Go?" }, FLOW)).toEqual(FIELDS.approve);
+    expect(fieldsOf({ id: "s", start: {} }, FLOW)).toEqual([]);
+    expect(fieldsOf({ id: "s", start: {} }, { ...FLOW, worktree: true })).toEqual(["worktree"]);
+    expect(fieldsOf({ id: "nightly", schedule: { at: ["09:00"] }, folder: "~/app" }, { ...FLOW, inputs })).toEqual(["schedule.at", "input.task", "input.pr"]);
+    expect(fieldsOf({ id: "often", schedule: { every: "30m" }, folder: "~/app" }, FLOW)).toEqual(["schedule.every"]);
+    expect(fieldsOf({ id: "hook", webhook: { secret: "s" }, folder: "~/app" }, { ...FLOW, inputs })).toEqual(["input.task", "input.pr"]);
+  });
+
+  test("a field shows the node's value as text", () => {
+    const node = { id: "x", run: ["bun", "test", "--bail"], agent: ["claude", "--model", "opus"], schedule: { at: ["09:00", "14:00"] }, inputs: { task: "login" }, task: "Do it" };
+    expect(fieldValue(node, "run")).toBe("bun test --bail");
+    expect(fieldValue(node, "model")).toBe("opus");
+    expect(fieldValue(node, "schedule.at")).toBe("09:00, 14:00");
+    expect(fieldValue(node, "input.task")).toBe("login");
+    expect(fieldValue(node, "input.pr")).toBe("");
+    expect(fieldValue(node, "event.title")).toBe("");
+    expect(fieldValue(node, "task")).toBe("Do it");
+    expect(fieldValue(node, "show")).toBe("");
+    expect(fieldValue(node, "worktree", { worktree: "wf/{{input.task}}" })).toBe("wf/{{input.task}}");
+    expect(fieldValue(node, "worktree", { worktree: true })).toBe("wf/{{run.workflow}}-{{run.number}}");
+  });
+
+  test("text that reads the same as the field's value is no change", () => {
+    const node = { id: "x", run: ["bun", "test"], schedule: { at: ["09:00", "14:00"] }, task: "Do it" };
+    expect(sameValue("run", "bun   test", node)).toBe(true);
+    expect(sameValue("run", "bun test --bail", node)).toBe(false);
+    expect(sameValue("schedule.at", "09:00 14:00", node)).toBe(true);
+    expect(sameValue("schedule.at", "09:00", node)).toBe(false);
+    expect(sameValue("task", "Do it", node)).toBe(true);
+    expect(sameValue("task", "Do it ", node)).toBe(false);
+    expect(sameValue("worktree", "  ", node, { worktree: true })).toBe(true);
+    expect(sameValue("worktree", "wf/x", node, { worktree: "wf/x" })).toBe(true);
+    expect(sameValue("worktree", "wf/y", node, { worktree: "wf/x" })).toBe(false);
+  });
+});
+
+describe("the add menu", () => {
+  test("it filters the kinds by label or kind, and offers no trigger for a pulled connection", () => {
+    expect(addKinds("", null).map((entry) => entry.kind)).toEqual(["schedule", "webhook", "event", "file", "agent", "continue", "run", "condition", "approve", "notify", "write", "comment"]);
+    expect(addKinds("", { from: "start", branch: null }).some((entry) => entry.group === "Triggers")).toBe(false);
+    expect(addKinds("same", null).map((entry) => entry.kind)).toEqual(["continue"]);
+    expect(addKinds("approve", null).map((entry) => entry.kind)).toEqual(["approve"]);
+    expect(addKinds("file", null).map((entry) => entry.kind)).toEqual(["file", "write"]);
+    expect(addKinds("file", { from: "start" }).map((entry) => entry.kind)).toEqual(["write"]);
+    expect(addKinds("nothing like it", null)).toEqual([]);
   });
 });
 

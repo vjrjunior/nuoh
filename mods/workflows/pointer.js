@@ -1,10 +1,9 @@
 import { NODE_WIDTH } from "../../kit/kit.js";
 import { nodeKind } from "../../lib/workflow.js";
-import { boxesOf, noteBoxes, simplify, guides, hitEdge, inPort, LABEL, PORT_Y, rectOf, toWorld, touching } from "./canvas.js";
+import { boxesOf, noteBoxes, simplify, guides, hitEdge, LABEL, PORT_Y, pullTarget, rectOf, toWorld, touching } from "./canvas.js";
 import { connect, connectProblem, moveNotes, placeAll } from "./editor.js";
 
 const MOVE_PX = 4;
-const PORT_REACH = 18;
 
 export const withPointer = (Base) =>
   class extends Base {
@@ -214,13 +213,7 @@ export const withPointer = (Base) =>
     pullTo(point, camera, cx) {
       const scene = this.lastScene;
       const world = toWorld(point, camera);
-      let target = null;
-      for (const node of scene.workflow.nodes) {
-        const place = scene.places[node.id];
-        const port = inPort(node, place);
-        const inside = world.x >= place.x && world.x <= place.x + NODE_WIDTH && world.y >= place.y && world.y <= place.y + (scene.heights[node.id] ?? 0);
-        if (inside || Math.hypot(world.x - port.x, world.y - port.y) * camera.z <= PORT_REACH) target = node.id;
-      }
+      const target = pullTarget(scene.workflow.nodes, scene.places, scene.heights, world, camera.z);
       this.pull.point = point;
       this.pull.target = target;
       this.pull.refused = target ? connectProblem(this.doc.workflow, this.pull.from, target, this.pull.branch) : null;

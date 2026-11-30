@@ -16,6 +16,7 @@ export const FILE_RESULT_H = 41;
 export const IMAGE_RESULT_H = FILE_RESULT_H + 4 + NODE_IMAGE_H;
 export const GIVES_H = 32;
 export const COMET_MS = 90;
+export const PORT_REACH = 18;
 const FIELD_1 = 34;
 const FIELD_2 = 52;
 const FIELD_3 = 70;
@@ -36,6 +37,21 @@ export function zoomAt(camera, z, point) {
   const next = clampZoom(z);
   const world = toWorld(point, camera);
   return { z: next, x: point.x - world.x * next, y: point.y - world.y * next };
+}
+
+export function centerCamera(place, height, viewport, camera) {
+  const z = Math.max(camera.z, 0.75);
+  return { z, x: viewport.width / 2 - (place.x + NODE_WIDTH / 2) * z, y: viewport.height / 2 - (place.y + height / 2) * z };
+}
+
+export function menuAnchor(place, camera) {
+  if (!place) return { x: 16, y: 16 };
+  const at = toScreen(place, camera);
+  return { x: at.x + (NODE_WIDTH * camera.z) / 2 - 130, y: at.y - 8 - 40 };
+}
+
+export function menuSpot(at, viewport, width, height) {
+  return { x: Math.max(8, Math.min(at.x, viewport.width - width - 8)), y: Math.max(8, Math.min(at.y, viewport.height - height - 8)) };
 }
 
 export function nodeHeight(node, { history = false, ...options } = {}) {
@@ -66,6 +82,17 @@ export function inPort(node, place) {
   return { x: place.x, y: place.y + LABEL + PORT_Y };
 }
 
+export function pullTarget(nodes, places, heights, world, z) {
+  let target = null;
+  for (const node of nodes) {
+    const place = places[node.id];
+    const port = inPort(node, place);
+    const inside = world.x >= place.x && world.x <= place.x + NODE_WIDTH && world.y >= place.y && world.y <= place.y + (heights[node.id] ?? 0);
+    if (inside || Math.hypot(world.x - port.x, world.y - port.y) * z <= PORT_REACH) target = node.id;
+  }
+  return target;
+}
+
 export function outPort(node, place, branch) {
   if (nodeKind(node) === "condition") {
     const row = LABEL + 10 + FIELD_1 + 8 + 11;
@@ -92,6 +119,16 @@ function bezierAt(seg, t) {
   const u = 1 - t;
   const p = (a, b, c, d) => u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
   return { x: p(seg.from.x, seg.c1.x, seg.c2.x, seg.to.x), y: p(seg.from.y, seg.c1.y, seg.c2.y, seg.to.y) };
+}
+
+export function screenSegments(segments, camera) {
+  return segments.map((seg) => ({
+    line: seg.line,
+    from: toScreen(seg.from, camera),
+    to: toScreen(seg.to, camera),
+    c1: seg.c1 ? toScreen(seg.c1, camera) : null,
+    c2: seg.c2 ? toScreen(seg.c2, camera) : null,
+  }));
 }
 
 export function samples(segments, steps = 24) {
@@ -239,6 +276,11 @@ export function groupBoxes(groups, places, heights, notes = {}) {
     if (!box) return [];
     return [{ id: group.id, title: group.title ?? group.id, nodes: group.nodes, x: box.x - GROUP.pad, y: box.y - GROUP.pad - GROUP.title, w: box.w + 2 * GROUP.pad, h: box.h + 2 * GROUP.pad + GROUP.title }];
   });
+}
+
+export function selectionBox(sel, scene) {
+  const notes = noteBoxes(scene.workflow.notes);
+  return boxAround([...sel.nodes.filter((id) => scene.places[id]).map((id) => ({ ...scene.places[id], w: NODE_WIDTH, h: scene.heights[id] ?? 0 })), ...sel.notes.filter((id) => notes[id]).map((id) => notes[id])]);
 }
 
 export function rectOf(a, b) {

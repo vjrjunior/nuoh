@@ -1,8 +1,7 @@
 import { notify } from "herdr";
 import { nodeKind, webhookSecret } from "../../lib/workflow.js";
 import { boxesOf, freeSpot, LABEL, PORT_Y, toWorld } from "./canvas.js";
-import { addNode, addNote, alignNodes, answerText, disconnect, duplicateNodes, duplicateNotes, groupNodes, parseAnswer, removeNodes, removeNotes, renameGroup, renameNode, setAgent, setField, setLocked, setLoopMax, setNote, setWorktree, ungroupNodes } from "./editor.js";
-import { fieldsOf } from "./fields.js";
+import { addNode, addNote, alignNodes, answerText, disconnect, duplicateNodes, duplicateNotes, fieldsOf, groupNodes, parseAnswer, removeNodes, removeNotes, renameGroup, renameNode, setAgent, setField, setLocked, setLoopMax, setNote, setWorktree, ungroupNodes } from "./editor.js";
 
 export const withEdits = (Base) =>
   class extends Base {

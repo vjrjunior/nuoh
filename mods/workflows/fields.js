@@ -1,10 +1,9 @@
 import { InputState, TextareaState } from "gpui-base";
 import { checking } from "herdr";
-import { DEFAULT_BRANCH, graphOf, isTrigger, nodeKind } from "../../lib/workflow.js";
-import { joinArgs, modelOf, setField, setWorktree, splitArgs } from "./editor.js";
+import { DEFAULT_BRANCH, graphOf } from "../../lib/workflow.js";
+import { fieldsOf, fieldValue, sameValue, setField, setWorktree } from "./editor.js";
 import { CHIP_FIELDS, chipProblem, refQuery, shownRefs, tokensOf, untokened } from "./logic.js";
 
-export const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"], webhook: [], event: ["event.title", "event.folder"], file: ["file.folder", "file.match"] };
 const AREAS = { task: 3, notify: 2, text: 2 };
 const PLACEHOLDERS = {
   show: "What to show (optional)",
@@ -22,35 +21,6 @@ const PLACEHOLDERS = {
   "file.match": "Any name, or *.pdf",
   worktree: DEFAULT_BRANCH,
 };
-
-export function fieldsOf(node, workflow) {
-  const kind = nodeKind(node);
-  if (kind === "start") return workflow?.worktree ? ["worktree"] : [];
-  const own = kind === "schedule" ? [node.schedule?.every !== undefined ? "schedule.every" : "schedule.at"] : (FIELDS[kind] ?? []);
-  return isTrigger(node) ? [...own, ...Object.keys(workflow?.inputs ?? {}).map((name) => `input.${name}`)] : own;
-}
-
-function nested(node, field) {
-  const [head, key] = field.split(".");
-  if (head === "input") return node.inputs?.[key] ?? "";
-  const value = node[head]?.[key];
-  return Array.isArray(value) ? value.join(", ") : (value ?? "");
-}
-
-function fieldValue(node, field, workflow = null) {
-  if (field === "worktree") return typeof workflow?.worktree === "string" ? workflow.worktree : DEFAULT_BRANCH;
-  if (field.includes(".")) return nested(node, field);
-  if (field === "run") return joinArgs(node.run);
-  if (field === "model") return modelOf(node.agent);
-  return node[field] ?? "";
-}
-
-function same(field, text, node, workflow = null) {
-  if (field === "worktree") return (text.trim() || DEFAULT_BRANCH) === fieldValue(node, field, workflow);
-  if (field === "run") return joinArgs(splitArgs(text)) === fieldValue(node, field);
-  if (field === "schedule.at") return text.split(/[\s,]+/).filter(Boolean).join(", ") === fieldValue(node, field);
-  return text === fieldValue(node, field);
-}
 
 export const withFields = (Base) =>
   class extends Base {
@@ -76,7 +46,7 @@ export const withFields = (Base) =>
       for (const [key, { node, field }] of wanted) {
         const existing = this.fields.get(key);
         if (existing) {
-          if (!same(field, existing.value(), node, this.doc.workflow)) this.fill(existing, field, fieldValue(node, field, this.doc.workflow));
+          if (!sameValue(field, existing.value(), node, this.doc.workflow)) this.fill(existing, field, fieldValue(node, field, this.doc.workflow));
           continue;
         }
         const input = field.startsWith("input.") ? this.doc?.workflow.inputs?.[field.slice(6)] : null;
@@ -179,7 +149,7 @@ export const withFields = (Base) =>
 
     typed(id, field, value, cx) {
       const node = this.doc?.workflow.nodes.find((one) => one.id === id);
-      if (!node || same(field, value, node, this.doc.workflow)) return;
+      if (!node || sameValue(field, value, node, this.doc.workflow)) return;
       if (field === "worktree") {
         this.commit(setWorktree(this.doc.workflow, value), cx, { key: `${id}:${field}`, structural: false });
         return;

@@ -28,6 +28,10 @@ export const ADD_KINDS = [
   { group: "Outputs", kind: "comment", label: "Comment", note: "on a PR or a task" },
 ];
 
+export function addKinds(query, link) {
+  return ADD_KINDS.filter((entry) => (!link || entry.group !== "Triggers") && (!query || entry.label.toLowerCase().includes(query) || entry.kind.includes(query)));
+}
+
 export function snap(value) {
   return Math.round(value / SNAP) * SNAP;
 }
@@ -494,6 +498,37 @@ export function setField(workflow, id, field, value) {
       return next;
     }),
   };
+}
+
+export const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"], webhook: [], event: ["event.title", "event.folder"], file: ["file.folder", "file.match"] };
+
+export function fieldsOf(node, workflow) {
+  const kind = nodeKind(node);
+  if (kind === "start") return workflow?.worktree ? ["worktree"] : [];
+  const own = kind === "schedule" ? [node.schedule?.every !== undefined ? "schedule.every" : "schedule.at"] : (FIELDS[kind] ?? []);
+  return isTrigger(node) ? [...own, ...Object.keys(workflow?.inputs ?? {}).map((name) => `input.${name}`)] : own;
+}
+
+function nested(node, field) {
+  const [head, key] = field.split(".");
+  if (head === "input") return node.inputs?.[key] ?? "";
+  const value = node[head]?.[key];
+  return Array.isArray(value) ? value.join(", ") : (value ?? "");
+}
+
+export function fieldValue(node, field, workflow = null) {
+  if (field === "worktree") return typeof workflow?.worktree === "string" ? workflow.worktree : DEFAULT_BRANCH;
+  if (field.includes(".")) return nested(node, field);
+  if (field === "run") return joinArgs(node.run);
+  if (field === "model") return modelOf(node.agent);
+  return node[field] ?? "";
+}
+
+export function sameValue(field, text, node, workflow = null) {
+  if (field === "worktree") return (text.trim() || DEFAULT_BRANCH) === fieldValue(node, field, workflow);
+  if (field === "run") return joinArgs(splitArgs(text)) === fieldValue(node, field);
+  if (field === "schedule.at") return text.split(/[\s,]+/).filter(Boolean).join(", ") === fieldValue(node, field);
+  return text === fieldValue(node, field);
 }
 
 export function parseAnswer(text) {

@@ -6,6 +6,7 @@ import "./app-mocks";
 const {
   authorPrompt,
   chooseAgent,
+  commentTargets,
   duration,
   editPrompt,
   groupRuns,
@@ -13,7 +14,9 @@ const {
   historyDots,
   historyFor,
   inputsOf,
+  inShape,
   liveRuns,
+  loopLabel,
   missingInputs,
   nodeHistory,
   RUN_POPUP,
@@ -34,9 +37,13 @@ const {
   itemOf,
   nodeMeta,
   pillOf,
+  programAgent,
   resultOf,
+  stepMatches,
   switcherHeight,
+  targetNamed,
   viewsOf,
+  webhookUrl,
 } = await import("../mods/workflows/logic.js");
 
 const WORKFLOW = {
@@ -360,3 +367,76 @@ describe("running from the view", () => {
     expect(chooseAgent(undefined)).toBeNull();
   });
 });
+
+describe("around the steps", () => {
+  const node = (id: string) => WORKFLOW.nodes.find((one) => one.id === id)!;
+
+  test("a loop's badge says how far it may go back, and how far this run went", () => {
+    const route = { edge: WORKFLOW.edges[6] };
+    expect(loopLabel(route, null)).toBe("up to 3×");
+    expect(loopLabel(route, run())).toBe("up to 3×");
+    expect(loopLabel(route, run({ loops: { "fix->test": 1 } }))).toBe("back 1 of 3");
+    expect(loopLabel({ edge: { from: "a", to: "b" } }, null)).toBe("up to ?×");
+  });
+
+  test("an input takes the shape of the first image or file connected into it, else text", () => {
+    const graph = graphOf({
+      nodes: [
+        { id: "start", start: {} },
+        { id: "shot", agent: ["claude"], task: "Take it", gives: "image" },
+        { id: "note", agent: ["claude"], task: "Say it" },
+        { id: "save", write: "~/shot.png", text: "" },
+        { id: "tell", notify: "Saved" },
+      ],
+      edges: [
+        { from: "start", to: "shot" },
+        { from: "start", to: "note" },
+        { from: "note", to: "save" },
+        { from: "shot", to: "save" },
+      ],
+    });
+    expect(inShape(graph, "save")).toBe("image");
+    expect(inShape(graph, "shot")).toBe("text");
+    expect(inShape(graph, "tell")).toBe("text");
+  });
+
+  test("finding a step looks in its id and every text it holds, whatever the case", () => {
+    expect(stepMatches(node("ship"), "ship")).toBe(true);
+    expect(stepMatches(node("test"), "bun")).toBe(true);
+    expect(stepMatches(node("review"), "review")).toBe(true);
+    expect(stepMatches(node("ship"), "left")).toBe(true);
+    expect(stepMatches(node("implement"), "opus")).toBe(false);
+    expect(stepMatches(node("check"), "deploy")).toBe(false);
+  });
+
+  test("comments go to GitHub and each target the folder lists, and an unknown one keeps its name", () => {
+    const tracker = { name: "tracker", label: "Tracker", icon: "check", argv: ["track", "{{on}}"] };
+    expect(commentTargets(null).map((one: { name: string }) => one.name)).toEqual(["github"]);
+    expect(commentTargets({ targets: [tracker] }).map((one: { name: string }) => one.name)).toEqual(["github", "tracker"]);
+    const own = { name: "github", label: "GitHub Enterprise", icon: "github" };
+    expect(commentTargets({ targets: [own, tracker] })).toEqual([own, tracker]);
+    const targets = commentTargets({ targets: [tracker] });
+    expect(targetNamed(targets, "tracker")).toBe(tracker);
+    expect(targetNamed(targets, "wiki")).toEqual({ name: "wiki", label: "wiki", icon: "message-square" });
+    expect(targetNamed(targets, undefined)).toEqual({ name: undefined, label: "Pick", icon: "message-square" });
+  });
+
+  test("a webhook's URL needs the listener's port", () => {
+    expect(webhookUrl(7781, "daily/brief", { webhook: { secret: "abc123" } })).toBe("http://127.0.0.1:7781/hook/daily/brief/abc123");
+    expect(webhookUrl(7781, "brief", {})).toBe("http://127.0.0.1:7781/hook/brief/");
+    expect(webhookUrl(null, "brief", { webhook: { secret: "abc123" } })).toBeNull();
+  });
+
+  test("an event's program shows as the agent that runs it, else by its own name", () => {
+    const agents = [
+      { name: "Claude Code", run: ["/opt/bin/claude"] },
+      { name: "Codex", run: ["codex", "--no-daemon"] },
+    ];
+    expect(programAgent(agents, "claude")).toEqual({ name: "Claude Code", program: agents[0] });
+    expect(programAgent(agents, "codex")).toEqual({ name: "Codex", program: agents[1] });
+    expect(programAgent(agents, "aider")).toEqual({ name: "aider", program: null });
+    expect(programAgent(null, "claude")).toEqual({ name: "claude", program: null });
+    expect(programAgent(agents, "")).toBeNull();
+  });
+});
+

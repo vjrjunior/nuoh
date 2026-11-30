@@ -8,6 +8,7 @@ const { EDGE, NODE_WIDTH } = await import("../kit/kit.js");
 const { heightsOf } = await import("../mods/workflows/logic.js");
 const {
   bounds,
+  centerCamera,
   clampZoom,
   curve,
   distanceTo,
@@ -30,11 +31,17 @@ const {
   gridLines,
   hitEdge,
   inPort,
+  menuAnchor,
+  menuSpot,
   midpoint,
   minimapOf,
   nodeHeight,
   outPort,
   placesOf,
+  PORT_REACH,
+  pullTarget,
+  screenSegments,
+  selectionBox,
   TIDY,
   tidy,
   toScreen,
@@ -90,9 +97,57 @@ describe("the camera", () => {
     expect(fit({ x: 0, y: 0, w: 100, h: 100 }, { width: 1000, height: 800 }).z).toBe(1);
     expect(fit(null, { width: 0, height: 0 })).toEqual({ x: FIT_MARGIN, y: FIT_MARGIN, z: 1 });
   });
+
+  test("centring on a step puts its middle in the view's middle, zoomed in to at least 75%", () => {
+    const viewport = { width: 1000, height: 600 };
+    const camera = centerCamera({ x: 100, y: 50 }, 120, viewport, { x: 0, y: 0, z: 0.5 });
+    expect(camera.z).toBe(0.75);
+    const middle = toScreen({ x: 100 + NODE_WIDTH / 2, y: 50 + 60 }, camera);
+    expect(middle.x).toBeCloseTo(500);
+    expect(middle.y).toBeCloseTo(300);
+    expect(centerCamera({ x: 0, y: 0 }, 0, viewport, { x: 0, y: 0, z: 1.5 }).z).toBe(1.5);
+  });
+
+  test("a step's menu opens above it, centred on it, and a menu stays 8px inside the view", () => {
+    const camera = { x: 10, y: 20, z: 2 };
+    expect(menuAnchor({ x: 100, y: 100 }, camera)).toEqual({ x: 210 + NODE_WIDTH - 130, y: 172 });
+    expect(menuAnchor(undefined, camera)).toEqual({ x: 16, y: 16 });
+    const viewport = { width: 800, height: 600 };
+    expect(menuSpot({ x: 100, y: 100 }, viewport, 260, 300)).toEqual({ x: 100, y: 100 });
+    expect(menuSpot({ x: 700, y: 500 }, viewport, 260, 300)).toEqual({ x: 532, y: 292 });
+    expect(menuSpot({ x: -40, y: -10 }, viewport, 260, 300)).toEqual({ x: 8, y: 8 });
+  });
 });
 
 describe("connections", () => {
+  test("a connection's segments are drawn in screen pixels", () => {
+    const camera = { x: 10, y: 20, z: 2 };
+    const segments = [
+      { line: true, from: { x: 0, y: 0 }, to: { x: 5, y: 5 } },
+      { line: false, from: { x: 0, y: 0 }, to: { x: 10, y: 0 }, c1: { x: 5, y: 0 }, c2: { x: 5, y: 4 } },
+    ];
+    expect(screenSegments(segments, camera)).toEqual([
+      { line: true, from: { x: 10, y: 20 }, to: { x: 20, y: 30 }, c1: null, c2: null },
+      { line: false, from: { x: 10, y: 20 }, to: { x: 30, y: 20 }, c1: { x: 20, y: 20 }, c2: { x: 20, y: 28 } },
+    ]);
+  });
+
+  test("a pulled connection lands on the step under the pointer, or within 18 screen pixels of its input", () => {
+    const nodes = [
+      { id: "a", agent: ["claude"], task: "x" },
+      { id: "b", run: ["ls"] },
+    ];
+    const places = { a: { x: 0, y: 0 }, b: { x: 600, y: 0 } };
+    const tall = { a: 100, b: 80 };
+    const port = inPort(nodes[1], places.b);
+    expect(pullTarget(nodes, places, tall, { x: 650, y: 40 }, 1)).toBe("b");
+    expect(pullTarget(nodes, places, tall, { x: 20, y: 90 }, 1)).toBe("a");
+    expect(pullTarget(nodes, places, tall, { x: port.x - PORT_REACH + 1, y: port.y }, 1)).toBe("b");
+    expect(pullTarget(nodes, places, tall, { x: port.x - PORT_REACH - 1, y: port.y }, 1)).toBeNull();
+    expect(pullTarget(nodes, places, tall, { x: port.x - 10, y: port.y }, 2)).toBeNull();
+    expect(pullTarget(nodes, places, tall, { x: 650, y: 200 }, 1)).toBeNull();
+  });
+
   test("a curve leaves and enters level, bending at least 48px", () => {
     const near = curve({ x: 0, y: 0 }, { x: 40, y: 100 });
     expect(near.c1).toEqual({ x: EDGE.bend, y: 0 });
@@ -212,6 +267,13 @@ describe("placing nodes", () => {
 });
 
 describe("selecting and lining up", () => {
+  test("the selection's box wraps the chosen steps and notes", () => {
+    const scene = { places: { a: { x: 0, y: 0 }, b: { x: 400, y: 100 } }, heights: { a: 120, b: 80 }, workflow: { notes: [{ id: "n", kind: "note", at: [-50, 300], size: [160, 104] }] } };
+    expect(selectionBox({ nodes: ["a", "b"], notes: [] }, scene)).toEqual({ x: 0, y: 0, w: 400 + NODE_WIDTH, h: 180 });
+    expect(selectionBox({ nodes: ["a"], notes: ["n"] }, scene)).toEqual({ x: -50, y: 0, w: NODE_WIDTH + 50, h: 404 });
+    expect(selectionBox({ nodes: ["gone"], notes: ["gone"] }, scene)).toBeNull();
+  });
+
   test("a group's box wraps its steps with a margin and room for its title", () => {
     const places = { a: { x: 0, y: 0 }, b: { x: 400, y: 100 } };
     expect(groupBoxes([{ id: "g", title: "Pair", nodes: ["a", "b", "gone"] }], places, { a: 120, b: 80 })).toEqual([{ id: "g", title: "Pair", nodes: ["a", "b", "gone"], x: -GROUP.pad, y: -GROUP.pad - GROUP.title, w: 700 + 2 * GROUP.pad, h: 180 + 2 * GROUP.pad + GROUP.title }]);

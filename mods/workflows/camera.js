@@ -1,6 +1,5 @@
 import { settings } from "herdr";
-import { NODE_WIDTH } from "../../kit/kit.js";
-import { clampZoom, fit, fromMinimap, tidy, toScreen, zoomAt } from "./canvas.js";
+import { centerCamera, clampZoom, fit, fromMinimap, menuAnchor, tidy, zoomAt } from "./canvas.js";
 import { placeAll } from "./editor.js";
 import { MAP_KEY, store } from "./state.js";
 
@@ -73,10 +72,7 @@ export const withCamera = (Base) =>
     }
 
     centerOn(id, scene) {
-      const place = scene.places[id];
-      const camera = this.camera ?? scene.camera;
-      const z = Math.max(camera.z, 0.75);
-      this.glideTo({ z, x: this.viewport.width / 2 - (place.x + NODE_WIDTH / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z });
+      this.glideTo(centerCamera(scene.places[id], scene.heights[id] ?? 0, this.viewport, this.camera ?? scene.camera));
       this.select([id]);
     }
 
@@ -111,9 +107,6 @@ export const withCamera = (Base) =>
     }
 
     nodeAnchor(id, scene) {
-      const place = scene.places[id];
-      if (!place) return { x: 16, y: 16 };
-      const at = toScreen(place, this.camera ?? scene.camera);
-      return { x: at.x + (NODE_WIDTH * (this.camera ?? scene.camera).z) / 2 - 130, y: at.y - 8 - 40 };
+      return menuAnchor(scene.places[id], this.camera ?? scene.camera);
     }
   };

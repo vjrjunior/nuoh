@@ -341,17 +341,3 @@
 **Effort:** M
 **Priority:** P3
 **Depends on:** Nothing
-
-## Workflows
-
-### Split the Workflows view
-
-**What:** Split `mods/workflows/main.js` (2369 lines, seven roles) by role and by job, move the step executors out of `scripts/workflow-run.ts` into one file per kind, move the checker and the run's state out of `lib/workflow.js` into modules of their own, and move the pure logic that still lives in `main.js` and `board.js` into `logic.js`, `canvas.js` or `editor.js`.
-
-**Why:** A change to one kind of step or one popup now means reading thousands of lines, and the pure parts in the views have no tests of their own.
-
-**Context:** Left out of the 2026-11-30 cleanup on purpose: the canvas had just landed and only a person in the window checks how it behaves, so the split needs its own test panel run over the canvas, the popups and a run. `scripts/AGENTS.md` lists where a new kind of step touches the code, which is the map for the executors.
-
-**Effort:** L
-**Priority:** P2
-**Depends on:** Nothing

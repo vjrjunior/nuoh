@@ -1,7 +1,7 @@
 import { nextCommand } from "herdr";
 import { nodeKind } from "../../lib/workflow.js";
 import { ZOOM } from "./canvas.js";
-import { FIELDS } from "./fields.js";
+import { FIELDS } from "./editor.js";
 
 export const withKeys = (Base) =>
   class extends Base {

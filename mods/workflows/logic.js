@@ -1,6 +1,6 @@
-import { ancestors, branchName, graphOf, nodeKind, parseRunId, RUN_FIELDS, RUN_LABEL, TEMPLATE, TRIGGER_FIELDS, TRIGGERS } from "../../lib/workflow.js";
+import { ancestors, branchName, givesOf, graphOf, nodeKind, parseRunId, RUN_FIELDS, RUN_LABEL, TEMPLATE, TRIGGER_FIELDS, TRIGGERS } from "../../lib/workflow.js";
 import { checkWorkflow, refProblem, warnings } from "../../lib/workflow-check.js";
-import { current, FINAL, latest, runStatus, runSummary } from "../../lib/workflow-run.js";
+import { current, FINAL, latest, loopKey, runStatus, runSummary } from "../../lib/workflow-run.js";
 import { NODE_ICON } from "../../kit/kit.js";
 import { longAgo } from "../../lib/time.js";
 import { nodeHeight } from "./canvas.js";
@@ -431,4 +431,39 @@ export function editPrompt({ bun, repo, workflows, name, file = null }) {
 
 export function chooseAgent(agents) {
   return (agents ?? []).find((agent) => agent.installed && Array.isArray(agent.run) && agent.run.length) ?? null;
+}
+
+const GITHUB = { name: "github", label: "GitHub", icon: "github" };
+
+export function commentTargets(paths) {
+  const listed = Array.isArray(paths?.targets) ? paths.targets : [];
+  return listed.some((one) => one.name === GITHUB.name) ? listed : [GITHUB, ...listed];
+}
+
+export function targetNamed(targets, name) {
+  return targets.find((one) => one.name === name) ?? { name, label: name ?? "Pick", icon: "message-square" };
+}
+
+export function webhookUrl(port, name, node) {
+  return port ? `http://127.0.0.1:${port}/hook/${name}/${node.webhook?.secret ?? ""}` : null;
+}
+
+export function programAgent(agents, program) {
+  if (!program) return null;
+  const agent = (agents ?? []).find((one) => (one.run?.[0] ?? "").split("/").pop() === program);
+  return agent ? { name: agent.name, program: agent } : { name: program, program: null };
+}
+
+export function loopLabel(route, run) {
+  const taken = run?.loops?.[loopKey(route.edge)] ?? 0;
+  return run && taken ? `back ${taken} of ${route.edge.max ?? "?"}` : `up to ${route.edge.max ?? "?"}×`;
+}
+
+export function inShape(graph, id) {
+  const sources = [...(graph.forwardIn.get(id) ?? []), ...(graph.loopIn.get(id) ?? [])].map((edge) => givesOf(graph.byId.get(edge.from)));
+  return sources.find((gives) => gives !== "text") ?? "text";
+}
+
+export function stepMatches(node, query) {
+  return [node.id, node.task, node.condition, node.approve, node.show, node.notify, node.title, node.write, node.text, node.on, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
 }

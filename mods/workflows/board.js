@@ -53,10 +53,9 @@ import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { longAgo } from "../../lib/time.js";
 import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, nodeKind, takesOf } from "../../lib/workflow.js";
-import { loopKey } from "../../lib/workflow-run.js";
-import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
-import { ADD_KINDS, ALIGN } from "./editor.js";
-import { agentLabel, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
+import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, menuSpot, minimapOf, noteBoxes, outPort, rectOf, samples, screenSegments, selectionBox, TEXT_LINE, toScreen } from "./canvas.js";
+import { addKinds, ALIGN } from "./editor.js";
+import { agentLabel, CHIP_FIELDS, edgeState, historyCount, historyDots, inShape, loopLabel, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy, stepMatches } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
@@ -92,16 +91,6 @@ const MODES = [
   { id: "append", label: "Append" },
 ];
 
-function screenSegments(segments, camera) {
-  return segments.map((seg) => ({
-    line: seg.line,
-    from: toScreen(seg.from, camera),
-    to: toScreen(seg.to, camera),
-    c1: seg.c1 ? toScreen(seg.c1, camera) : null,
-    c2: seg.c2 ? toScreen(seg.c2, camera) : null,
-  }));
-}
-
 function paintPaths(groups) {
   return Object.entries(groups)
     .filter(([, group]) => group.segments.length)
@@ -123,11 +112,6 @@ export function gridLayer(viewport, camera, t) {
   let builder = PathBuilder.stroke(1.6).dash_array([1.6, grid.spacing - 1.6]);
   for (const y of grid.rows) builder = builder.move_to(grid.startX - 0.8, y).line_to(viewport.width, y);
   return window.paint_path(builder.build(), t.foreground + "1C").absolute().left(0).top(0).size_full();
-}
-
-function loopLabel(route, run) {
-  const taken = run?.loops?.[loopKey(route.edge)] ?? 0;
-  return run && taken ? `back ${taken} of ${route.edge.max ?? "?"}` : `up to ${route.edge.max ?? "?"}×`;
 }
 
 export function edgesLayer(view, scene, t) {
@@ -477,11 +461,6 @@ function portAt(key, point, state, handlers, z, t, shape = "text") {
     .child(port(`workflows-port-dot-${key}`, { state, shape, ...handlers }, t, z));
 }
 
-function inShape(graph, id) {
-  const sources = [...(graph.forwardIn.get(id) ?? []), ...(graph.loopIn.get(id) ?? [])].map((edge) => givesOf(graph.byId.get(edge.from)));
-  return sources.find((gives) => gives !== "text") ?? "text";
-}
-
 export function groupLayer(view, scene, t) {
   const z = scene.camera.z;
   const places = view.drag?.moved ? { ...scene.places, ...Object.fromEntries(Object.keys(view.drag.from).map((id) => [id, view.dragging(id)])) } : scene.places;
@@ -620,20 +599,11 @@ export function portLayer(view, scene, t) {
   return out;
 }
 
-function selectionBox(view, scene) {
-  const notes = noteBoxes(scene.workflow.notes);
-  const boxes = [...view.sel.nodes.filter((id) => scene.places[id]).map((id) => ({ ...scene.places[id], w: NODE_WIDTH, h: scene.heights[id] ?? 0 })), ...view.sel.notes.filter((id) => notes[id]).map((id) => notes[id])];
-  if (!boxes.length) return null;
-  const x = Math.min(...boxes.map((box) => box.x));
-  const y = Math.min(...boxes.map((box) => box.y));
-  return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
-}
-
 function noteToolbarLayer(view, scene, t) {
   if (view.drag?.moved || view.marquee || view.editingNote) return null;
   const id = view.sel.notes[0];
   const note = (scene.workflow.notes ?? []).find((one) => one.id === id);
-  const box = selectionBox(view, scene);
+  const box = selectionBox(view.sel, scene);
   if (!note || !box) return null;
   const at = toScreen(box, scene.camera);
   return div()
@@ -661,7 +631,7 @@ function noteToolbarLayer(view, scene, t) {
 function selectionLayer(view, scene, t) {
   if (view.drag?.moved || view.marquee) return null;
   const z = scene.camera.z;
-  const box = selectionBox(view, scene);
+  const box = selectionBox(view.sel, scene);
   if (!box) return null;
   const groups = scene.workflow.groups ?? [];
   const grouped = view.selected().every((id) => groups.some((group) => group.nodes.includes(id)));
@@ -725,8 +695,7 @@ export function toolbarLayer(view, scene, t) {
 }
 
 function menuBox(id, at, viewport, width, height, child) {
-  const x = Math.max(8, Math.min(at.x, viewport.width - width - 8));
-  const y = Math.max(8, Math.min(at.y, viewport.height - height - 8));
+  const { x, y } = menuSpot(at, viewport, width, height);
   return div()
     .id(id)
     .absolute()
@@ -741,17 +710,13 @@ function listBox(t, width, items, empty) {
   return popover(v_flex().w(width).p(4).gap(1), t).children(items.length ? items : [div().p(8).text_size(TEXT.base).text_color(t.unknown).child(empty)]);
 }
 
-function matches(node, query) {
-  return [node.id, node.task, node.condition, node.approve, node.show, node.notify, node.title, node.write, node.text, node.on, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
-}
-
 export function menuLayer(view, scene, t) {
   const menu = view.menu;
   if (!menu) return null;
   const anchor = menu.at ?? view.nodeAnchor(menu.node, scene);
   if (menu.kind === "add") {
     const query = (view.addSearch.value() ?? "").trim().toLowerCase();
-    const kinds = ADD_KINDS.filter((entry) => (!menu.link || entry.group !== "Triggers") && (!query || entry.label.toLowerCase().includes(query) || entry.kind.includes(query)));
+    const kinds = addKinds(query, menu.link);
     const groups = ["Triggers", "Steps", "Flow", "Outputs"]
       .map((label) => ({
         label,
@@ -775,7 +740,7 @@ export function menuLayer(view, scene, t) {
   }
   if (menu.kind === "find") {
     const query = (view.findState.value() ?? "").trim().toLowerCase();
-    const found = (scene.workflow.nodes ?? []).filter((node) => !query || matches(node, query)).slice(0, 8);
+    const found = (scene.workflow.nodes ?? []).filter((node) => !query || stepMatches(node, query)).slice(0, 8);
     const items = found.map((node) => menuItem(`workflows-found-${node.id}`, { icon: NODE_ICON[nodeKind(node)] ?? "bot", label: node.id, onClick: (cx) => view.find(node.id, cx) }, t));
     return menuBox(
       "workflows-find-menu",

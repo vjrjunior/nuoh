@@ -5,9 +5,7 @@ import { spaceColor } from "../../lib/space-colors.js";
 import { TRIGGERS_KEY, webhookSecret } from "../../lib/workflow.js";
 import { agentTerminal } from "../../lib/workflow-run.js";
 import { replaceSettings } from "./editor.js";
-import { sameSettings, settingsOf } from "./logic.js";
-
-const GITHUB = { name: "github", label: "GitHub", icon: "github" };
+import { commentTargets, programAgent, sameSettings, settingsOf, targetNamed, webhookUrl } from "./logic.js";
 
 export const withActions = (Base) =>
   class extends Base {
@@ -41,12 +39,11 @@ export const withActions = (Base) =>
     }
 
     targets() {
-      const listed = Array.isArray(this.paths?.targets) ? this.paths.targets : [];
-      return listed.some((one) => one.name === GITHUB.name) ? listed : [GITHUB, ...listed];
+      return commentTargets(this.paths);
     }
 
     target(name) {
-      return this.targets().find((one) => one.name === name) ?? { name, label: name ?? "Pick", icon: "message-square" };
+      return targetNamed(this.targets(), name);
     }
 
     openRun() {
@@ -78,8 +75,7 @@ export const withActions = (Base) =>
     }
 
     hookUrl(name, node) {
-      const port = this.paths?.port;
-      return port ? `http://127.0.0.1:${port}/hook/${name}/${node.webhook?.secret ?? ""}` : null;
+      return webhookUrl(this.paths?.port, name, node);
     }
 
     copy(text, cx) {
@@ -92,9 +88,7 @@ export const withActions = (Base) =>
     }
 
     agentNamed(program) {
-      if (!program) return null;
-      const agent = (this.agents ?? []).find((one) => (one.run?.[0] ?? "").split("/").pop() === program);
-      return agent ? { name: agent.name, program: agent } : { name: program, program: null };
+      return programAgent(this.agents, program);
     }
 
     chooseFolder(id, cx) {
