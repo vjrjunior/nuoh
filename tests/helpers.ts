@@ -25,6 +25,13 @@ export function copyRepo(): string {
   return root;
 }
 
+export function workflowTree(dir: string, text: string): string[] {
+  mkdirSync(join(dir, "a"), { recursive: true });
+  mkdirSync(join(dir, ".x"), { recursive: true });
+  for (const file of ["flow.json", "My Flow.json", "notes.txt", "a/b.json", "a/My B.json", ".x/c.json"]) writeFileSync(join(dir, file), text);
+  return ["flow", "a/b"];
+}
+
 export function editFile(path: string, from: string, to: string): void {
   const before = readFileSync(path, "utf8");
   if (!before.includes(from)) throw new Error(`${from} not found in ${path}`);

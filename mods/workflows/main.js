@@ -5,7 +5,7 @@ import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, 
 import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { spaceColor } from "../../lib/space-colors.js";
-import { agentTerminal, DEFAULT_BRANCH, FINAL, graphOf, isTrigger, nodeKind } from "../../lib/workflow.js";
+import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, workflowList } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
 import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
@@ -571,26 +571,16 @@ export default class Workflows extends View {
   }
 
   async sources() {
-    const top = (await names(this.paths.workflows, () => true)) ?? [];
-    const sources = [];
-    const folders = [];
-    for (const entry of top) {
-      if (entry.endsWith(".json")) {
-        sources.push({ key: entry.slice(0, -5), file: `${this.paths.workflows}/${entry}`, folder: null });
-        continue;
-      }
-      if (entry.startsWith(".") || entry.includes(".")) continue;
-      let inside = null;
+    const dir = this.paths.workflows;
+    const top = await names(dir, () => true);
+    const inside = {};
+    for (const entry of top.filter(isWorkflowName)) {
       try {
-        inside = (await fs.readdir(`${this.paths.workflows}/${entry}`)).filter((file) => file.endsWith(".json")).sort();
-      } catch {
-        inside = null;
-      }
-      if (!inside) continue;
-      folders.push(entry);
-      for (const file of inside) sources.push({ key: `${entry}/${file.slice(0, -5)}`, file: `${this.paths.workflows}/${entry}/${file}`, folder: entry });
+        inside[entry] = await fs.readdir(`${dir}/${entry}`);
+      } catch {}
     }
-    return { sources, folders };
+    const { keys, folders } = workflowList(top, inside);
+    return { folders, sources: keys.map((key) => ({ key, file: `${dir}/${key}.json`, folder: folderOfKey(key) })) };
   }
 
   openMove(item, event) {

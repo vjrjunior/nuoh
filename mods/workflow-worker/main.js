@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, checking, exec, home, notify, panes, props, readTextFile, setShared, shared, terminals, watchFolder } from "herdr";
 import { decide, slotLabel } from "../../lib/schedule.js";
-import { isTrigger, nodeKind, parseWorkflow } from "../../lib/workflow.js";
+import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, workflowList } from "../../lib/workflow.js";
 import {
   AGENT_MS,
   BUSY,
@@ -135,14 +135,14 @@ export default class WorkflowWorker extends View {
   }
 
   async files() {
-    const out = [];
-    for (const entry of (await names(this.paths.workflows)) ?? []) {
-      if (entry.endsWith(".json")) out.push({ key: entry.slice(0, -5), file: `${this.paths.workflows}/${entry}` });
-      else if (!entry.startsWith(".") && !entry.includes("."))
-        for (const inner of ((await names(`${this.paths.workflows}/${entry}`)) ?? []).filter((one) => one.endsWith(".json")))
-          out.push({ key: `${entry}/${inner.slice(0, -5)}`, file: `${this.paths.workflows}/${entry}/${inner}` });
+    const dir = this.paths.workflows;
+    const top = (await names(dir)) ?? [];
+    const inside = {};
+    for (const entry of top.filter(isWorkflowName)) {
+      const list = await names(`${dir}/${entry}`);
+      if (list) inside[entry] = list;
     }
-    return out;
+    return workflowList(top, inside).keys.map((key) => ({ key, file: `${dir}/${key}.json` }));
   }
 
   async repoFiles() {

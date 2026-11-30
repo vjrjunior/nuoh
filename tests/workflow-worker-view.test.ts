@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { flush, herdr, makeCx } from "./app-mocks";
-import { removeTempDirs, tempDir } from "./helpers";
+import { removeTempDirs, tempDir, workflowTree } from "./helpers";
 
 const { default: Worker } = await import("../mods/workflow-worker/main.js");
 
@@ -229,6 +229,13 @@ test("a trigger in a workflow inside a folder fires with its folder/name", async
   worker.cx.ticks[0](worker.cx);
   await flush();
   expect(runs_()[0].slice(0, 4)).toEqual(["run", "daily/brief", "--trigger", "morning"]);
+});
+
+test("reads only the files a run takes", async () => {
+  const keys = workflowTree(workflows, JSON.stringify({ title: "Brief", nodes: [START], edges: [] }));
+  const worker = start();
+  await flush();
+  expect((await worker.files()).map((one: { key: string }) => one.key)).toEqual(keys);
 });
 
 test("a trusted repository workflow's trigger fires with its file; an untrusted one never does", async () => {

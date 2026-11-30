@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { answerHook } from "../scripts/workflow-listen";
 import { repoSources, trust } from "../scripts/workflow-sources";
 import { Busy, Untrusted, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
-import { makeHomes, removeTempDirs, repo, run as runScript, tempDir } from "./helpers";
+import { makeHomes, removeTempDirs, repo, run as runScript, tempDir, workflowTree } from "./helpers";
 
 afterEach(removeTempDirs);
 
@@ -454,6 +454,12 @@ describe("folders", () => {
     expect(run.workflow).toBe("daily/brief");
     expect(loadRun(context.dirs, "daily.brief-1").status).toBe("done");
     expect((await summaries(context.io, context.dirs, "daily/brief")).map((one: { id: string }) => one.id)).toEqual(["daily.brief-1"]);
+  });
+
+  test("lists only the files a run takes", () => {
+    const context = setup();
+    const keys = workflowTree(context.dirs.workflows, JSON.stringify(flow()));
+    expect(listWorkflows(context.dirs).map((item: { name: string }) => item.name)).toEqual(keys);
   });
 
   test("move takes the file and its runs along, and refuses while a run goes or the name is taken", async () => {

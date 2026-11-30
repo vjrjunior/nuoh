@@ -42,6 +42,7 @@ import {
   typeProblem,
   templateRefs,
   warnings,
+  workflowList,
   worktreeFolder,
 } from "../lib/workflow.js";
 import { repo } from "./helpers";
@@ -53,6 +54,17 @@ const agent = (id: string, extra = {}) => ({ id, agent: ["claude"], task: "Do it
 const flow = (nodes: unknown[], edges: unknown[] = [], extra = {}) => ({ nodes: [start, ...nodes], edges, ...extra });
 const problems = (value: unknown) => checkWorkflow(value).join("\n");
 const record = (id: string, status: string, extra = {}) => ({ id, status, attempt: 1, epoch: 0, started: 0, ...extra });
+
+describe("workflowList", () => {
+  test("keeps the .json files whose names the runner takes, at the top and one folder down", () => {
+    const top = ["flow.json", "My Flow.json", "notes.txt", "a", ".x", "b"];
+    expect(workflowList(top, { a: ["b.json", "My B.json", "c.txt"], ".x": ["c.json"], b: null })).toEqual({ folders: ["a"], keys: ["flow", "a/b"] });
+  });
+
+  test("lists the top's workflows before the folders', each sorted", () => {
+    expect(workflowList(["z.json", "y", "a.json", "x"], { y: ["b.json", "a.json"], x: [] })).toEqual({ folders: ["x", "y"], keys: ["a", "z", "y/a", "y/b"] });
+  });
+});
 
 describe("checkWorkflow", () => {
   test("notes are notes, text, rectangles or ink with a place, a tone of the theme and an id no step has", () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, painted, svgs, texts } from "./app-mocks";
-import { removeTempDirs, tempDir } from "./helpers";
+import { removeTempDirs, tempDir, workflowTree } from "./helpers";
 
 const { default: Workflows } = await import("../mods/workflows/main.js");
 
@@ -1067,6 +1067,13 @@ describe("folders", () => {
     expect(spec.props).toMatchObject({ role: "move", key: "daily/brief", folders: ["daily", "later"] });
     click(byKey(draw(), "workflows-pick-daily/brief"), cx);
     expect(sharedState["workflows.view"]).toMatchObject({ workflow: "daily/brief" });
+  });
+
+  test("lists only the files a run takes", async () => {
+    const keys = workflowTree(dirs.workflows, JSON.stringify(FLOW));
+    const { view } = await open("switcher");
+    expect(view.workflows.map((one: { name: string }) => one.name)).toEqual(keys);
+    expect(view.folders).toEqual(["a"]);
   });
 
   test("the move popup moves to a folder, out of one or to a new one, and New folder makes one", async () => {

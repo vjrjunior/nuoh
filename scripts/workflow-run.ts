@@ -21,6 +21,7 @@ import {
   isRepoKey,
   isWorkflowKey,
   isWorkflowName,
+  workflowList,
   parseRunId,
   runBase,
   latest,
@@ -146,18 +147,19 @@ export function workflowFile(dirs: Dirs, key: string): string {
   return join(dirs.workflows, `${key}.json`);
 }
 
+function ownList(dirs: Dirs): { folders: string[]; keys: string[] } {
+  if (!existsSync(dirs.workflows)) return workflowList([]);
+  const entries = readdirSync(dirs.workflows, { withFileTypes: true });
+  const inside = Object.fromEntries(entries.filter((entry) => entry.isDirectory() && isWorkflowName(entry.name)).map((entry) => [entry.name, readdirSync(join(dirs.workflows, entry.name))]));
+  return workflowList(entries.map((entry) => entry.name), inside);
+}
+
 export function folders(dirs: Dirs): string[] {
-  if (!existsSync(dirs.workflows)) return [];
-  return readdirSync(dirs.workflows, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && isWorkflowName(entry.name))
-    .map((entry) => entry.name)
-    .sort();
+  return ownList(dirs).folders;
 }
 
 export function ownKeys(dirs: Dirs): string[] {
-  if (!existsSync(dirs.workflows)) return [];
-  const json = (dir: string) => readdirSync(dir).filter((file) => file.endsWith(".json") && isWorkflowName(file.slice(0, -5))).map((file) => file.slice(0, -5)).sort();
-  return [...json(dirs.workflows), ...folders(dirs).flatMap((folder) => json(join(dirs.workflows, folder)).map((name) => `${folder}/${name}`))];
+  return ownList(dirs).keys;
 }
 
 export function loadWorkflow(dirs: Dirs, key: string, file?: string) {
