@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repo } from "./helpers";
 
-const { RANK, ago, arrange, crowdedTabs, kidStatus, machineOf, mostUrgent, needsYou, sortOf, subTree } = await import(
+import { RANK } from "../lib/urgency.js";
+
+const { arrange, crowdedTabs, kidStatus, machineOf, needsYou, sortOf, subTree } = await import(
   "../mods/agent-list/logic.js"
 );
 
@@ -27,15 +29,6 @@ describe("where it runs", () => {
   });
 });
 
-describe("time", () => {
-  test("reads as now, minutes, hours or days", () => {
-    expect(ago(30_000)).toBe("now");
-    expect(ago(2 * 60_000)).toBe("2m");
-    expect(ago(6 * 3_600_000)).toBe("6h");
-    expect(ago(30 * 3_600_000)).toBe("1d");
-  });
-});
-
 describe("sub-agents", () => {
   test("hang under their parent depth first, with the tree's lines", () => {
     const all = [kid("k1", "a"), kid("k2", "a"), kid("k3", "k1"), kid("gone", "a", "idle", { state: "exited" })];
@@ -51,11 +44,6 @@ describe("sub-agents", () => {
     expect(kidStatus({ address: "x", status: "error" }, listed)).toBe("blocked");
     expect(kidStatus({ address: "x", status: "done" }, listed)).toBe("idle");
     expect(kidStatus({ address: "kept", status: "working" }, listed)).toBe("done");
-  });
-
-  test("the most urgent state wins", () => {
-    expect(mostUrgent(["idle", "working", "blocked", "done"])).toBe("blocked");
-    expect(mostUrgent([])).toBeNull();
   });
 });
 
@@ -110,5 +98,5 @@ describe("counts", () => {
 
 test("logic.js imports nothing from the app, only lib's pure modules", () => {
   const imports = [...readFileSync(join(repo, "mods/agent-list/logic.js"), "utf8").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-  expect(imports).toEqual(["../../lib/agent-since.js"]);
+  expect(imports).toEqual(["../../lib/agent-since.js", "../../lib/urgency.js"]);
 });

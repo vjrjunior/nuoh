@@ -50,10 +50,11 @@ import {
 } from "../../kit/kit.js";
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
+import { longAgo } from "../../lib/time.js";
 import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind, takesOf } from "../../lib/workflow.js";
 import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
-import { agentLabel, ago, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
+import { agentLabel, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
 const MONO = "JetBrains Mono";
 const TOOLBAR_W = 104;
@@ -969,7 +970,7 @@ export function noticesLayer(view, scene, t) {
       id: "version",
       color: t.accent,
       icon: "clock",
-      text: `The version from ${ago(view.preview.at, scene.now)}, read-only`,
+      text: `The version from ${longAgo(view.preview.at, scene.now)}, read-only`,
       actions: [
         button("workflows-version-back", { label: "Back", variant: "ghost", size: "sm", onClick: (cx) => view.backFromVersion(cx) }, t),
         button("workflows-version-restore", { label: "Restore", icon: "rotate-cw", variant: "primary", size: "sm", loading: view.busy === "restore", onClick: (cx) => view.restoreVersion(cx) }, t),
@@ -1006,7 +1007,7 @@ export function noticesLayer(view, scene, t) {
 function versionRows(view, scene, t) {
   const now = taskRow("workflows-version-now", { ring: t.done, title: "Now", meta: `the file · ${(view.doc?.workflow.nodes ?? []).length} steps`, hovered: !view.preview, onClick: (cx) => view.backFromVersion(cx) }, t);
   const kept = (view.versions ?? []).map((one) =>
-    taskRow(`workflows-version-${one.at}`, { ring: t.dim, title: ago(one.at, scene.now), meta: `${one.why} · ${one.steps} ${one.steps === 1 ? "step" : "steps"}`, hovered: view.preview?.at === one.at, onClick: (cx) => view.showVersion(one, cx) }, t),
+    taskRow(`workflows-version-${one.at}`, { ring: t.dim, title: longAgo(one.at, scene.now), meta: `${one.why} · ${one.steps} ${one.steps === 1 ? "step" : "steps"}`, hovered: view.preview?.at === one.at, onClick: (cx) => view.showVersion(one, cx) }, t),
   );
   return [now, ...kept];
 }

@@ -364,7 +364,7 @@
 
 **Why:** The other resume mods need hooks or only run on Linux; this one is a folder and two helper files.
 
-**Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/checkouts.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: `preview.png` (a window with a resumed conversation and the toast, no private data) and the package folder. The install step asks people to add a floating block to a cloned layout.
+**Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/paths.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: `preview.png` (a window with a resumed conversation and the toast, no private data) and the package folder. The install step asks people to add a floating block to a cloned layout.
 
 **Effort:** S
 **Priority:** P3

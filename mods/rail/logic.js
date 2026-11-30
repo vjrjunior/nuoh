@@ -1,9 +1,9 @@
 import { findNode } from "../../lib/layout-tree.js";
+import { mostUrgent } from "../../lib/urgency.js";
 
 export const VIEWS = "views";
 export const WORKSPACE = "workspace";
 
-const URGENCY = ["blocked", "done", "working"];
 const WAITING = ["blocked", "done"];
 const MAC_KEYS = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
 
@@ -18,8 +18,8 @@ export function shownView(root, views) {
 }
 
 export function badgeOf(agents) {
-  const statuses = new Set((agents ?? []).map((agent) => agent.status));
-  return URGENCY.find((status) => statuses.has(status)) ?? null;
+  const top = mostUrgent((agents ?? []).map((agent) => agent.status));
+  return top === "idle" ? null : top;
 }
 
 export function focusOf(focused) {

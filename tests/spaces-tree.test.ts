@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { base } from "../lib/checkouts.js";
 import {
   accepts,
   assignColors,
@@ -14,7 +13,6 @@ import {
   holdsActive,
   isFolded,
   liveFolds,
-  mostUrgent,
   parseRefs,
   readLook,
   repoName,
@@ -94,21 +92,6 @@ describe("names", () => {
   test("names a repo from its common dir", () => {
     expect(repoName("/r/app/.git")).toBe("app");
     expect(repoName("/r/app.git")).toBe("app");
-  });
-
-  test("base ignores a trailing slash", () => {
-    expect(base("/w/app/one/")).toBe("one");
-  });
-});
-
-describe("mostUrgent", () => {
-  test("follows Herdr's order", () => {
-    expect(mostUrgent(["idle", "working", "done"])).toBe("done");
-    expect(mostUrgent(["working", "blocked"])).toBe("blocked");
-  });
-
-  test("no status gives null", () => {
-    expect(mostUrgent([null, null])).toBeNull();
   });
 });
 

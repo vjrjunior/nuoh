@@ -4,13 +4,15 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 
 | Module | Holds | Used by |
 |---|---|---|
-| `agent-since.js` | `track` (stamps when each agent's state began, `done` and `idle` as one, forgetting gone agents after 30 days), `settled`, `readChanged` (the stamps kept in `localStorage`) | Agents list, rail |
+| `agent-since.js` | `track` (stamps when each agent's state began, `done` and `idle` as one, forgetting gone agents after 30 days), `settled`, `readChanged`, `loadChanged` and `saveChanged` (the stamps kept in `localStorage`) | Agents list, rail |
 | `agent-title.js` | `cleanTitle` (strips the marks an agent puts before its title), `tellingTitle` (turns away a path or `user@host`), `agentTitle` (a pane's name, a named tab, a telling live title, then the program) | Agents list, pane header |
-| `checkouts.js` | `parseWorktrees` (`git worktree list --porcelain`, the main checkout first), `checkoutOf` (the checkout a folder is in), `placeOf` (where a space is now), `base` | Spaces tree, Move tab, Comeback |
+| `checkouts.js` | `parseWorktrees` (`git worktree list --porcelain`, the main checkout first), `checkoutOf` (the checkout a folder is in), `placeOf` (where a space is now) | Spaces tree, Move tab |
 | `claude.js` | a Claude Code session: `OPTIONS` worth keeping, `LOADS_CODE` (options that load code), `parseSession` (`~/.claude/sessions/<pid>.json`), `keepOptions`, `quote`, `resumeCommand`, `isShell` | Move tab, Comeback |
 | `layout-tree.js` | `findNode`, `sidebarPx`, `isNarrow` (the sidebar under 160px) | Agents list, rail, Spaces tree, top bar |
 | `open-markdown.js` | `openMarkdown(file, { pane })`: writes `markdown.request` and runs `nuoh-markdown.show` when the focused tab shows a viewer and no other pane of it is zoomed, else splits a viewer right of the pane | Files, Markdown viewer and picker |
-| `paths.js` | `nameOf`, `folderOf`, `shortFolder` and `expandHome` (`~` for the home folder, both ways), `MARKDOWN_FILE` | Files, Markdown viewer, pane header, Workflows, the Workflow worker, `lib/workflow.js`, `scripts/` |
+| `paths.js` | `nameOf` (a path's last part), `folderOf`, `shortFolder` and `expandHome` (`~` for the home folder, both ways), `MARKDOWN_FILE` | Files, Markdown viewer, pane header, Spaces tree, Move tab, Comeback, Workflows, the Workflow worker, `claude.js`, `workflow.js`, `scripts/` |
+| `time.js` | `shortAgo` ("now", "5m", "3h", "2d") and `longAgo` ("just now", "5m ago") | Agents list, Workflows |
+| `urgency.js` | `URGENCY` (blocked, done, working, idle), `RANK`, `mostUrgent` | Agents list, rail, Spaces tree |
 | `space-colors.js` | the six avatar colors, `LETTER`, `paint`, `spaceColor`, `avatarLook` | Spaces tree, Agents list, top bar |
 | `schedule.js` | a trigger's slots: `checkSchedule`, `nextSlot`, `dueSlots`, `decide` (fire, missed, the next armed slot), `describe`, `slotLabel` | `workflow.js`, the Workflow worker, the Workflows view |
 | `workflow.js` | a workflow graph: `checkWorkflow`, `parseWorkflow`, `warnings`, `resolveInputs`; the workflows in a folder (`workflowList`); a webhook's `webhookSecret`; a run's `runStatus` (`STARTING_MS`, `stillStarting`); the `TEMPLATE` regex, the runner's `RUN_LABEL` and the shared `TRIGGERS_KEY`; its key (`isWorkflowKey`, `isRepoKey`, `folderOfKey`, `repoKey`, `runBase`, `parseRunId`); the triggers (`TRIGGERS`, `ENTRIES`, `isTrigger`, `isEntry`) and outputs (`OUTPUTS`, `isOutput`, `commentPath`); `graphOf` (order, loops), `ancestors`, `reach`, `agentRoot`; `fill`, `evaluate`; typed answers (`readAnswer`, `agentMessage`, `retryMessage`); a run's `current`, `readyNodes`, `activeIn`, `loopsTaken`, `takeLoop`, `nodeInputs`, `staleNodes`, `reuseFor`, `scopeOf`, `runSummary` | the workflow runner (`scripts/workflow.ts`), the Workflows view, the Workflow worker |
@@ -27,4 +29,4 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`), `tests/agent-title.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` test these modules.
+`tests/lib.test.ts` (with `agent-since.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` test these modules.

@@ -1,5 +1,6 @@
 import { PALETTE } from "../../lib/space-colors.js";
-import { holdsActive, leastUsed, mostUrgent, rowsOf } from "./tree.js";
+import { mostUrgent } from "../../lib/urgency.js";
+import { holdsActive, leastUsed, rowsOf } from "./tree.js";
 
 const NEEDS = new Set(["blocked", "done"]);
 

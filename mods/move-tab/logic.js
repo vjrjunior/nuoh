@@ -1,4 +1,5 @@
-import { base, checkoutOf, placeOf } from "../../lib/checkouts.js";
+import { checkoutOf, placeOf } from "../../lib/checkouts.js";
+import { nameOf } from "../../lib/paths.js";
 import { LOADS_CODE, OPTIONS, SESSION, isShell, keepOptions, quote, resumeCommand } from "../../lib/claude.js";
 
 export const ALLOWED = { ...OPTIONS, ...LOADS_CODE };
@@ -50,7 +51,7 @@ export function atShell(info) {
 
 export function isClaude(info) {
   const front = info?.foreground;
-  if (front && base(front.argv?.[0] ?? "") === "claude") return true;
+  if (front && nameOf(front.argv?.[0] ?? "") === "claude") return true;
   return info?.status?.app === "claude-code" && !atShell(info);
 }
 
@@ -228,15 +229,15 @@ export function targetsFor({ checkouts, spaces, panes, from }) {
     const detail = checkout.main ? "main checkout" : checkout.branch;
     const rows = here
       .filter((space) => space.id !== from.space)
-      .map((space) => ({ key: space.id, path: checkout.path, label: space.name, detail: `${detail ?? base(checkout.path)} · open`, space: space.id }));
+      .map((space) => ({ key: space.id, path: checkout.path, label: space.name, detail: `${detail ?? nameOf(checkout.path)} · open`, space: space.id }));
     if (checkout.main) main.push(...rows);
     else open.push(...rows);
     if (here.length === 0) {
       const row = {
         key: checkout.path,
         path: checkout.path,
-        label: checkout.main ? base(checkout.path) : (checkout.branch ?? base(checkout.path)),
-        detail: detail ?? base(checkout.path),
+        label: checkout.main ? nameOf(checkout.path) : (checkout.branch ?? nameOf(checkout.path)),
+        detail: detail ?? nameOf(checkout.path),
         space: null,
       };
       if (checkout.main) main.push(row);

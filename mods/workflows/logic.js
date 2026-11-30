@@ -1,5 +1,6 @@
 import { ancestors, branchName, checkWorkflow, current, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, RUN_LABEL, runStatus, runSummary, TEMPLATE, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
 import { NODE_ICON } from "../../kit/kit.js";
+import { longAgo } from "../../lib/time.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
@@ -172,14 +173,14 @@ export function historyDots(history, shown, now) {
     tone: DOT_TONE[entry.status] ?? "unknown",
     hollow: entry.status === "skipped",
     shown: entry.run === at,
-    tooltip: `Run #${entry.number} · ${RUN_LOOK[entry.status]?.label ?? (entry.status === "skipped" ? "Skipped" : "Stopped")} · ${ago(entry.created, now)}`,
+    tooltip: `Run #${entry.number} · ${RUN_LOOK[entry.status]?.label ?? (entry.status === "skipped" ? "Skipped" : "Stopped")} · ${longAgo(entry.created, now)}`,
   }));
 }
 
 export function pickedResult(node, picked, now) {
   const result = resultOf(node, picked.view) ?? { text: picked.status === "skipped" ? "Skipped in this run" : "No result in this run" };
   const head = result.head ?? (result.fields ? "ANSWER" : "RESULT");
-  return { ...result, head: `${head} · RUN #${picked.number} · ${ago(picked.created, now).toUpperCase()}` };
+  return { ...result, head: `${head} · RUN #${picked.number} · ${longAgo(picked.created, now).toUpperCase()}` };
 }
 
 export function historyCount(history) {
@@ -289,18 +290,8 @@ export function templateIcon(kind) {
   return kind === "approve" ? "git-pull-request" : (NODE_ICON[kind] ?? "route");
 }
 
-export function ago(ms, now) {
-  if (!ms) return "";
-  const minutes = Math.floor(Math.max(0, now - ms) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
 export function runLine(run, status, now) {
-  const when = ago(run.created, now);
+  const when = longAgo(run.created, now);
   const took = FINAL.includes(status) ? duration(run.created, run.ended) : "";
   return [when, took].filter(Boolean).join(" · ");
 }

@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, window } from "herdr";
 import { icon, statusDot } from "../../kit/kit.js";
-import { readChanged, track } from "../../lib/agent-since.js";
+import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, shownView, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
@@ -11,27 +11,12 @@ const TILE = 40;
 const TILE_RADIUS = 11;
 const GLYPH = 18;
 const BADGE = 13;
-const STORE = "changed";
 const NOBODY = { title: "Nobody is waiting", level: "info", timeout: 2000 };
-
-function load() {
-  try {
-    return readChanged(localStorage.getItem(STORE));
-  } catch {
-    return {};
-  }
-}
-
-function save(changed) {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(changed));
-  } catch {}
-}
 
 export default class Rail extends View {
   init(_given, cx) {
     this.last = null;
-    this.changed = load();
+    this.changed = loadChanged();
     cx.spawn(async () => {
       for (;;) {
         if ((await nextCommand()) === "waiting") this.waiting();
@@ -43,7 +28,7 @@ export default class Rail extends View {
     const next = track(this.changed, list, Date.now());
     if (!next.dirty) return;
     this.changed = next.changed;
-    save(this.changed);
+    saveChanged(this.changed);
   }
 
   waiting() {

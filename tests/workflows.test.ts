@@ -3,7 +3,6 @@ import { graphOf, runStatus, STARTING_MS } from "../lib/workflow.js";
 import "./app-mocks";
 
 const {
-  ago,
   authorPrompt,
   chooseAgent,
   duration,
@@ -122,10 +121,6 @@ describe("runs", () => {
     const now = 1_000_000 + 5 * 60_000;
     expect(runLine(run(), "approval", now)).toBe("5m ago");
     expect(runLine(run({ status: "done", ended: 1_000_000 + 125_000 }), "done", now)).toBe("5m ago · 2m");
-    expect(ago(1_000, 1_000 + 30_000)).toBe("just now");
-    expect(ago(0, 5)).toBe("");
-    expect(ago(1, 1 + 3 * 3600_000)).toBe("3h ago");
-    expect(ago(1, 1 + 50 * 3600_000)).toBe("2d ago");
     expect(duration(0, 45_000)).toBe("");
     expect(duration(1, 45_001)).toBe("45s");
     expect(duration(1, 1 + 3725_000)).toBe("1h 2m");

@@ -1,4 +1,5 @@
-import { base, checkoutOf, parseWorktrees, placeOf } from "../../lib/checkouts.js";
+import { checkoutOf, parseWorktrees, placeOf } from "../../lib/checkouts.js";
+import { nameOf } from "../../lib/paths.js";
 import { REASONS, REFUSED, atShell, byHand, cutRecord, freshArgv, frontRunsSession, isClaude, isDraft, keepArgs, leaves, matchingFolder, movedNote, promptBox, resumeArgv, runsSession, spaceName, splitSteps } from "./logic.js";
 
 const END_WAIT = 10000;
@@ -54,7 +55,7 @@ async function move(request, io, run) {
   const target = checkouts.find((checkout) => checkout.path === request.to);
   if (!target) return refused(REASONS.target());
   if (request.toSpace === space.id || (request.toSpace == null && target === source)) return refused(REASONS.same());
-  run.place = target.branch ?? base(target.path);
+  run.place = target.branch ?? nameOf(target.path);
 
   const note = target.path === source.path ? null : movedNote({ from: source.path, fromBranch: source.branch, to: target.path, toBranch: target.branch });
   for (const part of parts) {
@@ -156,7 +157,7 @@ async function readPane(block, where, io) {
   }
   if (atShell(info)) return { kind: "shell", where, cwd: info.cwd ?? info.foreground?.cwd ?? null };
   const pane = io.panes().find((candidate) => candidate.terminal === address);
-  return { reason: REASONS.busy(pane?.program?.name ?? base(info.foreground.argv?.[0] ?? ""), where) };
+  return { reason: REASONS.busy(pane?.program?.name ?? nameOf(info.foreground.argv?.[0] ?? ""), where) };
 }
 
 async function launch(name, args, part, run, io) {

@@ -5,8 +5,10 @@ import { CONTROL, ICON_SIZE, TEXT, avatar, cardHeader, icon, iconButton, menuIte
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
-import { readChanged, track } from "../../lib/agent-since.js";
-import { SORTS, SORT_KEY, ago, arrange, crowdedTabs, kidStatus, machineOf, mostUrgent, needsYou, sortOf } from "./logic.js";
+import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
+import { shortAgo } from "../../lib/time.js";
+import { mostUrgent } from "../../lib/urgency.js";
+import { SORTS, SORT_KEY, arrange, crowdedTabs, kidStatus, machineOf, needsYou, sortOf } from "./logic.js";
 
 const ROW = 54;
 const SUB_ROW = 26;
@@ -20,28 +22,13 @@ const NARROW_ROW = 38;
 const DOT = 10;
 const REDRAW = 30000;
 const SORT_POPUP = { width: 200, height: 102 };
-const STORE = "changed";
 const EMPTY = "No agent status yet. Agents show up here when they report their status.";
-
-function load() {
-  try {
-    return readChanged(localStorage.getItem(STORE));
-  } catch {
-    return {};
-  }
-}
-
-function save(changed) {
-  try {
-    localStorage.setItem(STORE, JSON.stringify(changed));
-  } catch {}
-}
 
 export default class AgentList extends View {
   init(given, cx) {
     this.menu = Boolean({ ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) }.sortMenu);
     if (this.menu) return;
-    this.changed = load();
+    this.changed = loadChanged();
     this.folded = new Set();
     this.hovered = null;
     cx.timer.every(REDRAW, (cx) => cx.notify());
@@ -55,7 +42,7 @@ export default class AgentList extends View {
     const next = track(this.changed, list, now);
     if (!next.dirty) return;
     this.changed = next.changed;
-    save(this.changed);
+    saveChanged(this.changed);
   }
 
   sortMenu(t) {
@@ -181,7 +168,7 @@ export default class AgentList extends View {
               .when(kids.length > 0, (el) => el.child(this.fold(agent, kids, t)))
               .when(hovered, (el) => el.child(this.pin(agent, t)))
               .when(!hovered && agent.pinned, (el) => el.child(icon("pin", { size: ICON_SIZE.sm, color: t.dim })))
-              .when(!hovered && when > 0, (el) => el.child(div().flex_none().text_size(TEXT.base).text_color(t.dim).child(ago(now - when)))),
+              .when(!hovered && when > 0, (el) => el.child(div().flex_none().text_size(TEXT.base).text_color(t.dim).child(shortAgo(when, now)))),
           )
           .child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.unknown).child(title)),
       );

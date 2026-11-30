@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { readChanged, track } from "../lib/agent-since.js";
+import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, parseWorktrees, placeOf } from "../lib/checkouts.js";
 import { isShell, parseSession, quote, resumeCommand } from "../lib/claude.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { expandHome, folderOf, MARKDOWN_FILE, nameOf, shortFolder } from "../lib/paths.js";
+import { longAgo, shortAgo } from "../lib/time.js";
+import { mostUrgent, RANK } from "../lib/urgency.js";
 
 const SESSION_ID = "152ba1e2-45b7-4fc9-83c9-33b8dfdadf6e";
 const space = (id: string, over = {}) => ({ id, tabs: [], folder: "", ...over });
@@ -196,5 +198,48 @@ describe("when each agent's state began", () => {
     expect(readChanged("[1]")).toEqual({});
     expect(readChanged(null)).toEqual({});
     expect(readChanged('{"a":{"s":"idle","at":1}}')).toEqual({ a: { s: "idle", at: 1 } });
+  });
+});
+
+describe("time", () => {
+  test("a short time reads as now, minutes, hours or days", () => {
+    expect(shortAgo(1_000, 1_000 + 30_000)).toBe("now");
+    expect(shortAgo(0, 2 * 60_000)).toBe("2m");
+    expect(shortAgo(0, 6 * 3_600_000)).toBe("6h");
+    expect(shortAgo(0, 30 * 3_600_000)).toBe("1d");
+    expect(shortAgo(5_000, 0)).toBe("now");
+  });
+
+  test("a long one says ago, and nothing for no time", () => {
+    expect(longAgo(1_000, 1_000 + 30_000)).toBe("just now");
+    expect(longAgo(0, 5)).toBe("");
+    expect(longAgo(1, 1 + 3 * 3_600_000)).toBe("3h ago");
+    expect(longAgo(1, 1 + 50 * 3_600_000)).toBe("2d ago");
+  });
+});
+
+describe("urgency", () => {
+  test("follows Herdr's order: blocked, done, working, idle", () => {
+    expect(mostUrgent(["idle", "working", "blocked", "done"])).toBe("blocked");
+    expect(mostUrgent(["idle", "working", "done"])).toBe("done");
+    expect(RANK).toEqual({ blocked: 4, done: 3, working: 2, idle: 1 });
+  });
+
+  test("no known status gives null", () => {
+    expect(mostUrgent([])).toBeNull();
+    expect(mostUrgent([null, "error"])).toBeNull();
+  });
+});
+
+describe("the stamps in storage", () => {
+  test("are saved and loaded under changed, and a broken store gives none", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
+    saveChanged({ a: { s: "idle", at: 1 } }, storage);
+    expect(store.get("changed")).toBe('{"a":{"s":"idle","at":1}}');
+    expect(loadChanged(storage)).toEqual({ a: { s: "idle", at: 1 } });
+    const broken = { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } };
+    expect(loadChanged(broken)).toEqual({});
+    expect(() => saveChanged({}, broken)).not.toThrow();
   });
 });

@@ -1,11 +1,11 @@
-import { base, checkoutOf } from "../../lib/checkouts.js";
+import { checkoutOf } from "../../lib/checkouts.js";
+import { nameOf } from "../../lib/paths.js";
 import { PALETTE } from "../../lib/space-colors.js";
-
-const URGENCY = ["blocked", "done", "working", "idle"];
+import { mostUrgent } from "../../lib/urgency.js";
 
 export function repoName(common) {
   const folder = common.endsWith("/.git") ? common.slice(0, -5) : common;
-  return base(folder).replace(/\.git$/, "");
+  return nameOf(folder).replace(/\.git$/, "");
 }
 
 export function parseRefs(text) {
@@ -28,13 +28,9 @@ export function readLook(result) {
   return top && common ? { top, common } : undefined;
 }
 
-export function mostUrgent(statuses) {
-  return URGENCY.find((status) => statuses.includes(status)) ?? null;
-}
-
 function treeRow(checkout, repo, space, main) {
   const ref = (checkout.branch && repo.refs[checkout.branch]) || { ahead: 0, behind: 0 };
-  const name = space?.named ? space.name : main ? repo.name : (checkout.branch ?? base(checkout.path));
+  const name = space?.named ? space.name : main ? repo.name : (checkout.branch ?? nameOf(checkout.path));
   return {
     key: space?.id ?? checkout.path,
     path: checkout.path,

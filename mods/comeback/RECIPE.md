@@ -21,8 +21,8 @@ When the machine restarts, Herdr brings every terminal back as a bare shell in i
 
 ## Built from
 
-- `recipes/comeback.ts` copies `mods/comeback/` (`"place": "none"`) and adds a floating block to the root, `{ "id": "comeback", "content": { "mod": "comeback" }, "edge": "left", "align": "end" }`. Outside this repo, put that block in a layout of your own and copy `lib/claude.js` and `lib/checkouts.js` next to the mod with the `../../lib/` imports changed to `./`; `bun run apply-layout` does both here.
-- `main.js` holds the view: the 10 s check, the start-up pass, the pass itself, the lease and the command loop. Waits use `cx.sleep` inside a spawned task. `logic.js` holds the note's encoding, the boot and `ps` parsing, each terminal's verdict, the plan of a pass and the toast. `lib/claude.js` (sessions, shells, quoting, the option lists, the resume command) and `lib/checkouts.js` are shared with Move tab.
+- `recipes/comeback.ts` copies `mods/comeback/` (`"place": "none"`) and adds a floating block to the root, `{ "id": "comeback", "content": { "mod": "comeback" }, "edge": "left", "align": "end" }`. Outside this repo, put that block in a layout of your own and copy `lib/claude.js` and `lib/paths.js` next to the mod with the `../../lib/` imports changed to `./`; `bun run apply-layout` does both here.
+- `main.js` holds the view: the 10 s check, the start-up pass, the pass itself, the lease and the command loop. Waits use `cx.sleep` inside a spawned task. `logic.js` holds the note's encoding, the boot and `ps` parsing, each terminal's verdict, the plan of a pass and the toast. `lib/claude.js` (sessions, shells, quoting, the option lists, the resume command) and `lib/paths.js` are shared with Move tab.
 
 ## Watch out
 

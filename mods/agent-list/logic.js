@@ -1,6 +1,6 @@
 import { settled } from "../../lib/agent-since.js";
+import { RANK } from "../../lib/urgency.js";
 
-export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 export const SORTS = [
   { id: "priority", label: "Priority", icon: "list" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
@@ -16,14 +16,6 @@ export function machineOf(address) {
   return at > 0 ? address.slice(0, at) : null;
 }
 
-export function ago(ms) {
-  const minutes = Math.floor(ms / 60000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
 export function kidStatus(kid, listed) {
   if (listed.has(kid.address)) return listed.get(kid.address);
   if (kid.status === "error") return "blocked";
@@ -36,10 +28,6 @@ export function subTree(terminals, address, lead = []) {
     const last = index === kids.length - 1;
     return [{ terminal: kid, lines: [...lead, last ? "└" : "├"] }, ...subTree(terminals, kid.address, [...lead, last ? "" : "│"])];
   });
-}
-
-export function mostUrgent(statuses) {
-  return statuses.reduce((top, status) => ((RANK[status] ?? 0) > (RANK[top] ?? 0) ? status : top), null);
 }
 
 function urgencyOf(agent, kids, listed) {
