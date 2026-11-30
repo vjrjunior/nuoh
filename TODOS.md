@@ -348,7 +348,7 @@
 
 **What:** Design one preview frame in the OpenPencil sketch, with the app's name and a fixed size, and take each mod's `preview.png` in it.
 
-**Why:** Every `mods/<mod>/RECIPE.md` opens with `![Name](preview.png)`, as Herdr's format asks, but no mod has the image yet, so the link is broken in all nine.
+**Why:** Every `mods/<mod>/RECIPE.md` opens with `![Name](preview.png)`, as Herdr's format asks, but no mod has the image yet, so the link is broken in all eleven.
 
 **Context:** The sketch is `docs/sketches/herdr-ui.fig` in the main checkout, with a "Design system" page. A `herdr-app shot` captures the whole window, so each preview needs a crop or a window that shows only that mod, without private data. `.gitignore` already lets `preview.png` in.
 
@@ -362,7 +362,7 @@
 
 **What:** Publish `mods/comeback/` as a community mod: a public repo or folder in Herdr's format with `mods/comeback/`, its `RECIPE.md` and a `preview.png`, and the `herdr-mod` topic.
 
-**Why:** The other resume mods need hooks or only run on Linux; this one is a folder and two helper files.
+**Why:** Comeback stands on its own, with no hooks, on macOS and Linux, so it is useful outside nuoh.
 
 **Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/paths.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: `preview.png` (a window with a resumed conversation and the toast, no private data) and the package folder. The install step asks people to add a floating block to a cloned layout.
 
@@ -393,5 +393,31 @@
 **Context:** The sets are on the sketch's Design system page (`docs/sketches/herdr-ui.fig`), section 05 and the rail's. The rows are in `mods/agent-list/main.js`, `mods/spaces-tree/rows.js` and `mods/spaces-tree/rail.js`, the tiles in `mods/rail/main.js`; their view tests look the rows up by id. The extras' views already draw only with the kit.
 
 **Effort:** M
+**Priority:** P2
+**Depends on:** Nothing
+
+## Workflows
+
+### Split the Workflows view
+
+**What:** Split `mods/workflows/main.js` (2369 lines, seven roles) by role and by job, move the step executors out of `scripts/workflow-run.ts` into one file per kind, move the checker and the run's state out of `lib/workflow.js` into modules of their own, and move the pure logic that still lives in `main.js` and `board.js` into `logic.js`, `canvas.js` or `editor.js`.
+
+**Why:** A change to one kind of step or one popup now means reading thousands of lines, and the pure parts in the views have no tests of their own.
+
+**Context:** Left out of the 2026-11-30 cleanup on purpose: the canvas had just landed and only a person in the window checks how it behaves, so the split needs its own test panel run over the canvas, the popups and a run. `scripts/AGENTS.md` lists where a new kind of step touches the code, which is the map for the executors.
+
+**Effort:** L
+**Priority:** P2
+**Depends on:** Nothing
+
+### Give the worker's schedule test a clock of its own
+
+**What:** Make `a schedule's slot starts a run with its time, after the worker writes down the slot` in `tests/workflow-worker-view.test.ts` independent of the time of day.
+
+**Why:** It uses the real clock with a 09:00 slot, and fails when `bun test` runs in the minute after 09:00, as it did on 2026-11-30, which blocks a commit at random.
+
+**Context:** The worker reads `Date.now()` in its ticks. Either hand it the clock, as Move tab's mover gets `now` from its `io`, or build the test's slot from the current time instead of 09:00.
+
+**Effort:** S
 **Priority:** P2
 **Depends on:** Nothing
