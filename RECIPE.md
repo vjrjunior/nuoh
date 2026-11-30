@@ -66,7 +66,7 @@ The art is `layouts/nuoh.svg`; the theme is `themes/vjr.json`, generated from `p
 - `exec("bun")` fails inside the app, whose PATH doesn't reach `~/.bun/bin`, so the layout stores `bun`'s absolute path and the clone's; moving the clone needs a new `apply-layout`. `exec` gives up after 30 s unless told otherwise, and the rebuild alone allows `herdr-app check` 60 s, so `nuoh-sync` passes 120 s.
 - A block with `hidden: true` never starts its mod, so the four workers float and render an empty `div()`. They run only while `nuoh` is on screen.
 - The gradient and the card lines are hex values, so they stay dark under the light theme.
-- A node's `radius` doesn't clip the mod inside it, so the mods keep their rows inset from the cards' corners. The pane frame has no inset on Herdr 0.1.18: the terminal runs from the header to the card's line.
+- The cards have limits a node's `radius` and the pane frame set on Herdr 0.1.18; [`mods/pane-header/RECIPE.md`](mods/pane-header/RECIPE.md) › Watch out lists them.
 - `traffic_lights` is in window pixels and doesn't follow the zoom, while the band does.
 - `ctrl-cmd-<n>` takes those keys from terminal programs, in `nuoh` only. Keys are derived when `apply-layout` runs.
 - Name a theme differently from a layout: `themes/vjr.json` would otherwise belong to a layout called `vjr`.
