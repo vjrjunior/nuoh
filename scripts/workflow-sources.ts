@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { isWorkflowName, nodeKind, repoKey, slug } from "../lib/workflow.js";
+import { writeAtomic } from "./files";
 import type { Dirs, Io } from "./workflow-run";
 
 export type RepoSource = { key: string; file: string; repo: string; repoName: string; trusted: boolean };
@@ -34,9 +35,7 @@ export function trust(dirs: Dirs, file: string): void {
   if (!existsSync(file)) throw new Error(`no workflow ${file}`);
   const next = { ...readTrust(dirs), [file]: digest(readFileSync(file, "utf8")) };
   const path = trustFile(dirs);
-  const temp = `${path}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`);
-  renameSync(temp, path);
+  writeAtomic(path, `${JSON.stringify(next, null, 2)}\n`);
 }
 
 export function repoProblems(workflow: any): string[] {

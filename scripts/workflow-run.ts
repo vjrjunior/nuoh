@@ -47,6 +47,7 @@ import {
   worktreeFolder,
 } from "../lib/workflow.js";
 import { expandHome } from "../lib/paths.js";
+import { writeAtomic } from "./files";
 
 export type Dirs = { workflows: string; runs: string };
 export type Status = "idle" | "working" | "blocked" | "done" | "error";
@@ -195,9 +196,7 @@ export function loadRun(dirs: Dirs, id: string): Run {
 
 export function saveRun(dirs: Dirs, run: Run): void {
   const file = runFile(dirs, run.id);
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(run, null, 2)}\n`);
-  renameSync(temp, file);
+  writeAtomic(file, `${JSON.stringify(run, null, 2)}\n`);
 }
 
 export function listRuns(dirs: Dirs, workflow?: string): Run[] {
@@ -958,9 +957,7 @@ export class Runner {
       at: this.now(),
     };
     const file = noticesFile(this.run.dir);
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, `${JSON.stringify([...readNotices(this.run.dir), notice], null, 2)}\n`);
-    renameSync(temp, file);
+    writeAtomic(file, `${JSON.stringify([...readNotices(this.run.dir), notice], null, 2)}\n`);
     this.log(`  ${node.id}: ${notice.title}: ${notice.body.split("\n")[0]}`);
     record.output = notice.body;
   }

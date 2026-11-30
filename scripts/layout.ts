@@ -5,6 +5,7 @@ import { loadExtras, readLocalConfig } from "./config";
 import { type Generated, generate } from "./generate-layout";
 import { deriveSection, type KeyTable, keysText, readKeys, withoutSections, withSections } from "./layout-keys";
 import { type Entries, mergePrograms, removePrograms } from "./layout-programs";
+import { writeAtomic } from "./files";
 import { herdrAppHome, stateDir } from "./paths";
 
 type ApplyResult = "applied" | "unchanged" | "busy";
@@ -72,7 +73,7 @@ function readRecord(): LayoutRecord {
 }
 
 function writeRecord(record: LayoutRecord): void {
-  writeThrough(join(stateDir(), "record.tmp"), recordPath(), `${JSON.stringify(record, null, 2)}\n`);
+  writeAtomic(recordPath(), `${JSON.stringify(record, null, 2)}\n`, join(stateDir(), "record.tmp"));
 }
 
 function union(a: string[], b: string[]): string[] {
@@ -101,11 +102,6 @@ function move(from: string, to: string): void {
     cpSync(from, to, { recursive: true });
     rmSync(from, { recursive: true, force: true });
   }
-}
-
-function writeThrough(temp: string, path: string, text: string): void {
-  writeFileSync(temp, text);
-  move(temp, path);
 }
 
 function installedVersion(): string {
@@ -250,10 +246,10 @@ function applyAll(options: ApplyOptions): ApplyResult {
       throw error;
     }
 
-    if (keysChanged) writeThrough(join(state, "keys.tmp"), keysPath, keys);
-    if (programsChanged) writeThrough(join(state, "programs.tmp"), programsPath, programs.text as string);
+    if (keysChanged) writeAtomic(keysPath, keys, join(state, "keys.tmp"));
+    if (programsChanged) writeAtomic(programsPath, programs.text as string, join(state, "programs.tmp"));
     const ordered = [...changedFiles].sort((a, b) => Number(a.endsWith(".json")) - Number(b.endsWith(".json")));
-    for (const path of ordered) writeThrough(join(state, "file.tmp"), join(home, path), files[path] as string);
+    for (const path of ordered) writeAtomic(join(home, path), files[path] as string, join(state, "file.tmp"));
     if (staleMods.length + staleFiles.length > 0) {
       if (before !== null) Bun.sleepSync(RELOAD_MS);
       if (before !== null && leaveLayouts(staleFiles, LAYOUT)) Bun.sleepSync(RELOAD_MS);

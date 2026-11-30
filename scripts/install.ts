@@ -8,13 +8,12 @@ import {
   readFileSync,
   readlinkSync,
   realpathSync,
-  renameSync,
   rmdirSync,
   rmSync,
   symlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { replaceWith, writeAtomic } from "./files";
 import { configHome, herdrAppHome, stateDir } from "./paths";
 
 type Target = { app: string; home: string; file: string; source: string };
@@ -69,23 +68,13 @@ function copyEntry(from: string, to: string): void {
   else copyFileSync(from, to);
 }
 
-function swapIn(temp: string, path: string): void {
-  try {
-    renameSync(temp, path);
-  } finally {
-    rmSync(temp, { force: true });
-  }
-}
-
 function readRecord(): InstallRecord {
   return existsSync(recordPath) ? JSON.parse(readFileSync(recordPath, "utf8")) : { targets: {} };
 }
 
 function writeRecord(record: InstallRecord): void {
   mkdirSync(state, { recursive: true });
-  const temp = `${recordPath}.tmp-${process.pid}`;
-  writeFileSync(temp, `${JSON.stringify(record, null, 2)}\n`);
-  renameSync(temp, recordPath);
+  writeAtomic(recordPath, `${JSON.stringify(record, null, 2)}\n`);
 }
 
 function removeLeftovers(home: string): void {
@@ -119,7 +108,7 @@ function installTarget(target: Target, record: InstallRecord): boolean {
   mkdirSync(themes, { recursive: true });
   record.targets[target.app] = { path, fingerprint: wanted, backup, createdThemes };
   writeRecord(record);
-  swapIn(temp, path);
+  replaceWith(temp, path);
   return true;
 }
 
@@ -145,7 +134,7 @@ function removeInstalled(entry: Entry): void {
   if (entry.backup) {
     const temp = join(dirname(themes), `${TEMP_PREFIX}${process.pid}`);
     copyEntry(entry.backup, temp);
-    swapIn(temp, entry.path);
+    replaceWith(temp, entry.path);
     rmSync(entry.backup);
   } else {
     rmSync(entry.path, { force: true });
