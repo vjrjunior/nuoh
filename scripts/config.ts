@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Editor, Recipe } from "../recipes/recipe";
+import { expandHome } from "../lib/paths.js";
 import { localConfigPath } from "./paths";
 
 type Extra = { path: string; options: Record<string, unknown> };
@@ -9,7 +10,7 @@ type LocalConfig = { extras: Extra[]; editor?: Editor };
 type Loaded = { recipes: Recipe[] };
 
 function expand(path: string): string {
-  return resolve(path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path);
+  return resolve(expandHome(path, homedir()));
 }
 
 function extraOf(entry: unknown, file: string): Extra {

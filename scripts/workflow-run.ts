@@ -24,6 +24,8 @@ import {
   workflowList,
   parseRunId,
   runBase,
+  RUN_LABEL,
+  stillStarting,
   latest,
   loopKey,
   loopsExhausted,
@@ -44,6 +46,7 @@ import {
   warnings,
   worktreeFolder,
 } from "../lib/workflow.js";
+import { expandHome } from "../lib/paths.js";
 
 export type Dirs = { workflows: string; runs: string };
 export type Status = "idle" | "working" | "blocked" | "done" | "error";
@@ -126,7 +129,6 @@ export type Run = {
 export const READY_MS = 120_000;
 export const POLL_MS = 1000;
 export const SCREEN_MS = 5000;
-export const STARTING_MS = 30_000;
 export const RENAME_TRIES = 10;
 export const COMMENT_MS = 60_000;
 export type Notice = { id: string; title: string; body: string; level: string; node: string; at: number };
@@ -284,7 +286,7 @@ async function whereToRun(io: Io, space: string | undefined): Promise<Space> {
 }
 
 async function launch(io: Io, dirs: Dirs, run: Run): Promise<string> {
-  return io.start({ argv: io.runner(run.id, dirs.runs), cwd: run.folder, labels: { "herdr.space": run.space, "herdr.tab": run.tab ?? newTab(), "nuoh.workflow": run.id }, child: false });
+  return io.start({ argv: io.runner(run.id, dirs.runs), cwd: run.folder, labels: { "herdr.space": run.space, "herdr.tab": run.tab ?? newTab(), [RUN_LABEL]: run.id }, child: false });
 }
 
 export type StartOptions = { space?: string; from?: string; only?: string; previous?: Run | null; trigger?: string; event?: Record<string, unknown>; file?: string };
@@ -324,8 +326,7 @@ export async function startRun(io: Io, dirs: Dirs, name: string, given: Record<s
   if (trigger && (!entry || !ENTRIES.includes(nodeKind(entry) ?? ""))) throw new Error(`${name} has no trigger "${trigger}"`);
   if (entry && nodeKind(entry) !== "start" && !entry.overlap) {
     for (const going of listRuns(dirs, name).filter((one) => one.trigger === trigger && !FINAL.includes(one.status))) {
-      const fresh = going.status === "starting" && io.now() - going.created < STARTING_MS;
-      if (fresh || (await runnerAlive(io, going))) throw new Busy(`run ${going.id}, started by ${trigger}, is still going`);
+      if (stillStarting(going, io.now()) || (await runnerAlive(io, going))) throw new Busy(`run ${going.id}, started by ${trigger}, is still going`);
     }
   }
   const previous = options.previous !== undefined ? options.previous : from || only ? (listRuns(dirs, name)[0] ?? null) : null;
@@ -451,8 +452,7 @@ function loadedFile(dirs: Dirs, key: string): string | undefined {
 
 async function going(io: Io, dirs: Dirs, key: string): Promise<Run | null> {
   for (const run of listRuns(dirs, key).filter((one) => !FINAL.includes(one.status))) {
-    const fresh = run.status === "starting" && io.now() - run.created < STARTING_MS;
-    if (fresh || (await runnerAlive(io, run))) return run;
+    if (stillStarting(run, io.now()) || (await runnerAlive(io, run))) return run;
   }
   return null;
 }
@@ -532,7 +532,7 @@ export async function moveWorkflow(io: Io, dirs: Dirs, from: string, to: string)
 export async function runnerAlive(io: Io, run: Run): Promise<boolean> {
   if (!run.runner) return false;
   const info = await io.get(run.runner);
-  return info?.state === "live" && info.labels?.["nuoh.workflow"] === run.id;
+  return info?.state === "live" && info.labels?.[RUN_LABEL] === run.id;
 }
 
 export async function retryRun(io: Io, dirs: Dirs, id: string, from?: string): Promise<Run> {
@@ -557,8 +557,7 @@ export async function summaries(io: Io, dirs: Dirs, workflow?: string) {
   return Promise.all(
     runs.map(async (run) => {
       const summary = runSummary(run);
-      const fresh = run.status === "starting" && io.now() - run.created < STARTING_MS;
-      if (!FINAL.includes(run.status) && !fresh && !(await runnerAlive(io, run))) return { ...summary, status: "interrupted" };
+      if (!FINAL.includes(run.status) && !stillStarting(run, io.now()) && !(await runnerAlive(io, run))) return { ...summary, status: "interrupted" };
       return summary;
     }),
   );
@@ -566,10 +565,6 @@ export async function summaries(io: Io, dirs: Dirs, workflow?: string) {
 
 function capEvent(event: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === "string" ? cap(value) : value]));
-}
-
-function expandHome(path: string, home: string): string {
-  return path === "~" ? home : path.startsWith("~/") ? join(home, path.slice(2)) : path;
 }
 
 export function noticesFile(dir: string): string {
@@ -1045,7 +1040,7 @@ export class Runner {
         terminal = await this.io.start({
           argv: node.agent,
           cwd: this.cwd(node),
-          labels: { "herdr.space": run.space, ...(run.tab ? { "herdr.tab": run.tab } : {}), "nuoh.workflow": `${run.id}:${node.id}` },
+          labels: { "herdr.space": run.space, ...(run.tab ? { "herdr.tab": run.tab } : {}), [RUN_LABEL]: `${run.id}:${node.id}` },
           child: true,
         });
         record.terminal = terminal;

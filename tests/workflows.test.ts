@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
+import { graphOf, runStatus, STARTING_MS } from "../lib/workflow.js";
+import "./app-mocks";
+
+const {
   ago,
   authorPrompt,
   chooseAgent,
@@ -18,10 +21,8 @@ import {
   runArgs,
   runLine,
   runPopupHeight,
-  runStatus,
   sameSettings,
   settingsOf,
-  STARTING_MS,
   agentLabel,
   chipProblem,
   refQuery,
@@ -36,8 +37,7 @@ import {
   resultOf,
   switcherHeight,
   viewsOf,
-} from "../mods/workflows/logic.js";
-import { graphOf } from "../lib/workflow.js";
+} = await import("../mods/workflows/logic.js");
 
 const WORKFLOW = {
   title: "Flow",
@@ -101,12 +101,12 @@ describe("runs", () => {
   test("a run is live while its runner's terminal is", () => {
     const live = liveRuns([{ labels: { "nuoh.workflow": "flow-2" } }, { labels: { "nuoh.workflow": "flow-2:implement" } }, { labels: { "nuoh.workflow": "flow-1" }, state: "finished" }, { labels: {} }]);
     expect([...live]).toEqual(["flow-2"]);
-    expect(runStatus(run(), live, 0)).toBe("approval");
-    expect(runStatus(run({ id: "flow-3" }), live, 0)).toBe("interrupted");
-    expect(runStatus(run({ status: "done" }), new Set(), 0)).toBe("done");
-    expect(runStatus(run({ status: "starting" }), new Set(), 1_000_000 + STARTING_MS - 1)).toBe("starting");
-    expect(runStatus(run({ status: "starting" }), new Set(), 1_000_000 + STARTING_MS)).toBe("interrupted");
-    expect(runStatus(null, live, 0)).toBeNull();
+    expect(runStatus(run(), live.has("flow-2"), 0)).toBe("approval");
+    expect(runStatus(run({ id: "flow-3" }), live.has("flow-3"), 0)).toBe("interrupted");
+    expect(runStatus(run({ status: "done" }), false, 0)).toBe("done");
+    expect(runStatus(run({ status: "starting" }), false, 1_000_000 + STARTING_MS - 1)).toBe("starting");
+    expect(runStatus(run({ status: "starting" }), false, 1_000_000 + STARTING_MS)).toBe("interrupted");
+    expect(runStatus(null, true, 0)).toBeNull();
   });
 
   test("each status offers its actions", () => {
@@ -139,6 +139,7 @@ describe("templates as chips", () => {
       { range: { start: 23, end: 44 }, token: { id: "ref-23", text: "{{ review.blocking }}", label: "review.blocking" } },
     ]);
     expect(tokensOf("no braces, {{ open")).toEqual([]);
+    expect(tokensOf("{{}} and {{ }}")).toEqual([]);
   });
 
   test("a {{ref}} typed out in full is found once, apart from the chips already there", () => {

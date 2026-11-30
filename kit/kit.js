@@ -1020,7 +1020,7 @@ export function spaceCard(id, { avatar: face, name, line, action }, t) {
 }
 
 export const NODE_WIDTH = 300;
-export const NODE_LABEL = 16;
+const NODE_LABEL = 16;
 export const PORT = { dot: 10, under: 14, hit: 22 };
 export const EDGE = { width: 1.5, selected: 2, dash: [5, 5], bend: 48 };
 export const NODE_ICON = {
@@ -1860,7 +1860,7 @@ export function lockNotice(id, { onUnlock }, t) {
     .child(button(`${id}-unlock`, { label: "Unlock", variant: "ghost", size: "sm", stop: true, onClick: onUnlock }, t));
 }
 
-export const MINIMAP = { width: 200, height: 128 };
+const MINIMAP = { width: 200, height: 128 };
 
 export function minimap(id, { blocks = [], view = null, onClick }, t) {
   return div()

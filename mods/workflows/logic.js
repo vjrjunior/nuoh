@@ -1,8 +1,8 @@
-import { ancestors, branchName, checkWorkflow, current, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, runSummary, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { ancestors, branchName, checkWorkflow, current, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, RUN_LABEL, runStatus, runSummary, TEMPLATE, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { NODE_ICON } from "../../kit/kit.js";
 import { nodeHeight } from "./canvas.js";
 
 export const RUNS_SHOWN = 20;
-export const STARTING_MS = 30000;
 export const PREVIEW_LINES = 3;
 export const HISTORY_DOTS = 10;
 
@@ -48,17 +48,10 @@ export function groupRuns(ids) {
 export function liveRuns(terminals) {
   const live = new Set();
   for (const terminal of terminals ?? []) {
-    const label = terminal?.labels?.["nuoh.workflow"];
+    const label = terminal?.labels?.[RUN_LABEL];
     if (label && !label.includes(":") && terminal.state !== "finished") live.add(label);
   }
   return live;
-}
-
-export function runStatus(run, live, now) {
-  if (!run) return null;
-  if (FINAL.includes(run.status)) return run.status;
-  if (run.status === "starting" && now - run.created < STARTING_MS) return "starting";
-  return live.has(run.id) ? run.status : "interrupted";
 }
 
 export function preview(text, lines = PREVIEW_LINES) {
@@ -153,7 +146,7 @@ export function nodeHistory(runs, id, live, now) {
     const record = latest(run, id);
     if (!record || record.reused) continue;
     const node = (run.definition?.nodes ?? []).find((one) => one.id === id) ?? null;
-    entries.push({ run: run.id, number: run.number, created: run.created, status: record.status, view: nodeState(run, runStatus(run, live, now), id), node });
+    entries.push({ run: run.id, number: run.number, created: run.created, status: record.status, view: nodeState(run, runStatus(run, live.has(run.id), now), id), node });
     if (entries.length === HISTORY_DOTS) break;
   }
   return entries.reverse();
@@ -198,11 +191,10 @@ export function historyCount(history) {
 export const REF_ROWS = 10;
 export const REF_GROUPS = ["INPUTS", "STEPS BEFORE", "RUN"];
 export const CHIP_FIELDS = ["task", "run", "condition", "approve", "show", "notify", "title", "write", "text", "on"];
-const REF = /\{\{\s*([^{}]+?)\s*\}\}/g;
 const KIND_HINT = { agent: "agent", continue: "agent", run: "command", condition: "condition", approve: "approval", notify: "notify", write: "write file", comment: "comment" };
 
 export function tokensOf(text) {
-  return [...String(text ?? "").matchAll(REF)].map((match) => ({ range: { start: match.index, end: match.index + match[0].length }, token: { id: `ref-${match.index}`, text: match[0], label: match[1] } }));
+  return [...String(text ?? "").matchAll(TEMPLATE)].map((match) => ({ range: { start: match.index, end: match.index + match[0].length }, token: { id: `ref-${match.index}`, text: match[0], label: match[1] } }));
 }
 
 export function untokened(content) {
@@ -291,6 +283,10 @@ export function heightsOf(workflow, views, history = null) {
     heights[node.id] = nodeHeight(node, { result: Boolean(result), image: Boolean(result?.image), file: Boolean(result?.file), fields: result?.fields ? Object.keys(result.fields).length : 0, waiting: view?.state === "waiting", inputs, worktree: Boolean(workflow.worktree), history: Boolean(strip) });
   }
   return heights;
+}
+
+export function templateIcon(kind) {
+  return kind === "approve" ? "git-pull-request" : (NODE_ICON[kind] ?? "route");
 }
 
 export function ago(ms, now) {

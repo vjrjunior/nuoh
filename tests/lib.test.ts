@@ -3,7 +3,7 @@ import { readChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, parseWorktrees, placeOf } from "../lib/checkouts.js";
 import { isShell, parseSession, quote, resumeCommand } from "../lib/claude.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
-import { folderOf, MARKDOWN_FILE, nameOf, shortFolder } from "../lib/paths.js";
+import { expandHome, folderOf, MARKDOWN_FILE, nameOf, shortFolder } from "../lib/paths.js";
 
 const SESSION_ID = "152ba1e2-45b7-4fc9-83c9-33b8dfdadf6e";
 const space = (id: string, over = {}) => ({ id, tabs: [], folder: "", ...over });
@@ -156,6 +156,13 @@ describe("paths", () => {
     expect(shortFolder("/Users/me/work/app", "/Users/me")).toBe("~/work/app");
     expect(shortFolder("/Users/me", "/Users/me")).toBe("~");
     expect(shortFolder("/Users/meg/app", "/Users/me")).toBe("/Users/meg/app");
+  });
+
+  test("~ and ~/ expand to the home folder, and nothing else does", () => {
+    expect(expandHome("~", "/Users/me")).toBe("/Users/me");
+    expect(expandHome("~/work/app", "/Users/me/")).toBe("/Users/me/work/app");
+    expect(expandHome("~me/app", "/Users/me")).toBe("~me/app");
+    expect(expandHome("/srv/~/x", "/Users/me")).toBe("/srv/~/x");
   });
 
   test("Markdown files end in .md, .markdown or .mdx, in any case", () => {

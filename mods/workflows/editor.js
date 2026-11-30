@@ -14,18 +14,18 @@ export const RECT_MIN = 16;
 const EDGE_ORDER = ["from", "to", "branch", "max"];
 
 export const ADD_KINDS = [
-  { group: "Triggers", kind: "schedule", icon: "clock", label: "Schedule", note: "on a clock" },
-  { group: "Triggers", kind: "webhook", icon: "webhook", label: "Webhook", note: "a POST starts it" },
-  { group: "Triggers", kind: "event", icon: "zap", label: "Agent event", note: "an agent finishes" },
-  { group: "Triggers", kind: "file", icon: "file-plus", label: "File", note: "a file appears" },
-  { group: "Steps", kind: "agent", icon: "bot", label: "Agent", note: "a task for an agent" },
-  { group: "Steps", kind: "continue", icon: "bot", label: "Same agent", note: "goes on talking" },
-  { group: "Steps", kind: "run", icon: "terminal", label: "Command", note: "runs in the folder" },
-  { group: "Flow", kind: "condition", icon: "git-fork", label: "Condition", note: "yes or no" },
-  { group: "Flow", kind: "approve", icon: "flag", label: "Approval", note: "waits for you" },
-  { group: "Outputs", kind: "notify", icon: "bell", label: "Notify", note: "a toast in Herdr" },
-  { group: "Outputs", kind: "write", icon: "file-pen", label: "Write file", note: "into a file" },
-  { group: "Outputs", kind: "comment", icon: "message-square", label: "Comment", note: "on a PR or a task" },
+  { group: "Triggers", kind: "schedule", label: "Schedule", note: "on a clock" },
+  { group: "Triggers", kind: "webhook", label: "Webhook", note: "a POST starts it" },
+  { group: "Triggers", kind: "event", label: "Agent event", note: "an agent finishes" },
+  { group: "Triggers", kind: "file", label: "File", note: "a file appears" },
+  { group: "Steps", kind: "agent", label: "Agent", note: "a task for an agent" },
+  { group: "Steps", kind: "continue", label: "Same agent", note: "goes on talking" },
+  { group: "Steps", kind: "run", label: "Command", note: "runs in the folder" },
+  { group: "Flow", kind: "condition", label: "Condition", note: "yes or no" },
+  { group: "Flow", kind: "approve", label: "Approval", note: "waits for you" },
+  { group: "Outputs", kind: "notify", label: "Notify", note: "a toast in Herdr" },
+  { group: "Outputs", kind: "write", label: "Write file", note: "into a file" },
+  { group: "Outputs", kind: "comment", label: "Comment", note: "on a PR or a task" },
 ];
 
 export function snap(value) {

@@ -962,7 +962,7 @@ describe("the command line", () => {
     writeFileSync(join(made.env.XDG_CONFIG_HOME, "vjr-herdr/config.json"), JSON.stringify({ extras: [extra] }));
     const list = JSON.parse(runScript(repo, "workflow.ts", ["templates", "--json"], made.env).stdout);
     expect(list.map((one: { id: string }) => one.id)).toEqual(["implement-review", "morning-brief", "nightly-dependencies", "review-after-agent", "review-pr", "team-extra/ping"]);
-    expect(list.find((one: { id: string }) => one.id === "morning-brief")).toEqual({ id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00: open PRs and red CI, as a notification", icon: "clock", from: null });
+    expect(list.find((one: { id: string }) => one.id === "morning-brief")).toEqual({ id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00: open PRs and red CI, as a notification", kind: "schedule", from: null });
     const key = JSON.parse(runScript(repo, "workflow.ts", ["new", "--template", "review-pr", "--folder", "daily", "--here", join(made.env.HOME, "code/app"), "--json"], made.env).stdout).key;
     expect(key).toBe("daily/review-a-pr-on-request");
     const written = JSON.parse(readFileSync(join(made.workflows, "daily/review-a-pr-on-request.json"), "utf8"));

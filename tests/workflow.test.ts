@@ -56,6 +56,13 @@ const flow = (nodes: unknown[], edges: unknown[] = [], extra = {}) => ({ nodes: 
 const problems = (value: unknown) => checkWorkflow(value).join("\n");
 const record = (id: string, status: string, extra = {}) => ({ id, status, attempt: 1, epoch: 0, started: 0, ...extra });
 
+describe("templates", () => {
+  test("{{}} and {{ }} are text, not templates", () => {
+    expect(templateRefs("{{}} {{ }} {{ input.task }}")).toEqual(["input.task"]);
+    expect(fill("a {{}} b {{ }} c {{input.task}}", { input: { task: "x" } })).toBe("a {{}} b {{ }} c x");
+  });
+});
+
 describe("webhookSecret", () => {
   test("is 24 letters and digits from the system's random source, never Math.random", () => {
     const random = spyOn(Math, "random").mockImplementation(() => {

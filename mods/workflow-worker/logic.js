@@ -1,3 +1,6 @@
+import { expandHome } from "../../lib/paths.js";
+import { RUN_LABEL } from "../../lib/workflow.js";
+
 export const LEASE_MS = 30000;
 export const FRESH_MS = 60 * 60 * 1000;
 export const LATE_MS = 24 * 60 * 60 * 1000;
@@ -52,7 +55,6 @@ export const QUIET_MS = 3000;
 export const EVENT_GAP_MS = 10000;
 export const LISTENER_RETRY_MS = 60000;
 export const BUSY = 3;
-export const SUMMARY_KEY = "workflows.triggers";
 
 export function triggersOf(items, isTrigger) {
   const out = [];
@@ -68,9 +70,7 @@ export function triggersOf(items, isTrigger) {
 }
 
 export function expandFolder(folder, home) {
-  const path = String(folder ?? "");
-  const full = path === "~" ? home : path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
-  return full.replace(/\/+$/, "");
+  return expandHome(String(folder ?? ""), home).replace(/\/+$/, "");
 }
 
 export function matchName(pattern, name) {
@@ -101,7 +101,7 @@ export function eventChanges(before, agents) {
 }
 
 export function eventMatches(spec, change, cwd, labels, home) {
-  if (labels?.["nuoh.workflow"]) return false;
+  if (labels?.[RUN_LABEL]) return false;
   if (!(spec?.on ?? []).includes(change.kind)) return false;
   const agent = change.agent;
   if (spec.program) {

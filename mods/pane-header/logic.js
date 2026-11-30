@@ -1,4 +1,5 @@
 import { cleanTitle, tellingTitle } from "../../lib/agent-title.js";
+import { shortFolder } from "../../lib/paths.js";
 
 export const NARROW_BELOW = 320;
 
@@ -10,10 +11,7 @@ export function paneTitle(pane) {
 }
 
 export function folderLabel(cwd, home) {
-  if (!cwd) return "";
-  if (!home) return cwd;
-  if (cwd === home) return "~";
-  return cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd;
+  return cwd ? shortFolder(cwd, home) : "";
 }
 
 export function showsZoom(pane, all) {

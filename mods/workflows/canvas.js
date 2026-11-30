@@ -1,20 +1,19 @@
+import { EDGE, NODE_IMAGE_H, NODE_WIDTH } from "../../kit/kit.js";
 import { graphOf, nodeKind, reach, ancestors } from "../../lib/workflow.js";
 
-export const NODE_W = 300;
 export const LABEL = 22;
 export const PORT_Y = 24;
 export const GRID = 24;
 export const ZOOM = { min: 0.25, max: 2, step: 1.2 };
 export const FIT_MARGIN = 64;
 export const TIDY = { column: 96, row: 48, part: 96 };
-export const BEND = 48;
 export const LOOP = { drop: 56, side: 48 };
 export const EDGE_HIT = 14;
 export const MAP = { width: 200, height: 128, pad: 8 };
 export const RESULT_H = 74;
 export const HISTORY_H = 22;
-export const IMAGE_RESULT_H = 195;
 export const FILE_RESULT_H = 41;
+export const IMAGE_RESULT_H = FILE_RESULT_H + 4 + NODE_IMAGE_H;
 export const GIVES_H = 32;
 export const COMET_MS = 90;
 const FIELD_1 = 34;
@@ -70,13 +69,13 @@ export function inPort(node, place) {
 export function outPort(node, place, branch) {
   if (nodeKind(node) === "condition") {
     const row = LABEL + 10 + FIELD_1 + 8 + 11;
-    return { x: place.x + NODE_W, y: place.y + (branch === "no" ? row + 30 : row) };
+    return { x: place.x + NODE_WIDTH, y: place.y + (branch === "no" ? row + 30 : row) };
   }
-  return { x: place.x + NODE_W, y: place.y + LABEL + PORT_Y };
+  return { x: place.x + NODE_WIDTH, y: place.y + LABEL + PORT_Y };
 }
 
 export function curve(from, to) {
-  const bend = Math.max(BEND, Math.abs(to.x - from.x) / 2);
+  const bend = Math.max(EDGE.bend, Math.abs(to.x - from.x) / 2);
   return { from, c1: { x: from.x + bend, y: from.y }, c2: { x: to.x - bend, y: to.y }, to };
 }
 
@@ -164,7 +163,7 @@ export function bounds(nodes, places, heights) {
     const place = placeOf(node, places);
     minX = Math.min(minX, place.x);
     minY = Math.min(minY, place.y);
-    maxX = Math.max(maxX, place.x + NODE_W);
+    maxX = Math.max(maxX, place.x + NODE_WIDTH);
     maxY = Math.max(maxY, place.y + (heights[node.id] ?? 0));
   }
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
@@ -177,7 +176,7 @@ export function boxesOf(nodes, places, heights) {
   const out = {};
   for (const node of nodes) {
     const place = placeOf(node, places);
-    out[node.id] = { x: place.x, y: place.y, w: NODE_W, h: heights[node.id] ?? 0 };
+    out[node.id] = { x: place.x, y: place.y, w: NODE_WIDTH, h: heights[node.id] ?? 0 };
   }
   return out;
 }
@@ -236,7 +235,7 @@ export function simplify(points, tolerance = 1.5) {
 
 export function groupBoxes(groups, places, heights, notes = {}) {
   return (groups ?? []).flatMap((group) => {
-    const box = boxAround(group.nodes.flatMap((id) => (places[id] ? [{ x: places[id].x, y: places[id].y, w: NODE_W, h: heights[id] ?? 0 }] : notes[id] ? [notes[id]] : [])));
+    const box = boxAround(group.nodes.flatMap((id) => (places[id] ? [{ x: places[id].x, y: places[id].y, w: NODE_WIDTH, h: heights[id] ?? 0 }] : notes[id] ? [notes[id]] : [])));
     if (!box) return [];
     return [{ id: group.id, title: group.title ?? group.id, nodes: group.nodes, x: box.x - GROUP.pad, y: box.y - GROUP.pad - GROUP.title, w: box.w + 2 * GROUP.pad, h: box.h + 2 * GROUP.pad + GROUP.title }];
   });
@@ -339,7 +338,7 @@ export function tidy(workflow, heights) {
   columns.forEach((ids, index) => {
     let y = (highest - tall(ids)) / 2;
     for (const id of ids) {
-      places[id] = { x: index * (NODE_W + TIDY.column), y: Math.round(y) };
+      places[id] = { x: index * (NODE_WIDTH + TIDY.column), y: Math.round(y) };
       y += (heights[id] ?? 0) + TIDY.row;
     }
   });
@@ -370,9 +369,9 @@ function overlaps(a, b, margin) {
 }
 
 export function freeSpot(nodes, places, heights, center, height = 200) {
-  const boxes = nodes.map((node) => ({ ...placeOf(node, places), w: NODE_W, h: heights[node.id] ?? 0 }));
-  const origin = { x: Math.round((center.x - NODE_W / 2) / GRID) * GRID, y: Math.round((center.y - height / 2) / GRID) * GRID };
-  const free = (spot) => !boxes.some((box) => overlaps({ ...spot, w: NODE_W, h: height }, box, GRID));
+  const boxes = nodes.map((node) => ({ ...placeOf(node, places), w: NODE_WIDTH, h: heights[node.id] ?? 0 }));
+  const origin = { x: Math.round((center.x - NODE_WIDTH / 2) / GRID) * GRID, y: Math.round((center.y - height / 2) / GRID) * GRID };
+  const free = (spot) => !boxes.some((box) => overlaps({ ...spot, w: NODE_WIDTH, h: height }, box, GRID));
   if (free(origin)) return origin;
   for (let ring = 1; ring <= 40; ring += 1) {
     const step = GRID * 2;

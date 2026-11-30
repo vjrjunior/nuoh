@@ -1260,8 +1260,8 @@ describe("the switcher", () => {
   test("New workflow offers a blank canvas and the templates, and makes the one picked in the shown space's folder", async () => {
     writeWorkflow("flow", FLOW);
     const templates = [
-      { id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00", icon: "clock", from: null },
-      { id: "work/task-comment", title: "Comment on the task", about: "when the PR is ready", icon: "route", from: "work" },
+      { id: "morning-brief", title: "Morning brief", about: "Weekdays at 09:00", kind: "schedule", from: null },
+      { id: "work/task-comment", title: "Comment on the task", about: "when the PR is ready", kind: null, from: "work" },
     ];
     answer = (args) => (args[0] === "templates" ? { code: 0, stdout: JSON.stringify(templates), stderr: "" } : args[0] === "new" ? { code: 0, stdout: JSON.stringify({ key: "morning-brief" }), stderr: "" } : { code: 0, stdout: "{}", stderr: "" });
     const { draw, cx } = await open("switcher", { overlay: "o2" });

@@ -2,19 +2,19 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, slug, webhookSecret } from "../lib/workflow.js";
+import { shortFolder } from "../lib/paths.js";
 import { readLocalConfig } from "./config";
 import type { Dirs } from "./workflow-run";
 
-export type Template = { id: string; title: string; about: string; icon: string; from: string | null; file: string };
+export type Template = { id: string; title: string; about: string; kind: string | null; from: string | null; file: string };
 
 export const TEMPLATES = join(import.meta.dir, "../templates/workflows");
-const ICON: Record<string, string> = { schedule: "clock", webhook: "webhook", event: "zap", file: "file-plus" };
 const BLANK = { title: "New workflow", inputs: {}, nodes: [{ id: "start", start: {}, at: [0, 0] }], edges: [] };
 
-function iconOf(workflow: any): string {
+function kindOf(workflow: any): string | null {
   const trigger = (workflow.nodes ?? []).find((node: any) => isTrigger(node));
-  if (trigger) return ICON[nodeKind(trigger) ?? ""] ?? "route";
-  return (workflow.nodes ?? []).some((node: any) => nodeKind(node) === "approve") ? "git-pull-request" : "route";
+  if (trigger) return nodeKind(trigger);
+  return (workflow.nodes ?? []).some((node: any) => nodeKind(node) === "approve") ? "approve" : null;
 }
 
 function templatesIn(dir: string, from: string | null): Template[] {
@@ -26,7 +26,7 @@ function templatesIn(dir: string, from: string | null): Template[] {
       const parsed: any = parseWorkflow(readFileSync(join(dir, file), "utf8"));
       if (!parsed.ok) return [];
       const name = file.slice(0, -5);
-      return [{ id: from ? `${from}/${name}` : name, title: parsed.workflow.title ?? name, about: parsed.workflow.about ?? "", icon: iconOf(parsed.workflow), from, file: join(dir, file) }];
+      return [{ id: from ? `${from}/${name}` : name, title: parsed.workflow.title ?? name, about: parsed.workflow.about ?? "", kind: kindOf(parsed.workflow), from, file: join(dir, file) }];
     });
 }
 
@@ -40,16 +40,11 @@ export function listTemplates(root = TEMPLATES): Template[] {
   return [...templatesIn(root, null), ...extras.flatMap((extra) => templatesIn(join(extra.path, "workflows/templates"), slug(basename(extra.path))))];
 }
 
-function short(folder: string): string {
-  const home = homedir();
-  return folder === home ? "~" : folder.startsWith(`${home}/`) ? `~/${folder.slice(home.length + 1)}` : folder;
-}
-
 export function newWorkflow(dirs: Dirs, { template = null, folder = null, here = null }: { template?: Template | null; folder?: string | null; here?: string | null }): string {
   const value: any = template ? JSON.parse(readFileSync(template.file, "utf8")) : structuredClone(BLANK);
   for (const node of value.nodes ?? []) {
     if (!isTrigger(node)) continue;
-    if (here) node.folder = short(here);
+    if (here) node.folder = shortFolder(here, homedir());
     if (nodeKind(node) === "webhook") node.webhook = { secret: webhookSecret() };
   }
   if (folder && !isWorkflowName(folder)) throw new Error(`"${folder}" can't name a folder`);

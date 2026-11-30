@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  BEND,
+import { repo } from "./helpers";
+import "./app-mocks";
+
+const { EDGE, NODE_WIDTH } = await import("../kit/kit.js");
+const { heightsOf } = await import("../mods/workflows/logic.js");
+const {
   bounds,
   clampZoom,
   curve,
@@ -28,7 +32,6 @@ import {
   inPort,
   midpoint,
   minimapOf,
-  NODE_W,
   nodeHeight,
   outPort,
   placesOf,
@@ -38,9 +41,7 @@ import {
   toWorld,
   zoomAt,
   ZOOM,
-} from "../mods/workflows/canvas.js";
-import { heightsOf } from "../mods/workflows/logic.js";
-import { repo } from "./helpers";
+} = await import("../mods/workflows/canvas.js");
 
 const FLOW = JSON.parse(readFileSync(join(repo, "tests/fixtures/workflows/implement-review.json"), "utf8"));
 const heights = heightsOf(FLOW, {});
@@ -52,7 +53,7 @@ function boxesOverlap(places: Record<string, { x: number; y: number }>, all: Rec
       if (a >= b) continue;
       const p = places[a];
       const q = places[b];
-      if (p.x < q.x + NODE_W && q.x < p.x + NODE_W && p.y < q.y + all[b] && q.y < p.y + all[a]) return [a, b];
+      if (p.x < q.x + NODE_WIDTH && q.x < p.x + NODE_WIDTH && p.y < q.y + all[b] && q.y < p.y + all[a]) return [a, b];
     }
   return null;
 }
@@ -94,8 +95,8 @@ describe("the camera", () => {
 describe("connections", () => {
   test("a curve leaves and enters level, bending at least 48px", () => {
     const near = curve({ x: 0, y: 0 }, { x: 40, y: 100 });
-    expect(near.c1).toEqual({ x: BEND, y: 0 });
-    expect(near.c2).toEqual({ x: 40 - BEND, y: 100 });
+    expect(near.c1).toEqual({ x: EDGE.bend, y: 0 });
+    expect(near.c2).toEqual({ x: 40 - EDGE.bend, y: 100 });
     const far = curve({ x: 0, y: 0 }, { x: 400, y: 0 });
     expect(far.c1.x).toBe(200);
   });
@@ -139,7 +140,7 @@ describe("connections", () => {
 describe("placing nodes", () => {
   test("tidy puts each step a column after its furthest input, without overlaps", () => {
     const places = tidy(FLOW, heights);
-    const column = (id: string) => places[id].x / (NODE_W + TIDY.column);
+    const column = (id: string) => places[id].x / (NODE_WIDTH + TIDY.column);
     expect(["start", "implement", "test", "review", "clean"].map(column)).toEqual([0, 1, 2, 3, 4]);
     expect(column("ship")).toBe(5);
     expect(column("fix")).toBe(5);
@@ -176,7 +177,7 @@ describe("placing nodes", () => {
     const nodes = [{ id: "a" }];
     const places = { a: { x: -150, y: -100 } };
     const spot = freeSpot(nodes, places, { a: 200 }, { x: 0, y: 0 });
-    const clear = spot.x >= 150 + 24 || spot.x + NODE_W <= -150 - 24 || spot.y >= 100 + 24 || spot.y + 200 <= -100 - 24;
+    const clear = spot.x >= 150 + 24 || spot.x + NODE_WIDTH <= -150 - 24 || spot.y >= 100 + 24 || spot.y + 200 <= -100 - 24;
     expect(clear).toBe(true);
     expect(freeSpot([], {}, {}, { x: 0, y: 0 })).toEqual({ x: -144, y: -96 });
   });

@@ -19,6 +19,8 @@ import {
   lockNotice,
   menuItem,
   minimap,
+  NODE_ICON,
+  NODE_WIDTH,
   noteTone,
   noteToolbar,
   nodeButton,
@@ -49,7 +51,7 @@ import {
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind, takesOf } from "../../lib/workflow.js";
-import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, NODE_W, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
+import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, ago, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";
 
@@ -621,7 +623,7 @@ export function portLayer(view, scene, t) {
 
 function selectionBox(view, scene) {
   const notes = noteBoxes(scene.workflow.notes);
-  const boxes = [...view.sel.nodes.filter((id) => scene.places[id]).map((id) => ({ ...scene.places[id], w: NODE_W, h: scene.heights[id] ?? 0 })), ...view.sel.notes.filter((id) => notes[id]).map((id) => notes[id])];
+  const boxes = [...view.sel.nodes.filter((id) => scene.places[id]).map((id) => ({ ...scene.places[id], w: NODE_WIDTH, h: scene.heights[id] ?? 0 })), ...view.sel.notes.filter((id) => notes[id]).map((id) => notes[id])];
   if (!boxes.length) return null;
   const x = Math.min(...boxes.map((box) => box.x));
   const y = Math.min(...boxes.map((box) => box.y));
@@ -704,7 +706,7 @@ export function toolbarLayer(view, scene, t) {
   return div()
     .id("workflows-toolbar")
     .absolute()
-    .left(at.x + (NODE_W * scene.camera.z) / 2 - TOOLBAR_W / 2)
+    .left(at.x + (NODE_WIDTH * scene.camera.z) / 2 - TOOLBAR_W / 2)
     .top(Math.max(8, at.y - 44))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(
@@ -744,8 +746,6 @@ function matches(node, query) {
   return [node.id, node.task, node.condition, node.approve, node.show, node.notify, node.title, node.write, node.text, node.on, ...(node.run ?? [])].filter(Boolean).join(" ").toLowerCase().includes(query);
 }
 
-const FIND_ICON = { start: "play", agent: "bot", continue: "bot", run: "terminal", condition: "git-fork", approve: "flag", notify: "bell", write: "file-pen", comment: "message-square", schedule: "clock", webhook: "webhook", event: "zap", file: "file-plus" };
-
 export function menuLayer(view, scene, t) {
   const menu = view.menu;
   if (!menu) return null;
@@ -756,7 +756,7 @@ export function menuLayer(view, scene, t) {
     const groups = ["Triggers", "Steps", "Flow", "Outputs"]
       .map((label) => ({
         label,
-        items: kinds.filter((entry) => entry.group === label).map((entry) => ({ id: entry.kind, icon: entry.icon, label: entry.label, note: entry.note, selected: entry === kinds[0], onClick: (cx) => view.add(entry.kind, cx) })),
+        items: kinds.filter((entry) => entry.group === label).map((entry) => ({ id: entry.kind, icon: NODE_ICON[entry.kind], label: entry.label, note: entry.note, selected: entry === kinds[0], onClick: (cx) => view.add(entry.kind, cx) })),
       }))
       .filter((group) => group.items.length);
     return menuBox("workflows-add-menu", anchor, scene.viewport, MENU_W, 50 + kinds.length * 30 + groups.length * 20, addNodeMenu("workflows-add", { search: view.addSearch, groups }, t));
@@ -777,7 +777,7 @@ export function menuLayer(view, scene, t) {
   if (menu.kind === "find") {
     const query = (view.findState.value() ?? "").trim().toLowerCase();
     const found = (scene.workflow.nodes ?? []).filter((node) => !query || matches(node, query)).slice(0, 8);
-    const items = found.map((node) => menuItem(`workflows-found-${node.id}`, { icon: FIND_ICON[nodeKind(node)] ?? "bot", label: node.id, onClick: (cx) => view.find(node.id, cx) }, t));
+    const items = found.map((node) => menuItem(`workflows-found-${node.id}`, { icon: NODE_ICON[nodeKind(node)] ?? "bot", label: node.id, onClick: (cx) => view.find(node.id, cx) }, t));
     return menuBox(
       "workflows-find-menu",
       anchor,
@@ -875,7 +875,7 @@ function mapBlocks(view, scene, map, t) {
     const place = scene.places[node.id];
     const state = scene.views[node.id].state;
     const color = view.sel.nodes.includes(node.id) ? t.accent : state === "done" ? t.done + "99" : state === "running" ? t.working : state === "waiting" || state === "failed" ? t.blocked : t.muted + "66";
-    return { x: place.x * map.scale + map.offset.x, y: place.y * map.scale + map.offset.y, w: NODE_W * map.scale, h: (scene.heights[node.id] ?? 100) * map.scale, color };
+    return { x: place.x * map.scale + map.offset.x, y: place.y * map.scale + map.offset.y, w: NODE_WIDTH * map.scale, h: (scene.heights[node.id] ?? 100) * map.scale, color };
   });
 }
 

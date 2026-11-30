@@ -271,7 +271,7 @@ describe("nuoh", () => {
     const pane = findNode(JSON.parse(generated.layoutText), "main")?.content.pane;
     expect(pane.header).toEqual({ content: { mod: "nuoh-pane-header" }, height: 42, position: "top", reveal: "always" });
     const header = generated.mods["nuoh-pane-header"] ?? {};
-    expect(Object.keys(header).sort()).toEqual(["agent-title.js", "kit.js", "logic.js", "main.js", "mod.json"]);
+    expect(Object.keys(header).sort()).toEqual(["agent-title.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js"]);
     expect(header["logic.js"]).toContain('from "./agent-title.js"');
     expect(header["kit.js"]).toContain('{ name: "nuoh-kit" }');
     expect(JSON.parse(header["mod.json"] ?? "{}").place).toBe("none");

@@ -84,5 +84,5 @@ describe("isNarrow", () => {
 
 test("logic.js imports nothing from the app", () => {
   const imports = [...readFileSync(join(repo, "mods/pane-header/logic.js"), "utf8").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-  expect(imports).toEqual(["../../lib/agent-title.js"]);
+  expect(imports).toEqual(["../../lib/agent-title.js", "../../lib/paths.js"]);
 });

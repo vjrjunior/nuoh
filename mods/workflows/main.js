@@ -2,12 +2,13 @@ import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
+import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, NODE_WIDTH, pill, runPill, TEXT, toneColor, viewCard, viewTile } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
+import { shortFolder } from "../../lib/paths.js";
 import { spaceColor } from "../../lib/space-colors.js";
-import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, webhookSecret, workflowList } from "../../lib/workflow.js";
+import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, runStatus, TRIGGERS_KEY, webhookSecret, workflowList } from "../../lib/workflow.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
-import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, NODE_W, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
+import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {
   addNode,
   addNote,
@@ -71,12 +72,12 @@ import {
   runArgs,
   runPopupHeight,
   RUNS_SHOWN,
-  runStatus,
   sameSettings,
   settingsOf,
   SWITCHER,
   switcherGroups,
   switcherHeight,
+  templateIcon,
   tokensOf,
   trustLines,
   untokened,
@@ -104,7 +105,6 @@ const MOVE_PX = 4;
 const PORT_REACH = 18;
 const WHEEL_ZOOM = 0.004;
 const FIELDS = { agent: ["task", "model"], continue: ["task"], run: ["run"], condition: ["condition"], approve: ["approve", "show"], notify: ["notify", "title"], write: ["write", "text"], comment: ["on", "text"], webhook: [], event: ["event.title", "event.folder"], file: ["file.folder", "file.match"] };
-const TRIGGERS_KEY = "workflows.triggers";
 const AREAS = { task: 3, notify: 2, text: 2 };
 const PLACEHOLDERS = {
   show: "What to show (optional)",
@@ -534,7 +534,7 @@ export default class Workflows extends View {
         el
           .child(div().h(1).mx(4).my(4).bg(t.foreground + "14"))
           .child(menuHead("Templates", {}, t))
-          .children(this.templates.map((one) => menuItem(`workflows-new-${one.id}`, { icon: this.making === one.id ? "loader-circle" : one.icon, label: one.title, description: one.about || null, detail: one.from ? "extra" : null, onClick: (cx) => this.make(one.id, cx) }, t))),
+          .children(this.templates.map((one) => menuItem(`workflows-new-${one.id}`, { icon: this.making === one.id ? "loader-circle" : templateIcon(one.kind), label: one.title, description: one.about || null, detail: one.from ? "extra" : null, onClick: (cx) => this.make(one.id, cx) }, t))),
       );
   }
 
@@ -721,7 +721,7 @@ export default class Workflows extends View {
     const name = item?.name ?? null;
     const chosen = name ? this.chosenRun(name) : null;
     const live = liveRuns(terminals());
-    const status = runStatus(chosen, live, Date.now());
+    const status = runStatus(chosen, live.has(chosen?.id), Date.now());
     const pillState = pillOf(chosen, status);
     const actions = runActions(status);
     const action = actions[0];
@@ -830,7 +830,7 @@ export default class Workflows extends View {
     const live = liveRuns(terminals());
     const now = Date.now();
     const row = (item) => {
-      const status = runStatus(this.runs[item.name]?.[0] ?? null, live, now);
+      const status = runStatus(this.runs[item.name]?.[0] ?? null, live.has(this.runs[item.name]?.[0]?.id), now);
       const steps = item.workflow?.nodes.length ?? 0;
       return div()
         .id(`workflows-row-${item.name}`)
@@ -928,7 +928,7 @@ export default class Workflows extends View {
     const chosen = this.chosenRun(name);
     const live = liveRuns(terminals());
     const now = Date.now();
-    const status = runStatus(chosen, live, now);
+    const status = runStatus(chosen, live.has(chosen?.id), now);
     const views = viewsOf(workflow, chosen, status);
     const strip = this.sel.node && !this.preview ? historyFor({ workflow, name, runs: list, id: this.sel.node, pick: this.history, shown: chosen?.id ?? null, live, now }) : null;
     const heights = heightsOf(workflow, views, strip);
@@ -1007,7 +1007,7 @@ export default class Workflows extends View {
   }
 
   statusOf(one, scene) {
-    return runStatus(one, scene.live, scene.now);
+    return runStatus(one, scene.live.has(one?.id), scene.now);
   }
 
   spaceName(id) {
@@ -1760,7 +1760,7 @@ export default class Workflows extends View {
       const scene = this.lastScene;
       const start = this.drag.from[this.drag.id];
       const others = start ? Object.entries(boxesOf(scene.workflow.nodes, scene.places, scene.heights)).filter(([one]) => !this.drag.from[one]).map(([, box]) => box) : [];
-      const guide = start ? guides({ x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_W, h: scene.heights[this.drag.id] ?? 0 }, others, camera.z) : { dx: 0, dy: 0, lines: [] };
+      const guide = start ? guides({ x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_WIDTH, h: scene.heights[this.drag.id] ?? 0 }, others, camera.z) : { dx: 0, dy: 0, lines: [] };
       this.drag.delta = { x: dx / camera.z + guide.dx, y: dy / camera.z + guide.dy };
       this.drag.exact = { x: guide.lines.some((line) => line.axis === "x"), y: guide.lines.some((line) => line.axis === "y") };
       this.guideLines = guide.lines;
@@ -1777,7 +1777,7 @@ export default class Workflows extends View {
     for (const node of scene.workflow.nodes) {
       const place = scene.places[node.id];
       const port = inPort(node, place);
-      const inside = world.x >= place.x && world.x <= place.x + NODE_W && world.y >= place.y && world.y <= place.y + (scene.heights[node.id] ?? 0);
+      const inside = world.x >= place.x && world.x <= place.x + NODE_WIDTH && world.y >= place.y && world.y <= place.y + (scene.heights[node.id] ?? 0);
       if (inside || Math.hypot(world.x - port.x, world.y - port.y) * camera.z <= PORT_REACH) target = node.id;
     }
     this.pull.point = point;
@@ -1795,7 +1795,7 @@ export default class Workflows extends View {
     const point = this.local(event);
     this.menu = null;
     this.select([id]);
-    const start = nodeKind(node) === "condition" ? { x: place.x + NODE_W, y: toWorld(point, this.camera ?? this.lastScene.camera).y } : { x: place.x + NODE_W, y: place.y + LABEL + PORT_Y };
+    const start = nodeKind(node) === "condition" ? { x: place.x + NODE_WIDTH, y: toWorld(point, this.camera ?? this.lastScene.camera).y } : { x: place.x + NODE_WIDTH, y: place.y + LABEL + PORT_Y };
     this.pull = { from: id, branch, start, point, target: null, refused: null };
     cx.notify();
   }
@@ -1876,7 +1876,7 @@ export default class Workflows extends View {
     const place = scene.places[id];
     const camera = this.camera ?? scene.camera;
     const z = Math.max(camera.z, 0.75);
-    this.glideTo({ z, x: this.viewport.width / 2 - (place.x + NODE_W / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z });
+    this.glideTo({ z, x: this.viewport.width / 2 - (place.x + NODE_WIDTH / 2) * z, y: this.viewport.height / 2 - (place.y + (scene.heights[id] ?? 0) / 2) * z });
     this.select([id]);
   }
 
@@ -1914,7 +1914,7 @@ export default class Workflows extends View {
     const place = scene.places[id];
     if (!place) return { x: 16, y: 16 };
     const at = toScreen(place, this.camera ?? scene.camera);
-    return { x: at.x + (NODE_W * (this.camera ?? scene.camera).z) / 2 - 130, y: at.y - 8 - 40 };
+    return { x: at.x + (NODE_WIDTH * (this.camera ?? scene.camera).z) / 2 - 130, y: at.y - 8 - 40 };
   }
 
   openMenu(menu, cx) {
@@ -2141,10 +2141,7 @@ export default class Workflows extends View {
   }
 
   shortFolder(folder) {
-    const root = home();
-    if (!folder) return folder;
-    if (root && folder === root) return "~";
-    return root && folder.startsWith(`${root}/`) ? `~/${folder.slice(root.length + 1)}` : folder;
+    return folder ? shortFolder(folder, home()) : folder;
   }
 
   spaceAt(folder) {

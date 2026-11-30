@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, checking, exec, home, notify, panes, props, readTextFile, setShared, shared, terminals, watchFolder } from "herdr";
 import { decide, slotLabel } from "../../lib/schedule.js";
-import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, workflowList } from "../../lib/workflow.js";
+import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, TRIGGERS_KEY, workflowList } from "../../lib/workflow.js";
 import {
   AGENT_MS,
   BUSY,
@@ -20,7 +20,6 @@ import {
   remember,
   sameSummary,
   sortNotices,
-  SUMMARY_KEY,
   takeLease,
   TICK_MS,
   triggersOf,
@@ -168,14 +167,14 @@ export default class WorkflowWorker extends View {
   }
 
   publish(patch) {
-    const before = shared(SUMMARY_KEY) ?? {};
+    const before = shared(TRIGGERS_KEY) ?? {};
     const next = { ...before };
     for (const [key, value] of Object.entries(patch)) {
       if (value == null) delete next[key];
       else next[key] = value;
     }
     for (const key of Object.keys(next)) if (key !== "listener" && !this.triggers.some((one) => one.key === key)) delete next[key];
-    if (!sameSummary(before, next)) setShared(SUMMARY_KEY, next);
+    if (!sameSummary(before, next)) setShared(TRIGGERS_KEY, next);
   }
 
   async fire(trigger, event) {
