@@ -1,16 +1,12 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, window } from "herdr";
-import { icon, statusDot } from "../../kit/kit.js";
+import { railTile } from "../../kit/kit.js";
 import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, shownView, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
 const INSET = 7;
-const TILE = 40;
-const TILE_RADIUS = 11;
-const GLYPH = 18;
-const BADGE = 13;
 const NOBODY = { title: "Nobody is waiting", level: "info", timeout: 2000 };
 
 export default class Rail extends View {
@@ -57,23 +53,7 @@ export default class Rail extends View {
   }
 
   tile(id, { glyph, label, selected = false, badge = null, onClick }, t) {
-    return div()
-      .id(`rail-${id}`)
-      .relative()
-      .size(TILE)
-      .flex_none()
-      .flex()
-      .items_center()
-      .justify_center()
-      .rounded(TILE_RADIUS)
-      .text_color(selected ? t.foreground : t.muted)
-      .when(selected, (el) => el.bg(t.selected).border_1().border_color(t.input))
-      .when(!selected, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
-      .tooltip(label)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => onClick())
-      .child(icon(glyph, { size: GLYPH }))
-      .when(badge != null, (el) => el.child(statusDot(t[badge], { size: BADGE }).absolute().top(2).right(2).border(2).border_color(t.surface)));
+    return railTile(`rail-${id}`, { icon: glyph, tooltip: label, selected, badge: badge == null ? null : t[badge], onClick: () => onClick() }, t);
   }
 
   render() {

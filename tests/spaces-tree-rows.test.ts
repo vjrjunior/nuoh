@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { find, herdr, type Node, texts } from "./app-mocks";
+import { find, herdr, type Node, svgs, texts } from "./app-mocks";
 import { reset, BRANCH, SpacesTree, app, common, cx, headOf, onBranch, onMain, pathTo, setup, space, style } from "./spaces-tree-harness";
 
 beforeEach(reset);
@@ -13,27 +13,24 @@ describe("head rows", () => {
     expect(style(headOf(setup(onBranch)), "h")).toEqual([48]);
   });
 
-  test("the branch gets its own line under the name and ends with an ellipsis", () => {
+  test("the branch gets its own line under the name, beside the avatar, and ends with an ellipsis", () => {
     const row = headOf(setup(onBranch));
     const sub = find(row, (node) => node.texts.includes(BRANCH));
     expect(sub?.texts).toEqual([BRANCH]);
     expect(sub?.calls.map(([name]) => name)).toContain("truncate");
-    expect(row.kids).toContain(sub as Node);
-    expect(style(sub as Node, "pl")).toEqual([30]);
-    expect(style(sub as Node, "line_height")).toEqual(["14px"]);
+    const column = row.kids.find((kid) => kid.kids.includes(sub as Node)) as Node;
+    expect(column.kids.map((kid) => kid.texts)).toEqual([["app"], [BRANCH]]);
+    expect([style(sub as Node, "text_size"), style(sub as Node, "line_height")]).toEqual([[11.5], ["16px"]]);
   });
 
-  test("the avatar, the status dot and the buttons sit on the name's line", () => {
+  test("the avatar, the status dot and the chevron sit on the row, centered beside the name and branch", () => {
     const view = setup(onBranch);
     app.spaces = [space("m", { status: "working" }), space("x", { active: true })];
     const row = headOf(view);
-    const name = find(row, (node) => node.texts.includes("app")) as Node;
-    const line = find(row, (node) => node.kids.includes(name)) as Node;
-    expect(line).not.toBe(row);
-    expect(row.kids).toContain(line);
-    expect(line.kids.some((node) => node.texts.includes("A"))).toBe(true);
-    expect(find(line, (node) => style(node, "size")?.[0] === 7)).not.toBeNull();
-    expect(find(line, (node) => node.key === `fold-${common}`)).not.toBeNull();
+    expect(row.calls.some(([name]) => name === "items_center")).toBe(true);
+    expect(row.kids[0]?.texts).toEqual(["A"]);
+    expect(row.kids.some((node) => style(node, "size")?.[0] === 7)).toBe(true);
+    expect(row.kids.at(-2)?.key).toBe(`fold-${common}`);
   });
 
   test("ahead and behind stay on the row, outside the branch cut", () => {
@@ -41,11 +38,13 @@ describe("head rows", () => {
     view.repos[common].refs = { [BRANCH]: { ahead: 2, behind: 1 } };
     const row = headOf(view);
     expect(find(row, (node) => node.texts.includes(BRANCH))?.texts).toEqual([BRANCH]);
-    expect(texts(row)).toContain("↑2 ↓1");
+    const behind = row.kids.find((kid) => svgs(kid).includes("mods/kit/icons/arrow-down.svg")) as Node;
+    expect(svgs(behind)).toEqual(["mods/kit/icons/arrow-up.svg", "mods/kit/icons/arrow-down.svg"]);
+    expect(texts(behind)).toEqual(["2", "1"]);
   });
 
   test("the rail under a head row starts at the bottom of its avatar", () => {
-    for (const [checkouts, top, height] of [[onMain, 29, 7], [onBranch, 27.5, 20.5]] as const) {
+    for (const [checkouts, top, height] of [[onMain, 29, 7], [onBranch, 35, 13]] as const) {
       const rail = find(headOf(setup([...checkouts])), (node) => style(node, "w")?.[0] === 1.5) as Node;
       expect([style(rail, "top"), style(rail, "h")]).toEqual([[top], [height]]);
     }
@@ -99,7 +98,7 @@ describe("a worktree's second line", () => {
     expect(texts(node)).toContain("AC 3/5");
     expect(texts(node)).toContain("· review asks M4");
     expect(colorOf(find(node, "AC 3/5") as Node)).toBe("#blocked");
-    expect(colorOf(find(node, "· review asks M4") as Node)).toBe("#muted");
+    expect(colorOf(find(node, "· review asks M4") as Node)).toBe("#unknown");
   });
 
   test("a row without a lane stays one 34 px line", () => {
@@ -121,14 +120,14 @@ describe("a worktree's second line", () => {
     const node = row(withLane({ text: "PR open", tone: "work" }));
     expect(texts(node)).toContain("PR open");
     expect(texts(node).filter((text) => text.startsWith("·"))).toEqual([]);
-    expect(colorOf(find(node, "PR open") as Node)).toBe("#unknown");
+    expect(colorOf(find(node, "PR open") as Node)).toBe("#muted");
   });
 
   test("both lines of a lane row truncate", () => {
     const node = row(withLane({ text: "AC 3/5", tone: "blocked", why: "review asks M4" }));
     const name = find(node, "one") as Node;
     expect(name.calls.some(([call]) => call === "truncate")).toBe(true);
-    const sub = node.kids.flatMap((kid) => [kid, ...kid.kids]).find((kid) => kid.calls.some(([call, args]) => call === "h" && args[0] === 14) && kid.calls.some(([call]) => call === "text_size")) as Node;
+    const sub = node.kids.flatMap((kid) => [kid, ...kid.kids]).find((kid) => kid.calls.some(([call, args]) => call === "h" && args[0] === 15) && kid.calls.some(([call]) => call === "text_size")) as Node;
     expect(sub.calls.some(([call]) => call === "truncate")).toBe(true);
     const why = find(node, "· review asks M4") as Node;
     const names = why.calls.map(([call]) => call);
@@ -234,19 +233,19 @@ describe("the active space", () => {
     expect(nameColor(`head-${common}`, "app")).toEqual(["#foreground"]);
   });
 
-  test("the rail is in full color down to the active worktree and faded after it", () => {
+  test("the rail is in full color down to the active worktree and faded after it, as the design system's Worktree row", () => {
     const view = treeWith("o");
     const color = colorOf(rowOf(view, `head-${common}`));
     expect(style(rail(rowOf(view, `head-${common}`)), "bg")).toEqual([color]);
     const above = rowOf(view, "kid-k");
     expect([style(rail(above), "top"), style(rail(above), "bg")]).toEqual([[0], [color]]);
-    expect(style(elbow(above), "border_color")).toEqual([`${color}B3`]);
+    expect(style(elbow(above), "border_color")).toEqual([`${color}55`]);
     const active = rowOf(view, "kid-o");
     expect(style(elbow(active), "border_color")).toEqual([color]);
-    expect([style(rail(active), "top"), style(rail(active), "bg")]).toEqual([[17], [`${color}B3`]]);
+    expect([style(rail(active), "top"), style(rail(active), "bg")]).toEqual([[17], [`${color}55`]]);
 
     const idle = treeWith("x");
-    expect(style(rail(rowOf(idle, `head-${common}`)), "bg")).toEqual([`${color}B3`]);
+    expect(style(rail(rowOf(idle, `head-${common}`)), "bg")).toEqual([`${color}55`]);
     expect(style(rail(rowOf(idle, "kid-k")), "top")).toEqual([17]);
   });
 
@@ -260,14 +259,14 @@ describe("the active space", () => {
     for (const handler of row.handlers.hover ?? []) handler(true, cx);
     expect(marks(rowOf(view, "kid-o"))).toEqual([]);
     const ring = row.kids.find((kid) => style(kid, "size")?.[0] === 14) as Node;
-    expect([style(ring, "left"), style(ring, "top"), style(ring, "border"), style(ring, "border_color"), style(ring, "bg")]).toEqual([[29], [10], [1.5], [color], ["#raised"]]);
+    expect([style(ring, "left"), style(ring, "top"), style(ring, "border"), style(ring, "border_color"), style(ring, "bg")]).toEqual([[24], [10], [1.5], [color], ["#raised"]]);
     expect(ring.kids).toEqual([]);
     const dot = row.kids.find((kid) => style(kid, "size")?.[0] === 6) as Node;
-    expect([style(dot, "left"), style(dot, "top")]).toEqual([[33], [14]]);
+    expect([style(dot, "left"), style(dot, "top")]).toEqual([[28], [14]]);
     expect(row.kids.indexOf(dot)).toBe(row.kids.indexOf(ring) + 1);
-    expect(style(rowOf(view, "kid-k"), "pl")).toEqual([52]);
+    expect(style(rowOf(view, "kid-k"), "pl")).toEqual([40]);
     expect(marks(rowOf(view, "kid-k"))).toEqual([]);
-    expect(rowOf(view, "kid-k").kids.some((kid) => style(kid, "size")?.[0] === 10 && style(kid, "left")?.[0] === 31 && style(kid, "top")?.[0] === 12)).toBe(true);
+    expect(rowOf(view, "kid-k").kids.some((kid) => style(kid, "size")?.[0] === 8 && style(kid, "left")?.[0] === 27 && style(kid, "top")?.[0] === 13)).toBe(true);
   });
 
   test("the ring's center takes the space's color while idle and the status color otherwise", () => {
@@ -288,7 +287,7 @@ describe("the active space", () => {
     };
     hover(true);
     const [box] = marks(rowOf(view, "kid-k"));
-    expect([style(box as Node, "left"), style(box as Node, "bg")]).toEqual([[36], ["#hover"]]);
+    expect([style(box as Node, "left"), style(box as Node, "bg")]).toEqual([[36], ["#foreground0A"]]);
     expect(has(box as Node, "border_1")).toBe(false);
     expect(has(rowOf(view, "kid-k"), "hover")).toBe(false);
     hover(false);
@@ -318,7 +317,7 @@ describe("the active space", () => {
       expect(style(rowOf(view, "kid-k"), "pl")).toEqual([40]);
       for (const handler of rowOf(view, "kid-k").handlers.hover ?? []) handler(true, cx);
       const [hovered] = marks(rowOf(view, "kid-k"));
-      expect([style(hovered as Node, "left"), style(hovered as Node, "bg")]).toEqual([[30], ["#hover"]]);
+      expect([style(hovered as Node, "left"), style(hovered as Node, "bg")]).toEqual([[30], ["#foreground0A"]]);
       expect(hovered?.calls.some(([name]) => name === "border_1")).toBe(false);
     });
   });

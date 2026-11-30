@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, divider, popover, trustNotice, worktreeRow, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -326,6 +326,35 @@ export default class Kit extends View {
           .child(prRow("kit-pr", { avatar: face("menla"), title: "Onboarding copy pass", where: "menla #96 · feat/copy", checks: { icon: "circle-check", color: t.done, text: "Checks passed" }, review: { label: "Ready to merge", tone: "done" }, onClick: noop }, t))
           .child(taskRow("kit-task", { ring: t.working, title: "Export invoices as CSV", code: "T-13", meta: "Billing · To do", right: div().text_size(TEXT.base).text_color(t.working).child("Due today"), onClick: noop }, t)),
       );
+    const agentFace = (name, fill) => agentAvatar({ name, look: { fill, letter: t.accent_foreground }, program: null }, t);
+    const tree = t.ansi5;
+    const sidebar = row()
+      .gap(16)
+      .items_start()
+      .child(
+        v_flex()
+          .w(280)
+          .gap(2)
+          .child(agentRow("kit-agent-row", { avatar: agentFace("nuoh", t.ansi1), name: "nuoh", chip: statusChip("blocked", t), time: "2m", title: "Fix the login form" }, t))
+          .child(agentRow("kit-agent-row-selected", { avatar: agentFace("app", t.ansi4), name: "app", chip: statusChip("working", t), time: "now", title: "Workspace redesign", selected: true }, t)),
+      )
+      .child(
+        v_flex()
+          .w(268)
+          .gap(2)
+          .child(folderBand("kit-folder-band", { color: t.ansi5, name: "Clients", count: 2 }, t))
+          .child(folderBand("kit-folder-band-alert", { color: t.ansi5, name: "Clients", alert: { text: "1 needs you", color: t.blocked }, folded: true }, t))
+          .child(spaceRow("kit-space-row", { avatar: { name: "app", fill: tree, letter: t.accent_foreground }, name: "app", behind: 10, status: "working", chevron: iconButton("kit-space-row-fold", { icon: "chevron-down", size: "xs", color: t.dim, onClick: noop }, t), rail: tree }, t))
+          .child(worktreeRow("kit-worktree-open", { name: "feat/open", node: "open", color: tree, above: true }, t))
+          .child(worktreeRow("kit-worktree-active", { name: "feat/active", node: "active", color: tree, status: "working", lane: { text: "Task", why: "next: review" } }, t))
+          .child(worktreeRow("kit-worktree-closed", { name: "feat/closed", node: "closed", color: tree, last: true }, t)),
+      )
+      .child(
+        v_flex()
+          .gap(6)
+          .child(railTile("kit-rail-tile", { icon: "terminal", tooltip: "Workspace", badge: t.blocked, onClick: noop }, t))
+          .child(railTile("kit-rail-tile-selected", { icon: "layers", tooltip: "Selected", selected: true, onClick: noop }, t)),
+      );
     const stats = row().child(statCard("kit-stat", { icon: "bot", label: "Agents", value: 4, legend: [{ text: "1 needs you", color: t.blocked }, { text: "2 working", color: t.working }], onClick: noop }, t).w(300).h(112));
     const logs = v_flex().w(440).gap(4).child(logLine("kit-log-1", { time: "14:12", who: "nuoh", what: "needs you", color: t.blocked, note: "waiting for permission" }, t)).child(logLine("kit-log-2", { time: "14:05", who: "app", what: "merged", color: t.done, note: "#412" }, t));
     const board = h_flex()
@@ -445,6 +474,7 @@ export default class Kit extends View {
       .child(section("last-click", "Last click", t).child(clicks))
       .child(section("profile", "Profile", t).child(profiles))
       .child(section("stats", "Stat card", t).child(stats))
+      .child(section("sidebar", "Sidebar rows and rail", t).child(sidebar))
       .child(section("rows", "Rows", t).child(rows))
       .child(section("log", "Log lines", t).child(logs))
       .child(section("board", "Board and sheet", t).child(board))
@@ -464,7 +494,7 @@ export default class Kit extends View {
             .w(380)
             .gap(12)
             .child(trustNotice("kit-trust-notice", { title: "Written in nuoh, not by you", note: "Its agents and commands run as you. Read them before the first run:", lines: ["agent: claude", "run: bun test"], font: "JetBrains Mono" }, t))
-            .child(worktreeRow("kit-worktree-row", { label: "New worktree", branch: "flow/fix-login-3", font: "JetBrains Mono" }, t)),
+            .child(runWorktree("kit-run-worktree", { label: "New worktree", branch: "flow/fix-login-3", font: "JetBrains Mono" }, t)),
         ),
       )
       .child(section("dots", "Dots", t).child(dots))

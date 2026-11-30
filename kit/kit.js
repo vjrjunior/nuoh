@@ -20,7 +20,9 @@ export const ICONS = [
   "align-vertical-justify-end",
   "align-vertical-justify-start",
   "align-vertical-space-between",
+  "arrow-down",
   "arrow-left",
+  "arrow-up",
   "arrow-up-right",
   "bell",
   "bot",
@@ -1025,6 +1027,215 @@ export function spaceCard(id, { avatar: face, name, line, action }, t) {
     .when(action != null, (el) => el.child(action));
 }
 
+export const AGENT_ROW = 54;
+export const SPACE_ROW = { plain: 36, branch: 48 };
+export const WORKTREE_ROW = { plain: 34, lane: 48 };
+export const FOLDER_BAND = 28;
+export const RAIL_TILE = 40;
+export const TREE_RAIL = { x: 16, tie: 17, width: 1.5, text: 40 };
+const SPACE_AVATAR = 22;
+const AGENT_AVATAR = 30;
+const ROW_HOVER = "0A";
+const RAIL_FADED = "55";
+const NODE_FADED = "AA";
+
+export const withAlpha = (color, alpha) => (typeof color === "string" && color.length === 7 && color.startsWith("#") ? color + alpha : color);
+
+function counts({ ahead = 0, behind = 0 }, t) {
+  const one = (name, value) => h_flex().flex_none().gap(2).items_center().child(icon(name, { size: ICON_SIZE.sm, color: t.unknown })).child(div().text_size(TEXT.sm).text_color(t.unknown).child(String(value)));
+  return h_flex()
+    .flex_none()
+    .gap(6)
+    .items_center()
+    .when(ahead > 0, (el) => el.child(one("arrow-up", ahead)))
+    .when(behind > 0, (el) => el.child(one("arrow-down", behind)));
+}
+
+export function agentAvatar({ name, look, program }, t) {
+  const badge = programIcon(program, { size: ICON_SIZE.md }, t);
+  return div()
+    .relative()
+    .size(AGENT_AVATAR)
+    .flex_none()
+    .child(avatar(name, look, { size: AGENT_AVATAR, radius: 8, textSize: TEXT.base }))
+    .when(badge != null, (el) => el.child(h_flex().absolute().left(17).top(19).w(17).h(14).rounded(4).bg(t.canvas).items_center().justify_center().child(badge)));
+}
+
+export function agentRow(id, { avatar: face, name, machine = null, chip: badge = null, aside = [], time = null, timeColor = null, title, titleColor = null, selected = false }, t) {
+  return h_flex()
+    .id(id)
+    .h(AGENT_ROW)
+    .flex_none()
+    .px(8)
+    .gap(11)
+    .items_center()
+    .rounded(10)
+    .cursor_pointer()
+    .when(selected, (el) => el.bg(t.foreground + "0F"))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + ROW_HOVER)))
+    .child(face)
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(2)
+        .child(
+          h_flex()
+            .min_w(0)
+            .gap(8)
+            .items_center()
+            .child(div().min_w(0).truncate().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(name))
+            .when(machine != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(machine)))
+            .when(badge != null, (el) => el.child(badge))
+            .child(div().flex_1())
+            .children(aside)
+            .when(time != null, (el) => el.child(div().flex_none().text_size(TEXT.base).text_color(timeColor ?? t.dim).child(time))),
+        )
+        .child(div().min_w(0).truncate().text_size(TEXT.base).text_color(titleColor ?? t.unknown).child(title)),
+    );
+}
+
+export function spaceRow(id, { avatar: face, name, open = true, branch = "", pinned = false, extra = null, ahead = 0, behind = 0, note = null, status = null, chevron = null, selected = false, flat = false, rail = null }, t) {
+  const height = branch ? SPACE_ROW.branch : SPACE_ROW.plain;
+  const below = (height + SPACE_AVATAR) / 2;
+  return h_flex()
+    .id(id)
+    .relative()
+    .h(height)
+    .flex_none()
+    .pl(flat ? 10 : 6)
+    .pr(flat ? 10 : 8)
+    .gap(8)
+    .items_center()
+    .when(!flat, (el) => el.rounded(8))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + ROW_HOVER)))
+    .child(avatar(face.name, { fill: face.fill, letter: face.letter }, { size: SPACE_AVATAR, radius: 6, textSize: TEXT.sm }))
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(1)
+        .child(div().min_w(0).truncate().text_size(TEXT.xl).line_height("18px").font_semibold().text_color(open ? t.foreground : t.unknown).child(name))
+        .when(Boolean(branch), (el) => el.child(div().min_w(0).truncate().text_size(TEXT.md).line_height("16px").text_color(t.unknown).child(branch))),
+    )
+    .when(pinned, (el) => el.child(icon("pin", { size: ICON_SIZE.md, color: t.unknown })))
+    .when(extra != null, (el) => el.child(extra))
+    .when(extra == null && (ahead > 0 || behind > 0), (el) => el.child(counts({ ahead, behind }, t)))
+    .when(extra == null && note != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t.unknown).child(note)))
+    .when(Boolean(status) && !flat, (el) => el.child(statusDot(t[status] ?? t.unknown)))
+    .when(chevron != null, (el) => el.child(chevron))
+    .when(rail != null && !flat, (el) => el.child(div().absolute().left(TREE_RAIL.x).top(below).w(TREE_RAIL.width).h(height - below).bg(rail)))
+    .when(Boolean(status) && flat, (el) => el.child(div().absolute().left(0).top(0).w(3).h(height).bg(t[status] ?? t.unknown)));
+}
+
+function laneLine(lane, t) {
+  return h_flex()
+    .h(15)
+    .flex_none()
+    .min_w(0)
+    .items_center()
+    .gap(3)
+    .truncate()
+    .text_size(TEXT.sm)
+    .child(div().flex_none().text_color(lane.color ?? t.muted).child(lane.text))
+    .when(Boolean(lane.why), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.unknown).child(`· ${lane.why}`)));
+}
+
+export function worktreeRow(id, { name, node = "closed", color, status = null, ground, above = false, last = false, lane = null, ahead = 0, behind = 0, hovered = false, blocks = false }, t) {
+  const height = lane ? WORKTREE_ROW.lane : WORKTREE_ROW.plain;
+  const active = node === "active";
+  const faded = withAlpha(color, RAIL_FADED);
+  const tie = TREE_RAIL.tie;
+  const live = status && status !== "idle" ? t[status] : null;
+  const nameColor = active ? t.foreground : node === "open" ? t.muted : t.unknown;
+  const text = [
+    h_flex()
+      .h(18)
+      .flex_none()
+      .gap(8)
+      .items_center()
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.lg).line_height("18px").when(active, (el) => el.font_medium()).text_color(nameColor).child(name))
+      .when(ahead > 0 || behind > 0, (el) => el.child(counts({ ahead, behind }, t))),
+    ...(lane ? [laneLine(lane, t)] : []),
+  ];
+  if (blocks) {
+    return v_flex()
+      .id(id)
+      .relative()
+      .h(height)
+      .flex_none()
+      .pl(TREE_RAIL.text)
+      .pr(10)
+      .pt(8)
+      .when(hovered && !active, (el) => el.child(div().absolute().left(30).right(6).top(2).bottom(2).rounded(7).bg(t.foreground + ROW_HOVER)))
+      .when(node !== "closed" && Boolean(status), (el) => el.child(div().absolute().left(0).top(0).w(3).h(height).bg(t[status] ?? t.unknown)))
+      .children(text);
+  }
+  const marker = active
+    ? [
+        div().absolute().left(24).top(tie - 7).size(14).rounded(7).border(1.5).border_color(color).bg(ground ?? t.raised),
+        div().absolute().left(28).top(tie - 3).size(6).rounded(3).bg(live ?? color),
+      ]
+    : node === "open"
+      ? [div().absolute().left(27).top(tie - 4).size(8).rounded(4).bg(live ?? withAlpha(color, NODE_FADED))]
+      : [div().absolute().left(27).top(tie - 4).size(8).rounded(4).bg(t.surface).border(1.5).border_color(withAlpha(color, NODE_FADED))];
+  return v_flex()
+    .id(id)
+    .relative()
+    .h(height)
+    .flex_none()
+    .pl(TREE_RAIL.text)
+    .pr(8)
+    .pt(8)
+    .rounded(8)
+    .when(hovered && !active, (el) => el.child(div().absolute().left(36).right(0).top(2).bottom(2).rounded(7).bg(t.foreground + ROW_HOVER)))
+    .when(!last, (el) => el.child(div().absolute().left(TREE_RAIL.x).top(above ? 0 : tie).w(TREE_RAIL.width).h(above ? height : height - tie).bg(above ? color : faded)))
+    .child(div().absolute().left(TREE_RAIL.x).top(0).w(11).h(tie + TREE_RAIL.width).border_l(TREE_RAIL.width).border_b(TREE_RAIL.width).border_color(active ? color : faded).rounded_bl(8))
+    .children(marker)
+    .children(text);
+}
+
+export function folderBand(id, { color, name, count = null, alert = null, folded = false, pinned = false }, t) {
+  return h_flex()
+    .id(id)
+    .h(FOLDER_BAND)
+    .flex_none()
+    .px(8)
+    .gap(8)
+    .items_center()
+    .rounded(8)
+    .bg(t.foreground + "08")
+    .hover((s) => s.bg(t.foreground + "0F"))
+    .child(icon("folder", { size: 13, color }))
+    .child(div().flex_1().min_w(0).truncate().text_size(TEXT.lg).line_height("18px").font_semibold().text_color(t.foreground).child(name))
+    .when(pinned, (el) => el.child(icon("pin", { size: ICON_SIZE.md, color: t.unknown })))
+    .when(alert != null, (el) =>
+      el.child(h_flex().flex_none().gap(6).items_center().child(div().text_size(TEXT.sm).text_color(alert.color).child(alert.text)).child(statusDot(alert.color, { size: 6 }))),
+    )
+    .when(alert == null && count != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t.unknown).child(String(count))))
+    .child(icon(folded ? "chevron-right" : "chevron-down", { size: ICON_SIZE.md, color: t.unknown }));
+}
+
+export function railTile(id, { icon: iconName, tooltip, selected = false, badge = null, onClick }, t) {
+  return div()
+    .id(id)
+    .relative()
+    .size(RAIL_TILE)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .rounded(11)
+    .text_color(selected ? t.foreground : t.muted)
+    .when(selected, (el) => el.bg(t.foreground + "14").border_1().border_color(t.foreground + "1F"))
+    .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + ROW_HOVER).text_color(t.foreground)))
+    .when(tooltip != null, (el) => el.tooltip(tooltip))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => onClick?.(cx))
+    .child(icon(iconName, { size: 19 }))
+    .when(badge != null, (el) => el.child(statusDot(badge, { size: 13 }).absolute().left(24).top(5).border(2).border_color(t.surface)));
+}
+
 export const NODE_WIDTH = 300;
 const NODE_LABEL = 16;
 export const PORT = { dot: 10, under: 14, hit: 22 };
@@ -1970,7 +2181,7 @@ export function trustNotice(id, { title, note, lines = [], font = null }, t) {
     );
 }
 
-export function worktreeRow(id, { label, branch, font = null }, t) {
+export function runWorktree(id, { label, branch, font = null }, t) {
   return h_flex()
     .id(id)
     .h(28)

@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { InputState, TextareaState, h_flex, v_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { checking, closeOverlay, exec, focused, home, knownAgents, nextCommand, notify, openOverlay, pickFolder, props, readTextFile, run, setShared, settings, shared, spaces, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, NODE_WIDTH, pill, runPill, TEXT, toneColor, trustNotice, viewCard, viewTile, worktreeRow } from "../../kit/kit.js";
+import { button, emptyState, heading, icon, iconButton, input, menuHead, menuItem, NODE_WIDTH, pill, runPill, TEXT, runWorktree, toneColor, trustNotice, viewCard, viewTile } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { shortFolder } from "../../lib/paths.js";
 import { spaceColor } from "../../lib/space-colors.js";
@@ -2287,7 +2287,7 @@ export default class Workflows extends View {
                   .children(local.map((space) => menuItem(`workflows-space-${space.id}`, { icon: "folder", label: space.name, check: space.id === this.space, onClick: (cx) => this.pickSpace(space.id, cx) }, t))),
               ),
           )
-          .when(this.worktree != null, (el) => el.child(worktreeRow("workflows-run-worktree", { label: this.worktree.label, branch: this.worktree.branch, font: MONO }, t)))
+          .when(this.worktree != null, (el) => el.child(runWorktree("workflows-run-worktree", { label: this.worktree.label, branch: this.worktree.branch, font: MONO }, t)))
           .when(this.failure != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(this.failure)))
       )
       .child(

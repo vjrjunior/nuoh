@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, closeOverlay, layout, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme } from "herdr";
-import { CONTROL, ICON_SIZE, TEXT, avatar, cardHeader, icon, iconButton, menuItem, programIcon, statusChip, statusDot } from "../../kit/kit.js";
+import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, avatar, cardHeader, icon, iconButton, menuItem, programIcon, statusChip, statusDot } from "../../kit/kit.js";
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
@@ -10,13 +10,9 @@ import { shortAgo } from "../../lib/time.js";
 import { mostUrgent } from "../../lib/urgency.js";
 import { SORTS, SORT_KEY, arrange, crowdedTabs, kidStatus, machineOf, needsYou, sortOf } from "./logic.js";
 
-const ROW = 54;
 const SUB_ROW = 26;
 const AVATAR = 30;
 const AVATAR_RADIUS = 8;
-const BADGE_W = 17;
-const BADGE_H = 14;
-const BADGE_ICON = 12;
 const SUB_ICON = 14;
 const NARROW_ROW = 38;
 const DOT = 10;
@@ -74,15 +70,7 @@ export default class AgentList extends View {
   }
 
   face(agent, colors, t) {
-    const badge = programIcon(agent.program, { size: BADGE_ICON }, t);
-    return div()
-      .relative()
-      .size(AVATAR)
-      .flex_none()
-      .child(avatar(agent.space_name, avatarLook({ id: agent.space }, colors, t), { size: AVATAR, radius: AVATAR_RADIUS, textSize: TEXT.base }))
-      .when(badge != null, (el) =>
-        el.child(h_flex().absolute().left(17).top(19).w(BADGE_W).h(BADGE_H).rounded(4).bg(t.canvas).items_center().justify_center().child(badge)),
-      );
+    return agentAvatar({ name: agent.space_name, look: avatarLook({ id: agent.space }, colors, t), program: agent.program }, t);
   }
 
   pin(agent, t) {
@@ -129,49 +117,32 @@ export default class AgentList extends View {
   }
 
   row(agent, { title, kids, colors, now }, t) {
-    const machine = machineOf(agent.address);
-    const chip = statusChip(agent.status, t);
     const when = this.since(agent);
     const hovered = this.hovered === agent.address;
-    return h_flex()
-      .id(`ag-${agent.address}`)
-      .h(ROW)
-      .flex_none()
-      .px(8)
-      .gap(11)
-      .items_center()
-      .rounded(10)
-      .cursor_pointer()
-      .when(agent.focused, (el) => el.bg(t.selected))
-      .hover((s) => s.bg(t.hover))
+    const aside = [
+      ...(kids.length > 0 ? [this.fold(agent, kids, t)] : []),
+      ...(hovered ? [this.pin(agent, t)] : agent.pinned ? [icon("pin", { size: ICON_SIZE.sm, color: t.dim })] : []),
+    ];
+    return agentRow(
+      `ag-${agent.address}`,
+      {
+        avatar: this.face(agent, colors, t),
+        name: agent.space_name || title,
+        machine: machineOf(agent.address),
+        chip: statusChip(agent.status, t),
+        aside,
+        time: !hovered && when > 0 ? shortAgo(when, now) : null,
+        title,
+        selected: agent.focused,
+      },
+      t,
+    )
       .on_hover((on, cx) => {
         if (on) this.hovered = agent.address;
         else if (this.hovered === agent.address) this.hovered = null;
         cx.notify();
       })
-      .on_click(() => run("pane.focus", { pane: agent.pane }))
-      .child(this.face(agent, colors, t))
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .gap(2)
-          .child(
-            h_flex()
-              .min_w(0)
-              .gap(8)
-              .items_center()
-              .child(div().min_w(0).truncate().text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(agent.space_name || title))
-              .when(machine != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(machine)))
-              .when(chip != null, (el) => el.child(chip))
-              .child(div().flex_1())
-              .when(kids.length > 0, (el) => el.child(this.fold(agent, kids, t)))
-              .when(hovered, (el) => el.child(this.pin(agent, t)))
-              .when(!hovered && agent.pinned, (el) => el.child(icon("pin", { size: ICON_SIZE.sm, color: t.dim })))
-              .when(!hovered && when > 0, (el) => el.child(div().flex_none().text_size(TEXT.base).text_color(t.dim).child(shortAgo(when, now)))),
-          )
-          .child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.unknown).child(title)),
-      );
+      .on_click(() => run("pane.focus", { pane: agent.pane }));
   }
 
   subRow({ terminal, lines }, t) {

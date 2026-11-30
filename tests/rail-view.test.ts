@@ -77,11 +77,11 @@ describe("tiles", () => {
     expect(calls(tile, "rounded")).toEqual([11]);
   });
 
-  test("the shown view is selected and the others are muted", () => {
+  test("the shown view is selected, in the design system's Rail tile fill and line, and the others are muted", () => {
     active = "board";
     const root = draw(start());
-    expect(calls(byKey(root, "rail-board"), "bg")).toEqual(["t.selected"]);
-    expect(calls(byKey(root, "rail-board"), "border_color")).toEqual(["t.input"]);
+    expect(calls(byKey(root, "rail-board"), "bg")).toEqual(["t.foreground14"]);
+    expect(calls(byKey(root, "rail-board"), "border_color")).toEqual(["t.foreground1F"]);
     expect(calls(byKey(root, "rail-board"), "text_color")).toEqual(["t.foreground"]);
     expect(calls(byKey(root, "rail-workspace"), "bg")).toEqual([]);
     expect(calls(byKey(root, "rail-workspace"), "border_color")).toEqual([]);

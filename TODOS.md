@@ -354,20 +354,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Kit
-
-### Draw the sidebar's rows and the rail with the kit's components
-
-**What:** Bring the design system's Agent row, Space row, Worktree row, Folder band and Rail tile into `kit/kit.js` at its sizes, and draw `agent-list`, `spaces-tree` and `rail` with them.
-
-**Why:** `kit/AGENTS.md` says every component a mod draws that the design system has lives in the kit, and a mod only lays them out. These mods were drawn before that rule and still build those rows by hand.
-
-**Context:** The sets are on the sketch's Design system page (`docs/sketches/herdr-ui.fig`), section 05 and the rail's. The rows are in `mods/agent-list/main.js`, `mods/spaces-tree/rows.js` and `mods/spaces-tree/rail.js`, the tiles in `mods/rail/main.js`; their view tests look the rows up by id. The extras' views already draw only with the kit.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** Nothing
-
 ## Workflows
 
 ### Split the Workflows view

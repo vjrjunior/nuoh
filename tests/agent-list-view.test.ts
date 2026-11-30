@@ -148,10 +148,10 @@ describe("a row", () => {
     expect(texts(byKey(root, "ag-i"))).toEqual(["W", "web-shop", "now", "lane status panel"]);
   });
 
-  test("the focused agent's row is selected", () => {
+  test("the focused agent's row sits on the design system's lighter fill", () => {
     app.agents = [agent("a", "working", { focused: true }), agent("b", "working")];
     const root = draw(start());
-    expect(own(byKey(root, "ag-a"), "bg")).toEqual([["t.selected"]]);
+    expect(own(byKey(root, "ag-a"), "bg")).toEqual([["t.foreground0F"]]);
     expect(own(byKey(root, "ag-b"), "bg")).toEqual([]);
   });
 

@@ -110,17 +110,17 @@ describe("folders", () => {
     });
     const border = (view: { render(): Node }, id: string) => style(node(view, `folder-card-${id}`).at(-1) as Node, "border_color")?.[0];
 
-    test("a folder is a card holding a gray band with its name, not a tile", () => {
+    test("a folder is a card holding the design system's Folder band, not a tile", () => {
       app.shared[FOLDERS] = folders({ x: "f1" });
       const view = setup();
       const card = node(view, "folder-card-f1").at(-1) as Node;
       expect([style(card, "bg"), style(card, "rounded"), style(card, "p"), style(card, "border_color")]).toEqual([["#surface"], [10], [4], ["#border"]]);
       const band = node(view, "folder-f1").at(-1) as Node;
-      expect([style(band, "h"), style(band, "bg"), style(band, "rounded")]).toEqual([[26], ["#raised"], [6]]);
+      expect([style(band, "h"), style(band, "bg"), style(band, "rounded")]).toEqual([[28], ["#foreground08"], [8]]);
       const [glyph, name] = band.kids;
       expect(glyph?.calls[0]).toEqual(["svg", ["mods/kit/icons/folder.svg"]]);
       expect(style(glyph as Node, "text_color")).toEqual(["#5b8def"]);
-      expect([style(name as Node, "text_color"), style(name as Node, "text_size")]).toEqual([["#foreground"], [13]]);
+      expect([style(name as Node, "text_color"), style(name as Node, "text_size"), style(name as Node, "font_semibold")]).toEqual([["#foreground"], [12.5], []]);
       expect(band.kids.some((kid) => style(kid, "size")?.[0] === 22)).toBe(false);
       const body = node(view, "folder-body-f1").at(-1) as Node;
       expect([style(body, "px"), style(body, "pt")]).toEqual([[4], [2]]);
@@ -184,11 +184,22 @@ describe("folders", () => {
       expect(pins("folder-f2")).toHaveLength(0);
     });
 
+    test("a folded folder's alert takes the most urgent status's color, with its dot", () => {
+      app.shared[FOLDERS] = folders({ x: "f1" }, true);
+      const view = setup();
+      app.spaces = [space("m"), space("x", { active: true, status: "blocked" })];
+      app.agents = [{ space: "x", status: "blocked" }];
+      const band = node(view, "folder-f1").at(-1) as Node;
+      const alert = walk(band).find((one) => one.texts.includes("1 needs you")) as Node;
+      expect(style(alert, "text_color")).toEqual(["#blocked"]);
+      expect(walk(band).some((one) => style(one, "size")?.[0] === 6 && style(one, "bg")?.[0] === "#blocked")).toBe(true);
+    });
+
     test("a folded folder holding the active space gets a dim card border", () => {
       app.shared[FOLDERS] = folders({ x: "f1" }, true);
       const view = setup();
       expect(border(view, "f1")).toBe("#dim");
-      expect(style(node(view, "folder-f1").at(-1) as Node, "bg")).toEqual(["#raised"]);
+      expect(style(node(view, "folder-f1").at(-1) as Node, "bg")).toEqual(["#foreground08"]);
       app.shared[FOLDERS] = folders({ x: "f1" });
       expect(border(view, "f1")).toBe("#border");
     });

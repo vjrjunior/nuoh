@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, click, type Node, own, svgs, texts, walk } from "./app-mocks";
 
-const { ICONS, divider, popover, trustNotice, worktreeRow, historyStrip, refMenu, refMenuHeight, REF_MENU, templateChip, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
+const { ICONS, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, AGENT_ROW, SPACE_ROW, WORKTREE_ROW, FOLDER_BAND, RAIL_TILE, divider, popover, trustNotice, runWorktree, historyStrip, refMenu, refMenuHeight, REF_MENU, templateChip, addNodeMenu, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, NODE_ICON, button, canvasBar, edgeBadge, edgeLook, EDGE, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, PORT, refusal, runPill, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, iconButton, iconPath, input, laneRow, lastClick, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, statCard, statusChip, stepCard, stepNode, tag, taskCard, taskRow, timelineStep, toneColor, viewCard, viewTile } = await import("../kit/kit.js");
 
 const repo = join(import.meta.dir, "..");
 const t = new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }) as any;
@@ -831,9 +831,72 @@ test("the trust notice says who wrote the workflow and lists what it runs, in th
   expect(walk(notice).flatMap((n) => own(n, "font_family"))).toEqual([["Mono"], ["Mono"]]);
 });
 
-test("the worktree row shows the branch a run makes, after its label", () => {
-  const line = worktreeRow("tree", { label: "New worktree", branch: "flow/x-3" }, t) as Node;
+test("the run worktree shows the branch a run makes, after its label", () => {
+  const line = runWorktree("tree", { label: "New worktree", branch: "flow/x-3" }, t) as Node;
   expect(texts(line)).toEqual(["New worktree", "flow/x-3"]);
   expect(svgs(line)).toEqual(["mods/kit/icons/git-branch.svg"]);
   expect(own(line, "h")).toEqual([[28]]);
+});
+
+describe("the sidebar's rows and the rail, at the design system's sizes", () => {
+  const byKid = (node: Node, match: (one: Node) => boolean) => walk(node).find(match) as Node;
+
+  test("an agent row is 54 px with a 30 px avatar and the program's badge, its title in the subtle gray", () => {
+    const face = agentAvatar({ name: "app", look: { fill: "t.ansi4", letter: "t.canvas" }, program: { icon: "icons/claude.svg", tint: false } }, t);
+    const row = agentRow("ag", { avatar: face, name: "app", chip: statusChip("working", t), time: "2m", title: "lane status" }, t) as Node;
+    expect(own(row, "h")).toEqual([[AGENT_ROW]]);
+    expect([own(row, "gap"), own(row, "px"), own(row, "rounded")]).toEqual([[[11]], [[8]], [[10]]]);
+    expect(texts(row)).toEqual(["A", "app", "Working", "2m", "lane status"]);
+    expect(own(byKid(row, (one) => one.texts.includes("lane status")), "text_color")).toEqual([["t.unknown"]]);
+    expect(own(byKid(row, (one) => one.texts.includes("2m")), "text_color")).toEqual([["t.dim"]]);
+    const badge = byKid(face as Node, (one) => own(one, "left").length > 0);
+    expect([own(badge, "left"), own(badge, "top"), own(badge, "w"), own(badge, "h"), own(badge, "bg")]).toEqual([[[17]], [[19]], [[17]], [[14]], [["t.canvas"]]]);
+    expect(own(row, "bg")).toEqual([]);
+    expect(own(agentRow("ag", { avatar: face, name: "app", title: "x", selected: true }, t) as Node, "bg")).toEqual([["t.foreground0F"]]);
+  });
+
+  test("an agent row's time and title take the colors they are given", () => {
+    const row = agentRow("ag", { avatar: avatar("a", { fill: "t.dim", letter: "t.canvas" }), name: "app", time: "4m", timeColor: "t.blocked", title: "Reading files", titleColor: "t.muted" }, t) as Node;
+    expect(own(byKid(row, (one) => one.texts.includes("4m")), "text_color")).toEqual([["t.blocked"]]);
+    expect(own(byKid(row, (one) => one.texts.includes("Reading files")), "text_color")).toEqual([["t.muted"]]);
+  });
+
+  test("a space row is 36 px, or 48 with its branch under the name, and shows behind with an arrow", () => {
+    const plain = spaceRow("s", { avatar: { name: "app", fill: "#8b7cf6", letter: "t.canvas" }, name: "app", behind: 10, status: "working" }, t) as Node;
+    expect([own(plain, "h"), own(plain, "pl"), own(plain, "pr"), own(plain, "rounded")]).toEqual([[[SPACE_ROW.plain]], [[6]], [[8]], [[8]]]);
+    expect(svgs(plain)).toEqual(["mods/kit/icons/arrow-down.svg"]);
+    expect(texts(plain)).toEqual(["A", "app", "10"]);
+    const branch = spaceRow("s", { avatar: { name: "app", fill: "#8b7cf6", letter: "t.canvas" }, name: "app", branch: "fix/x" }, t) as Node;
+    expect(own(branch, "h")).toEqual([[SPACE_ROW.branch]]);
+    expect(own(byKid(branch, (one) => one.texts.includes("fix/x")), "text_color")).toEqual([["t.unknown"]]);
+  });
+
+  test("a worktree row's node is hollow when closed, filled in the space's color when open, and a ring when active", () => {
+    const node = (row: Node) => row.kids.find((kid) => own(kid, "left").length > 0 && [8, 14].includes(own(kid, "size")[0]?.[0] as number)) as Node;
+    const closed = worktreeRow("w", { name: "a", node: "closed", color: "#8b7cf6" }, t) as Node;
+    expect([own(node(closed), "bg"), own(node(closed), "border_color")]).toEqual([[["t.surface"]], [["#8b7cf6AA"]]]);
+    const open = worktreeRow("w", { name: "a", node: "open", color: "#8b7cf6" }, t) as Node;
+    expect(own(node(open), "bg")).toEqual([["#8b7cf6AA"]]);
+    const active = worktreeRow("w", { name: "a", node: "active", color: "#8b7cf6", status: "working", lane: { text: "Task", why: "next" } }, t) as Node;
+    expect([own(node(active), "size"), own(node(active), "left"), own(node(active), "top")]).toEqual([[[14]], [[24]], [[10]]]);
+    expect(own(active, "h")).toEqual([[WORKTREE_ROW.lane]]);
+    expect(own(byKid(active, (one) => one.texts.includes("a")), "text_color")).toEqual([["t.foreground"]]);
+    expect(own(closed, "pl")).toEqual([[40]]);
+  });
+
+  test("a folder band is 28 px on a faint fill, and folded with someone waiting shows the alert in its color", () => {
+    const band = folderBand("f", { color: "#d9649a", name: "Clients", count: 2 }, t) as Node;
+    expect([own(band, "h"), own(band, "bg"), own(band, "rounded")]).toEqual([[[FOLDER_BAND]], [["t.foreground08"]], [[8]]]);
+    expect(svgs(band)).toEqual(["mods/kit/icons/folder.svg", "mods/kit/icons/chevron-down.svg"]);
+    const alert = folderBand("f", { color: "#d9649a", name: "Clients", alert: { text: "1 needs you", color: "t.blocked" }, folded: true }, t) as Node;
+    expect(texts(alert)).toEqual(["Clients", "1 needs you"]);
+    expect(svgs(alert).at(-1)).toBe("mods/kit/icons/chevron-right.svg");
+  });
+
+  test("a rail tile is 40 px with an 11 px corner; selected it gets the faint fill and line, and its badge sits top right", () => {
+    const tile = railTile("r", { icon: "terminal", tooltip: "Workspace", selected: true, badge: "t.blocked", onClick() {} }, t) as Node;
+    expect([own(tile, "size"), own(tile, "rounded"), own(tile, "bg"), own(tile, "border_color")]).toEqual([[[RAIL_TILE]], [[11]], [["t.foreground14"]], [["t.foreground1F"]]]);
+    const badge = tile.kids.at(-1) as Node;
+    expect([own(badge, "left"), own(badge, "top"), own(badge, "bg"), own(badge, "border_color")]).toEqual([[[24]], [[5]], [["t.blocked"]], [["t.surface"]]]);
+  });
 });
