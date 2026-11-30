@@ -1,6 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fill, givenPath, scopeOf } from "../../lib/workflow.js";
+import { fill, givenPath } from "../../lib/workflow.js";
+import { scopeOf } from "../../lib/workflow-run.js";
 import { expandHome } from "../../lib/paths.js";
 import type { Io, Record_, Run } from "../workflow-run";
 

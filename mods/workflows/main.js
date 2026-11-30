@@ -6,7 +6,8 @@ import { button, emptyState, heading, icon, iconButton, input, menuHead, menuIte
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { shortFolder } from "../../lib/paths.js";
 import { spaceColor } from "../../lib/space-colors.js";
-import { agentTerminal, DEFAULT_BRANCH, FINAL, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, runStatus, TRIGGERS_KEY, webhookSecret, workflowList } from "../../lib/workflow.js";
+import { DEFAULT_BRANCH, folderOfKey, graphOf, isTrigger, isWorkflowName, nodeKind, TRIGGERS_KEY, webhookSecret, workflowList } from "../../lib/workflow.js";
+import { agentTerminal, FINAL, runStatus } from "../../lib/workflow-run.js";
 import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
 import { bounds, boxesOf, clampZoom, COMET_MS, ease, lerpCamera, lerpPlaces, noteBoxes, simplify, fit, freeSpot, fromMinimap, guides, hitEdge, inPort, LABEL, placesOf, PORT_Y, rectOf, tidy, toScreen, toWorld, touching, zoomAt, ZOOM } from "./canvas.js";
 import {

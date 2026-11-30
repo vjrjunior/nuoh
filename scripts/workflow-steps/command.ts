@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
-import { cap, fill, givesOf, scopeOf } from "../../lib/workflow.js";
+import { cap, fill, givesOf } from "../../lib/workflow.js";
+import { scopeOf } from "../../lib/workflow-run.js";
 import type { Record_ } from "../workflow-run";
 import { cwd, file, given, keep, type Step } from "./step";
 

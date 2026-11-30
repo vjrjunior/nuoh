@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, slug, webhookSecret } from "../lib/workflow.js";
+import { isTrigger, isWorkflowName, nodeKind, slug, webhookSecret } from "../lib/workflow.js";
+import { parseWorkflow } from "../lib/workflow-check.js";
 import { shortFolder } from "../lib/paths.js";
 import { readLocalConfig } from "./config";
 import type { Dirs } from "./workflow-run";

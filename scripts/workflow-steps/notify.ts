@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fill, scopeOf } from "../../lib/workflow.js";
+import { fill } from "../../lib/workflow.js";
+import { scopeOf } from "../../lib/workflow-run.js";
 import { writeAtomic } from "../files";
 import type { Record_ } from "../workflow-run";
 import type { Step } from "./step";

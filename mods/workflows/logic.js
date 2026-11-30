@@ -1,4 +1,6 @@
-import { ancestors, branchName, checkWorkflow, current, FINAL, graphOf, latest, nodeKind, parseRunId, refProblem, RUN_FIELDS, RUN_LABEL, runStatus, runSummary, TEMPLATE, TRIGGER_FIELDS, TRIGGERS, warnings } from "../../lib/workflow.js";
+import { ancestors, branchName, graphOf, nodeKind, parseRunId, RUN_FIELDS, RUN_LABEL, TEMPLATE, TRIGGER_FIELDS, TRIGGERS } from "../../lib/workflow.js";
+import { checkWorkflow, refProblem, warnings } from "../../lib/workflow-check.js";
+import { current, FINAL, latest, runStatus, runSummary } from "../../lib/workflow-run.js";
 import { NODE_ICON } from "../../kit/kit.js";
 import { longAgo } from "../../lib/time.js";
 import { nodeHeight } from "./canvas.js";

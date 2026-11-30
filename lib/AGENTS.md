@@ -15,8 +15,10 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 | `time.js` | `shortAgo` ("now", "5m", "3h", "2d") and `longAgo` ("just now", "5m ago") | Agents list, Workflows |
 | `urgency.js` | `URGENCY` (blocked, done, working, idle), `RANK`, `mostUrgent` | Agents list, rail, Spaces tree |
 | `space-colors.js` | the six avatar colors, `LETTER`, `paint`, `spaceColor`, `avatarLook` | Spaces tree, Agents list, top bar, Workflows |
-| `schedule.js` | a trigger's slots: `checkSchedule`, `nextSlot`, `dueSlots`, `decide` (fire, missed, the next armed slot), `describe`, `slotLabel` | `workflow.js`, the Workflow worker, the Workflows view |
-| `workflow.js` | a workflow's model, pure: the format and its checks (`checkWorkflow`, `parseWorkflow`), its names and keys, the graph and a run's state, templates (`TEMPLATE`, `fill`), the folder's list (`workflowList`), `webhookSecret` and `runStatus`; its exports name the rest | the runner (`scripts/workflow*.ts`), the Workflows view, the Workflow worker |
+| `schedule.js` | a trigger's slots: `checkSchedule`, `nextSlot`, `dueSlots`, `decide` (fire, missed, the next armed slot), `describe`, `slotLabel` | `workflow-check.js`, the Workflow worker, the Workflows view |
+| `workflow.js` | a workflow's model, pure: the format (`KINDS`, `TRIGGERS`, `OUTPUTS`), its names and keys, the graph (`graphOf`), conditions and templates (`evaluate`, `TEMPLATE`, `fill`), what a step gives and takes, an agent's message and answer (`agentMessage`, `readAnswer`), the folder's list (`workflowList`) and `webhookSecret`; its exports name the rest | the runner (`scripts/workflow*.ts`), the Workflows view, the Workflow worker, `workflow-check.js`, `workflow-run.js` |
+| `workflow-check.js` | the format's checks: `checkWorkflow` (with `ALLOWED`, each kind's fields), `parseWorkflow`, `refProblem` and `warnings` | the runner, the Workflows view, the Workflow worker |
+| `workflow-run.js` | a run's state, pure: its records (`latest`, `current`, `epochOf`), what its templates read (`scopeOf`), the steps ready (`readyNodes`, `activeIn`), the loops' passes (`loopsTaken`, `loopsExhausted`, `takeLoop`), a step's inputs (`nodeInputs`), the results that stay fresh (`staleNodes`, `reuseFor`), what waits (`waitingAt`) and how a run reads (`runSummary`, `runStatus`, `FINAL`) | the runner, the Workflows view |
 
 `space-colors.js` is one of the three places allowed to hold hex colors ([`kit/AGENTS.md`](../kit/AGENTS.md)).
 
@@ -30,4 +32,4 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` test these modules.
+`tests/lib.test.ts` (with `agent-since.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) test these modules.

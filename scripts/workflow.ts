@@ -1,5 +1,7 @@
 import { mkdirSync } from "node:fs";
-import { nodeKind, parseWorkflow, runSummary, warnings } from "../lib/workflow.js";
+import { nodeKind } from "../lib/workflow.js";
+import { parseWorkflow, warnings } from "../lib/workflow-check.js";
+import { runSummary } from "../lib/workflow-run.js";
 import { webhookPort } from "./config";
 import { runsDir, workflowsDir } from "./paths";
 import { realIo } from "./workflow-io";

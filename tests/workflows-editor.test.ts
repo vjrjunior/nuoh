@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { checkWorkflow } from "../lib/workflow.js";
+import { checkWorkflow } from "../lib/workflow-check.js";
 import {
   addNode,
   addNote,

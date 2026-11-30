@@ -1,4 +1,5 @@
-import { fill, scopeOf } from "../../lib/workflow.js";
+import { fill } from "../../lib/workflow.js";
+import { scopeOf } from "../../lib/workflow-run.js";
 import type { Record_ } from "../workflow-run";
 import { Stopped, type Step } from "./step";
 

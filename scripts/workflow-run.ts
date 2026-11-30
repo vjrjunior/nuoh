@@ -1,14 +1,10 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  activeIn,
   agentRoot,
   branchName,
   cap,
   ENTRIES,
-  current,
-  epochOf,
-  FINAL,
   graphOf,
   folderOfKey,
   isRepoKey,
@@ -18,23 +14,28 @@ import {
   parseRunId,
   runBase,
   RUN_LABEL,
+  MAX_PARALLEL,
+  nodeKind,
+  resolveInputs,
+  worktreeFolder,
+} from "../lib/workflow.js";
+import { parseWorkflow, warnings } from "../lib/workflow-check.js";
+import {
+  activeIn,
+  current,
+  epochOf,
+  FINAL,
   stillStarting,
   latest,
   loopKey,
   loopsExhausted,
   loopsTaken,
-  MAX_PARALLEL,
-  nodeKind,
-  parseWorkflow,
   readyNodes,
-  resolveInputs,
   reuseFor,
   runSummary,
   takeLoop,
   waitingAt,
-  warnings,
-  worktreeFolder,
-} from "../lib/workflow.js";
+} from "../lib/workflow-run.js";
 import { expandHome } from "../lib/paths.js";
 import { writeAtomic } from "./files";
 import { agent } from "./workflow-steps/agent";

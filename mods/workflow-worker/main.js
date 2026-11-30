@@ -2,7 +2,8 @@ import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, checking, exec, home, notify, panes, props, readTextFile, setShared, shared, terminals, watchFolder } from "herdr";
 import { decide, slotLabel } from "../../lib/schedule.js";
-import { isTrigger, isWorkflowName, nodeKind, parseWorkflow, TRIGGERS_KEY, workflowList } from "../../lib/workflow.js";
+import { isTrigger, isWorkflowName, nodeKind, TRIGGERS_KEY, workflowList } from "../../lib/workflow.js";
+import { parseWorkflow } from "../../lib/workflow-check.js";
 import {
   AGENT_MS,
   BUSY,

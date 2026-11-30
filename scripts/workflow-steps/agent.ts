@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { agentMessage, agentTerminal, cap, fill, givesOf, nodeInputs, readAnswer, retryMessage, RUN_LABEL, scopeOf } from "../../lib/workflow.js";
+import { agentMessage, cap, fill, givesOf, readAnswer, retryMessage, RUN_LABEL } from "../../lib/workflow.js";
+import { agentTerminal, nodeInputs, scopeOf } from "../../lib/workflow-run.js";
 import type { Record_ } from "../workflow-run";
 import { check, cwd, file, given, keep, POLL_MS, type Step } from "./step";
 

@@ -52,7 +52,8 @@ import {
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { longAgo } from "../../lib/time.js";
-import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, loopKey, nodeKind, takesOf } from "../../lib/workflow.js";
+import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, nodeKind, takesOf } from "../../lib/workflow.js";
+import { loopKey } from "../../lib/workflow-run.js";
 import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, minimapOf, noteBoxes, outPort, rectOf, samples, TEXT_LINE, toScreen } from "./canvas.js";
 import { ADD_KINDS, ALIGN } from "./editor.js";
 import { agentLabel, CHIP_FIELDS, edgeState, historyCount, historyDots, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy } from "./logic.js";

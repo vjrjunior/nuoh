@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { graphOf, runStatus, STARTING_MS } from "../lib/workflow.js";
+import { graphOf } from "../lib/workflow.js";
+import { runStatus, STARTING_MS } from "../lib/workflow-run.js";
 import "./app-mocks";
 
 const {

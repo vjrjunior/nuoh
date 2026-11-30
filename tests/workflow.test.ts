@@ -2,14 +2,11 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  activeIn,
   agentMessage,
   agentRoot,
-  agentTerminal,
   ancestors,
   cap,
   branchName,
-  checkWorkflow,
   folderOfKey,
   givesOf,
   givenPath,
@@ -18,34 +15,37 @@ import {
   repoKey,
   runBase,
   commentPath,
-  current,
   evaluate,
   fill,
   graphOf,
+  OUTPUT_CAP,
+  parseExpression,
+  reach,
+  readAnswer,
+  resolveInputs,
+  retryMessage,
+  takesOf,
+  typeProblem,
+  templateRefs,
+  webhookSecret,
+  workflowList,
+  worktreeFolder,
+} from "../lib/workflow.js";
+import { checkWorkflow, parseWorkflow, warnings } from "../lib/workflow-check.js";
+import {
+  activeIn,
+  agentTerminal,
+  current,
   loopsExhausted,
   loopsTaken,
   nodeInputs,
-  OUTPUT_CAP,
-  parseExpression,
-  parseWorkflow,
-  reach,
-  readAnswer,
   readyNodes,
-  resolveInputs,
-  retryMessage,
   reuseFor,
   runSummary,
   scopeOf,
   staleNodes,
   takeLoop,
-  takesOf,
-  typeProblem,
-  templateRefs,
-  warnings,
-  webhookSecret,
-  workflowList,
-  worktreeFolder,
-} from "../lib/workflow.js";
+} from "../lib/workflow-run.js";
 import { repo } from "./helpers";
 
 const fixture = (name: string) => readFileSync(join(repo, "tests/fixtures/workflows", name), "utf8");
