@@ -51,24 +51,9 @@ root                row, gradient, padding 8, gap 8
    └─ workflows     column, gap 8: workflows-bar 46px, window_drag → workflows { role: "bar" }, workflows-body → workflows { role: "body" }
 ```
 
-The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`. The recipes run in the order `recipes/order.ts` gives:
+The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`.
 
-1. **`palette`** copies Herdr's `frame/palette` (installed as `nuoh-palette`), makes its key hints read `layout:nuoh` too, and points the key `global` binds to `app.palette` at it.
-2. **`kit`** installs [`mods/kit/`](mods/kit/), the kit's gallery, with the kit's icons.
-3. **`git-graph-panel`** adds the Graph button after Changes in the copy of `tabs` and a `graph` block, `git-graph`, to `panel-body`.
-4. **`spaces-tree`** points `spaces` at [`mods/spaces-tree/`](mods/spaces-tree/RECIPE.md) and adds `Pin to top` and `Move to folder…` to the copy of `menu`.
-5. **`comeback`** adds the floating block of [`mods/comeback/`](mods/comeback/RECIPE.md).
-6. **`markdown`** installs [`mods/markdown/`](mods/markdown/RECIPE.md), adds `Open Markdown…` to the menu, makes that menu the terminal menu, sends a Cmd-click on a Markdown path to the viewer and binds `cmd-shift-o`.
-7. **`move-tab`** installs [`mods/move-tab/`](mods/move-tab/RECIPE.md), adds `Move to…` to the menu and the tab drag to the tab bar, the worker's floating block, and binds `cmd-shift-m`.
-8. **`files`** points the `files` block at [`mods/files/`](mods/files/RECIPE.md).
-9. **`rail`** moves the window into `workspace`, the first child of the `views` stack, beside the [`rail`](mods/rail/RECIPE.md) block, and binds `cmd-shift-j`.
-10. **`workflows-view`** puts the [`workflows`](mods/workflows/RECIPE.md) view after `workspace`, its tile after the Workspace's, and the floating block of the [`workflow-worker`](mods/workflow-worker/RECIPE.md).
-11. **The extras**, the local config's recipes, which find the window as Herdr ships it plus the steps above.
-12. **`rail-keys`** binds `ctrl-cmd-<n>` to each view the rail lists.
-13. **`nuoh-frame`** removes `brand`, `sidebar-footer` and `status`, paints the gradient, builds `rail-column`, `space-title` and `work-top` around [`topbar`](mods/topbar/RECIPE.md), lines the panes, and reshapes the tabs.
-14. **`nuoh-cards`** makes Spaces, Agents ([`agent-list`](mods/agent-list/RECIPE.md)), the panes ([`pane-header`](mods/pane-header/RECIPE.md)) and every panel beside them cards, and gathers the panel buttons into one group.
-
-The `layout:nuoh` section of `keys.json` takes the key `global` binds to `app.palette` (as `mod.open:nuoh-palette`), `cmd-shift-o` (`mod.open:nuoh-markdown`), `cmd-shift-m` (`mod.open:nuoh-move-tab`), `cmd-shift-j` (`nuoh-rail.waiting`), and `ctrl-cmd-<n>` as `{ "command": "layout.select", "args": { "stack": "views", "child": <view> } }`.
+The recipes run in the order `recipes/order.ts` gives: this repo's own (`palette`, `kit`, `git-graph-panel`, `spaces-tree`, `comeback`, `markdown`, `move-tab`, `files`), `rail`, `workflows-view`, the extras, `rail-keys`, `nuoh-frame` and `nuoh-cards`. [`recipes/AGENTS.md`](recipes/AGENTS.md) says what each one sees and leaves, and each mod's recipe what its own does. The `layout:nuoh` section of `keys.json` takes the key `global` binds to `app.palette` (as `mod.open:nuoh-palette`), `cmd-shift-o` (`mod.open:nuoh-markdown`), `cmd-shift-m` (`mod.open:nuoh-move-tab`), `cmd-shift-j` (`nuoh-rail.waiting`), and `ctrl-cmd-<n>` as `{ "command": "layout.select", "args": { "stack": "views", "child": <view> } }`.
 
 `nuoh-sync`, from `mods/sync/`, is the `sync` block, with `{ built, repo, bun }` in its props. When it starts and `updates().app.version` differs from `built`, it runs `<bun> scripts/layout.ts apply --herdr-version <version>` in `repo` with a 120 s timeout, and on a failure posts `nuoh stayed on <built>` with the first line of the error.
 
@@ -77,10 +62,9 @@ The art is `layouts/nuoh.svg`; the theme is `themes/vjr.json`, generated from `p
 ## Watch out
 
 - `~/.config/herdr-app/layouts/nuoh.json` and `mods/nuoh-*` are generated: edit `recipes/` and `mods/`, then run `bun run apply-layout`.
-- Several recipes patch the same copies: `tabs` (`git-graph-panel`, `move-tab`, the extras, `nuoh-frame`, `nuoh-cards`) and `menu` (`spaces-tree`, `markdown`, `move-tab`). Each anchors on Herdr's own text and fails when that text shows up a different number of times, so a Herdr update that changed a copy stops the rebuild instead of breaking the window. The frame and the cards run last and anchor on text no extra rewrites.
-- `rail` runs before the extras so an extra's view lands in `views`, and `rail-keys` after them so it gets a key. More than 9 views, or a view the stack doesn't have, fails the build.
+- A Herdr update that changed the text a recipe anchors on stops the rebuild instead of breaking the window; more than 9 views, or a view the stack doesn't have, fails it too. [`recipes/AGENTS.md`](recipes/AGENTS.md) has the anchors, the shared copies and the order.
 - `exec("bun")` fails inside the app, whose PATH doesn't reach `~/.bun/bin`, so the layout stores `bun`'s absolute path and the clone's; moving the clone needs a new `apply-layout`. `exec` gives up after 30 s unless told otherwise, and the rebuild alone allows `herdr-app check` 60 s, so `nuoh-sync` passes 120 s.
-- A block with `hidden: true` never starts its mod, so the three workers float and render an empty `div()`. They run only while `nuoh` is on screen.
+- A block with `hidden: true` never starts its mod, so the four workers float and render an empty `div()`. They run only while `nuoh` is on screen.
 - The gradient and the card lines are hex values, so they stay dark under the light theme.
 - A node's `radius` doesn't clip the mod inside it, so the mods keep their rows inset from the cards' corners. The pane frame has no inset on Herdr 0.1.18: the terminal runs from the header to the card's line.
 - `traffic_lights` is in window pixels and doesn't follow the zoom, while the band does.
@@ -92,7 +76,7 @@ The art is `layouts/nuoh.svg`; the theme is `themes/vjr.json`, generated from `p
 - `bun run apply-layout` prints `applied`, and running it again prints `unchanged`.
 - `herdr-app do layout.switch '{"name":"nuoh"}'` shows the layout, and `herdr-app status` lists no errors.
 - `~/.config/herdr-app/layouts/nuoh.json` has `rail-column` and `views` as the root's children, `views` shows `workspace` and holds `workflows` after it, and it has no `brand`, `sidebar-footer` or `status` node.
-- The `layout:nuoh` section of `keys.json` binds `ctrl-cmd-1` to `layout.select` of `workspace`, `ctrl-cmd-2` to `layout.select` of `workflows`, `cmd-shift-o` to `mod.open:nuoh-markdown`, `cmd-shift-m` to `mod.open:nuoh-move-tab` and `cmd-shift-j` to `nuoh-rail.waiting`; a `mod:nuoh-workflows` section binds `cmd-d`, `cmd-=`, `cmd-+` and `cmd--` to the canvas's own commands.
+- The `layout:nuoh` section of `keys.json` binds `ctrl-cmd-1` to `layout.select` of `workspace`, `ctrl-cmd-2` to `layout.select` of `workflows`, `cmd-shift-o` to `mod.open:nuoh-markdown`, `cmd-shift-m` to `mod.open:nuoh-move-tab` and `cmd-shift-j` to `nuoh-rail.waiting`; a `mod:nuoh-workflows` section binds `cmd-d`, `cmd-a`, `cmd-g`, `cmd-shift-g`, `cmd-=`, `cmd-+` and `cmd--` to the canvas's own commands.
 - `herdr-app shot` shows the gradient, the rail card, the band with the window buttons, the Spaces and Agents cards, and the panes as cards with their header, the focused one lined in `#FFC799B3`.
 - `herdr-app do layout.select '{"stack":"panel-body","child":"graph"}'` and then `herdr-app do layout.show '{"id":"panel"}'` show the focused repository's history in a card beside the panes.
 - Changing `built` in the `sync` block's props to an older version brings it back to the installed version within seconds, with a line for it in `~/.local/state/vjr-herdr/layout.log`.

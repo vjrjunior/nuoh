@@ -22,15 +22,15 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 
 ## What you get
 
-- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the whole window between views: Search opens the command palette, Workspace is Herdr's window, Workflows its canvas, a view an extra adds fills the window with its own mod, and Settings opens Herdr's Settings. The Workspace tile carries a dot in the most urgent agent's color, and a tab focused from elsewhere (a notification, `agent.next`) brings the Workspace back.
-- **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the macOS window buttons over the rail, a button that folds the sidebar, the shown space with its branch, the tabs with `+` after them, the panel buttons in one group, and the space's machine, which opens Add machine.
-- **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with every worktree under it, open or closed, as a graph or as blocks. Gather repositories and spaces into folders with a name and a color, fold them, and pin a repository, a space or a folder to the top.
-- **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row: its space, its program, a `Needs you`, `Working` or `Done` chip, how long it has been in that state, and its title. Pins and sub-agents work as in Herdr's list.
-- **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header: the program, the title, the agent's chip and the folder, with split, zoom and close on hover. The panels beside them are cards too: **Files** ([recipe](mods/files/RECIPE.md)), this repo's own tree of the focused repository with type icons, git colors, a filter and a right-click menu; **Changes**, Herdr's; and **Graph**, the focused repository's git history.
-- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows one `.md` file formatted, in a pane beside the terminal. `cmd-shift-o`, or `Open Markdown…` in a terminal's right-click menu, lists the files the terminal shows and the repository's; a `.md` Cmd-clicked in a terminal or clicked in Files opens there too.
-- **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab to another checkout of its repo, from `Move to…` in the tab's menu, `cmd-shift-m` or a drag onto the Spaces tree. Its Claude Code conversation ends and resumes there.
-- **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, as soon as the window opens, with a toast that says what came back.
-- **Workflows** ([recipe](mods/workflows/RECIPE.md)) run a graph of agent, command, condition and approval steps, each getting what the ones before it produced, side by side where they can, with loops that stop at a limit, in a new tab of a space or in a worktree of its own, started by hand, on a schedule, by a webhook, when an agent finishes or when a file appears, and send the result out as a notification, a file or a comment. The Workflows view on the rail starts one blank or from a template, keeps them in folders with their versions, lists those a repository keeps, draws one as a canvas you build and change by hand, with `{{…}}` chips in a step's text, ports typed as text, image or file, and each step's results from earlier runs, paints where a run is and approves its gates; an agent can also write a new one from `bun run workflow format`, and `bun run workflow run <name>` starts one from a terminal ([`scripts/AGENTS.md`](scripts/AGENTS.md#workflows-workflowts)).
+- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, an extra's views and Settings, with a dot for the most urgent agent.
+- **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the window buttons, the sidebar's fold, the shown space and branch, the tabs, the panel buttons and the space's machine.
+- **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
+- **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
+- **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, beside the **Files** ([recipe](mods/files/RECIPE.md)), Changes and Graph panels.
+- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
+- **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
+- **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast that says what came back.
+- **Workflows** ([recipe](mods/workflows/RECIPE.md)) draws and runs graphs of agent, command, condition, approval and output steps, started by hand or by a trigger.
 
 ## Keys
 
@@ -44,43 +44,21 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 | `cmd-shift-m` | opens Move to… for the focused tab |
 | `cmd-shift-j` | goes to the next agent waiting on you, blocked ones first |
 
-The palette takes whichever key `global` binds to `app.palette`: run `bun run apply-layout` again after changing it. `apply-layout` rewrites the section on every run, so the other keys change in `recipes/`, not there. `ctrl-alt-shift-escape` always goes back to Herdr's own layout.
+`apply-layout` rewrites the section on every run, taking the palette's key from whichever key `global` binds to `app.palette`; the others change in `recipes/`. `ctrl-alt-shift-escape` always goes back to Herdr's own layout.
 
 ## Theme and palette
 
-To use only the theme, copy `themes/vjr.json` to `~/.config/herdr-app/themes/` and pick `vjr` in **Settings › Look**, or run `herdr-app do app.theme '{"name":"vjr"}'`. In Ghostty, copy `targets/ghostty/VJR` to `~/.config/ghostty/themes/` and set `theme = VJR`.
-
-`palette/vjr.toml` is the only source. `themes/vjr.json` and `targets/ghostty/VJR` are generated from it, and committed so that nobody has to run anything to use them. There is nothing to `bun install`.
-
-| Command | What it does |
-|---|---|
-| `bun run build` | Validates the palette and regenerates both themes, inside this repo only. |
-| `bun run install-theme` | Copies both themes into the apps, skipping one whose config folder doesn't exist, and keeps any file it didn't create in `~/.local/state/vjr-herdr/backups/`. |
-| `bun run uninstall-theme` | Puts back what was there before. |
-| `bun run watch` | Builds and installs on every save of the palette, then refreshes herdr-app. |
-| `bun test` | Runs the tests. |
-
-`selection` and `search` are blended from `peach.base`, so changing the accent moves them too. herdr-app reads a theme file only when it switches to it, so `watch` switches to `graphite` and back to `vjr`. Ghostty picks up a change when you reload its config. A palette that doesn't validate installs nothing.
+To use only the theme, copy `themes/vjr.json` to `~/.config/herdr-app/themes/` and pick `vjr` in **Settings › Look**; in Ghostty, copy `targets/ghostty/VJR` to `~/.config/ghostty/themes/` and set `theme = VJR`. Both are generated from `palette/vjr.toml`, the only source, and committed, so there is nothing to `bun install`. `bun run build` regenerates them, `bun run install-theme` and `bun run uninstall-theme` put them in the apps and take them out (keeping what was there in `~/.local/state/vjr-herdr/backups/`), `bun run watch` does both on every save of the palette, and `bun test` runs the tests ([`scripts/AGENTS.md`](scripts/AGENTS.md#the-theme-buildts-installts-watchts)).
 
 ## Local config
 
-`~/.config/vjr-herdr/config.json` holds what is yours and stays out of this repo. Without it the layout is the one described here. `XDG_CONFIG_HOME` moves the folder, and `VJR_HERDR_CONFIG` names another file.
+`~/.config/vjr-herdr/config.json` holds what is yours and stays out of this repo; `XDG_CONFIG_HOME` moves the folder, `VJR_HERDR_CONFIG` names another file, and `bun run apply-layout` reads it again.
 
 ```json
-{
-  "editor": { "name": "Zed", "argv": ["zed"] },
-  "extras": ["~/code/my-herdr-extras"]
-}
+{ "editor": { "name": "Zed", "argv": ["zed"] }, "extras": ["~/code/my-herdr-extras"] }
 ```
 
-- **`editor`** names the Markdown viewer's first button and the Files menu's `Open in <editor>`, and gives the command they run, with the file or folder as its last argument. Without it, both open the file in its own app.
-- **`extras`** are folders of your own recipes and mods, which can add a view to the rail, a button to the tab bar or a panel beside the panes. [`recipes/AGENTS.md`](recipes/AGENTS.md) has the contract.
-
-Run `bun run apply-layout` after changing the file.
-
-## How it stays current
-
-Nothing here is a frozen copy of Herdr: `recipes/` holds small edits, and `apply-layout` applies them to Herdr's own `main` layout and to copies of its mods, then installs every copy as `nuoh-<name>`. When Herdr updates and `nuoh` opens on the new version, the invisible `nuoh-sync` runs the same build, with the local config, from the folder the layout was applied from. If a recipe no longer fits, nothing changes: the previous copies keep running and a toast, `nuoh stayed on <version>`, says what to run. Each run is logged in `~/.local/state/vjr-herdr/layout.log`; after moving the clone, run `apply-layout` from its new place.
+`editor` is what the Markdown viewer and the Files menu open a file with (its own app without it); `extras` are folders of your own recipes and mods, with the contract in [`recipes/AGENTS.md`](recipes/AGENTS.md#extras).
 
 ## License
 
