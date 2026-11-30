@@ -41,6 +41,7 @@ const HOLD_MAX = 12 * 60 * 60 * 1000;
 const COMEBACK = { name: "comeback" };
 
 const local = (address) => typeof address === "string" && !address.includes("/");
+const stopped = (status) => status === "idle" || status === "done";
 const sameNote = (a, b) =>
   Boolean(a) &&
   Boolean(b) &&
@@ -62,7 +63,8 @@ export default class Comeback extends View {
     this.held = [];
     this.holding = false;
     this.statuses = {};
-    this.stoppedAt = {};
+    this.seenStatuses = {};
+    this.turned = new Set();
     this.offered = {};
     this.autoSent = {};
     this.stopping = false;
@@ -269,16 +271,14 @@ export default class Comeback extends View {
     this.stopping = true;
     try {
       const now = Date.now();
-      const listed = (agents() ?? []).filter((agent) => agent.app === "claude-code" && local(agent.address));
-      const times = new Map((terminals() ?? []).map((terminal) => [terminal.address, terminal.status_ms ?? null]));
+      const listed = this.claudes();
+      const turned = this.turned;
+      this.turned = new Set();
       const found = [];
       for (const agent of listed) {
         const before = this.statuses[agent.address];
-        const beforeAt = this.stoppedAt[agent.address] ?? null;
-        const at = times.get(agent.address) ?? null;
         this.statuses[agent.address] = agent.status;
-        this.stoppedAt[agent.address] = at;
-        if (!stoppedNow(before, agent.status, beforeAt, at)) continue;
+        if (!stoppedNow(before, agent.status) && !(turned.has(agent.address) && stopped(agent.status))) continue;
         const stop = await this.readStop(agent.address, now);
         if (!stop || this.offered[agent.address] === stop.at) continue;
         this.offered[agent.address] = stop.at;
@@ -294,6 +294,18 @@ export default class Comeback extends View {
       await this.continueDue(now);
     } finally {
       this.stopping = false;
+    }
+  }
+
+  claudes() {
+    return (agents() ?? []).filter((agent) => agent.app === "claude-code" && local(agent.address));
+  }
+
+  noteTurns() {
+    for (const agent of this.claudes()) {
+      const before = this.seenStatuses[agent.address];
+      this.seenStatuses[agent.address] = agent.status;
+      if (stoppedNow(before, agent.status)) this.turned.add(agent.address);
     }
   }
 
@@ -488,6 +500,7 @@ export default class Comeback extends View {
   }
 
   render() {
+    if (this.turned) this.noteTurns();
     return div();
   }
 }

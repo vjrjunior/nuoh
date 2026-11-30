@@ -116,7 +116,7 @@ beforeEach(() => {
       sharedState[key] = value;
       return null;
     },
-    terminals: () => Object.entries(terminal).map(([address, found]) => ({ address, state: "live", labels: found.labels ?? {}, status_ms: found.status_ms ?? null })),
+    terminals: () => Object.entries(terminal).map(([address, found]) => ({ address, state: "live", labels: found.labels ?? {} })),
     home: () => home,
     agents: () => agentsNow,
     notify: (notice: Record<string, unknown>) => {
@@ -563,23 +563,29 @@ describe("a Claude stopped by its limit or a provider error", () => {
     expect(stops()).toEqual({});
   });
 
-  test("a turn shorter than the check still counts: a new status time while idle reads it, and the same error isn't offered twice", async () => {
+  test("a turn shorter than the check still counts: the window's updates note it, and the same error isn't offered twice", async () => {
     stoppedClaude("limit");
-    terminal.t9.status_ms = 1000;
     stopNow();
     const view = newView();
     await view.stops(cx);
     expect(tails()).toEqual([]);
-    terminal.t9.status_ms = 2000;
+    const turn = (status: string) => {
+      agentsNow = [{ address: "t9", app: "claude-code", seq: 9, status }];
+      view.render();
+    };
+    turn("working");
+    turn("idle");
     await view.stops(cx);
     expect(tails()).toHaveLength(1);
     expect(notices).toHaveLength(1);
-    terminal.t9.status_ms = 3000;
+    turn("working");
+    turn("done");
     await view.stops(cx);
     expect(tails()).toHaveLength(2);
     expect(notices).toHaveLength(1);
     errorAgain("2026-11-30T11:00:00Z");
-    terminal.t9.status_ms = 4000;
+    turn("working");
+    turn("idle");
     await view.stops(cx);
     expect(notices).toHaveLength(2);
   });
