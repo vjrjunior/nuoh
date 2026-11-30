@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { byKey, click, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
 
 const { default: AgentList } = await import("../mods/agent-list/main.js");
@@ -296,5 +296,49 @@ describe("the sort popup", () => {
   test("is chosen from the props even when init only gets part of them", () => {
     app.props = { sortMenu: true, overlay: "o1" };
     expect(walk(draw(start({}))).some((n) => n.key === "sort-menu")).toBe(true);
+  });
+});
+
+describe("what an agent is doing", () => {
+  afterEach(() => setSystemTime());
+  const timeOf = (row: Node, text: string) => own(walk(row).find((node) => node.texts.includes(text)) as Node, "text_color");
+  const working = (msg: string | null) => {
+    app.agents = [agent("a", "working")];
+    app.terminals = [{ address: "a", state: "live", report: { app: "claude-code", state: "working", ...(msg ? { msg } : {}) } }];
+  };
+
+  test("a working agent's second line is its step, cut to one line, in place of its title", () => {
+    working("Running   the view tests\nagain");
+    const row = byKey(draw(start()), "ag-a");
+    expect(texts(row)).toEqual(["W", "web-shop", "Working", "now", "Running the view tests again"]);
+  });
+
+  test("without a step, or once it stops working, the row shows its title again", () => {
+    working(null);
+    expect(texts(byKey(draw(start()), "ag-a")).at(-1)).toBe("lane status panel");
+    app.agents = [agent("a", "idle")];
+    app.terminals = [{ address: "a", state: "live", report: { app: "claude-code", state: "idle", msg: "Old step" } }];
+    expect(texts(byKey(draw(start()), "ag-a")).at(-1)).toBe("lane status panel");
+  });
+
+  test("the time counts from the step's last change: muted while fresh, dim after 3 minutes, blocked after 15", () => {
+    setSystemTime(new Date(1_000_000));
+    working("Reading files");
+    const view = start();
+    expect(timeOf(byKey(draw(view), "ag-a"), "now")).toEqual([["t.muted"]]);
+    setSystemTime(new Date(1_000_000 + 3 * 60_000));
+    expect(timeOf(byKey(draw(view), "ag-a"), "3m")).toEqual([["t.dim"]]);
+    setSystemTime(new Date(1_000_000 + 15 * 60_000));
+    expect(timeOf(byKey(draw(view), "ag-a"), "15m")).toEqual([["t.blocked"]]);
+    working("Running tests");
+    expect(timeOf(byKey(draw(view), "ag-a"), "now")).toEqual([["t.muted"]]);
+  });
+
+  test("the step's stamp outlives a restart of the list", () => {
+    setSystemTime(new Date(1_000_000));
+    working("Reading files");
+    draw(start());
+    setSystemTime(new Date(1_000_000 + 16 * 60_000));
+    expect(timeOf(byKey(draw(start()), "ag-a"), "16m")).toEqual([["t.blocked"]]);
   });
 });

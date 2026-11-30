@@ -58,3 +58,54 @@ export function crowdedTabs(agents) {
   for (const agent of agents) count.set(agent.tab, (count.get(agent.tab) ?? 0) + 1);
   return new Set([...count].filter(([, n]) => n > 1).map(([tab]) => tab));
 }
+
+export const QUIET_MS = 3 * 60000;
+export const STUCK_MS = 15 * 60000;
+const STEPS = "steps";
+const FORGET_MS = 86400000;
+
+export function stepOf(terminal) {
+  const msg = terminal?.report?.msg;
+  if (typeof msg !== "string") return null;
+  const line = msg.replace(/\s+/g, " ").trim();
+  return line || null;
+}
+
+export function trackSteps(steps, list, now) {
+  const next = { ...steps };
+  let dirty = false;
+  for (const agent of list) {
+    const key = `${agent.status}|${agent.step ?? ""}`;
+    if (next[agent.address]?.k === key) continue;
+    next[agent.address] = { k: key, at: now };
+    dirty = true;
+  }
+  const listed = new Set(list.map((agent) => agent.address));
+  for (const [address, stamp] of Object.entries(next)) {
+    if (listed.has(address) || now - stamp.at <= FORGET_MS) continue;
+    delete next[address];
+    dirty = true;
+  }
+  return dirty ? { steps: next, dirty } : { steps, dirty };
+}
+
+export function activity({ status, step, at, now }) {
+  if (status !== "working" || !step) return null;
+  const quiet = Math.max(0, now - (at ?? now));
+  return { line: step, at: at ?? now, tone: quiet >= STUCK_MS ? "stuck" : quiet >= QUIET_MS ? "quiet" : "fresh" };
+}
+
+export function loadSteps(storage) {
+  try {
+    const value = JSON.parse((storage ?? localStorage).getItem(STEPS) ?? "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveSteps(steps, storage) {
+  try {
+    (storage ?? localStorage).setItem(STEPS, JSON.stringify(steps));
+  } catch {}
+}

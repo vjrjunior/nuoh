@@ -5,7 +5,7 @@ import { repo } from "./helpers";
 
 import { RANK } from "../lib/urgency.js";
 
-const { arrange, crowdedTabs, kidStatus, machineOf, needsYou, sortOf, subTree } = await import(
+const { activity, arrange, crowdedTabs, kidStatus, loadSteps, machineOf, needsYou, QUIET_MS, saveSteps, sortOf, stepOf, STUCK_MS, subTree, trackSteps } = await import(
   "../mods/agent-list/logic.js"
 );
 
@@ -99,4 +99,48 @@ describe("counts", () => {
 test("logic.js imports nothing from the app, only lib's pure modules", () => {
   const imports = [...readFileSync(join(repo, "mods/agent-list/logic.js"), "utf8").matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
   expect(imports).toEqual(["../../lib/agent-since.js", "../../lib/urgency.js"]);
+});
+
+describe("what an agent is doing", () => {
+  test("the step is the report's msg on one line, or nothing", () => {
+    expect(stepOf({ report: { app: "claude-code", state: "working", msg: "  Running   the tests\n  again " } })).toBe("Running the tests again");
+    expect(stepOf({ report: { app: "claude-code", state: "working" } })).toBeNull();
+    expect(stepOf({ report: { msg: "   " } })).toBeNull();
+    expect(stepOf({ report: { msg: 3 } })).toBeNull();
+    expect(stepOf(undefined)).toBeNull();
+  });
+
+  test("a step is stamped when it or the status changes, and kept while both stay", () => {
+    const first = trackSteps({}, [{ address: "t1", status: "working", step: "Reading files" }], 1000);
+    expect(first).toEqual({ steps: { t1: { k: "working|Reading files", at: 1000 } }, dirty: true });
+    const same = trackSteps(first.steps, [{ address: "t1", status: "working", step: "Reading files" }], 5000);
+    expect(same.dirty).toBe(false);
+    expect(same.steps).toBe(first.steps);
+    expect(trackSteps(first.steps, [{ address: "t1", status: "working", step: "Running tests" }], 6000).steps.t1).toEqual({ k: "working|Running tests", at: 6000 });
+    expect(trackSteps(first.steps, [{ address: "t1", status: "idle", step: null }], 7000).steps.t1).toEqual({ k: "idle|", at: 7000 });
+  });
+
+  test("a gone agent's stamp is forgotten after a day", () => {
+    const steps = { gone: { k: "working|x", at: 0 }, recent: { k: "working|y", at: 50_000_000 } };
+    expect(Object.keys(trackSteps(steps, [], 86_400_001).steps)).toEqual(["recent"]);
+  });
+
+  test("only a working agent with a step shows it, fresh, quiet after 3 minutes and stuck after 15", () => {
+    expect(activity({ status: "idle", step: "x", at: 0, now: 1 })).toBeNull();
+    expect(activity({ status: "working", step: null, at: 0, now: 1 })).toBeNull();
+    expect(activity({ status: "working", step: "Reading", at: 0, now: QUIET_MS - 1 })).toEqual({ line: "Reading", at: 0, tone: "fresh" });
+    expect(activity({ status: "working", step: "Reading", at: 0, now: QUIET_MS })?.tone).toBe("quiet");
+    expect(activity({ status: "working", step: "Reading", at: 0, now: STUCK_MS })?.tone).toBe("stuck");
+    expect(QUIET_MS).toBe(180_000);
+    expect(STUCK_MS).toBe(900_000);
+  });
+
+  test("the stamps round-trip through storage and a broken value reads as none", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
+    saveSteps({ t1: { k: "working|x", at: 1 } }, storage);
+    expect(loadSteps(storage)).toEqual({ t1: { k: "working|x", at: 1 } });
+    store.set("steps", "[1]");
+    expect(loadSteps(storage)).toEqual({});
+  });
 });

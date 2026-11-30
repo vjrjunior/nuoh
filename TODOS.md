@@ -226,17 +226,17 @@
 
 ## Agents
 
-### Show what each agent is doing, and mark one that is stuck
+### Tell a stuck agent from one that waits
 
-**What:** Show in each Agents row what the agent is doing now (the tool it runs), and mark one stuck on the same step: its time in `dim` after 3 minutes, in `blocked` after 15.
+**What:** Leave out of the Agents list's stuck mark an agent whose turn waits on its sub-agents, and mark a working agent that reports no step when its screen stops changing.
 
-**Why:** A row says an agent works, not on what, and a stuck agent looks like a busy one.
+**Why:** The time turns `blocked` after 15 minutes on one step, which a Claude running a long background review also does, and an agent with no `msg` in its report is never marked at all.
 
-**Context:** `mods/agent-list/main.js` already stamps each change of state (`since`, kept in `localStorage`) and draws the time with `ago`; the second line is `agentTitle` from `lib/agent-title.js`. The top-10 review in the main checkout's `docs/archive/research/herdr-top10.md` says Claude Code puts the running tool in its OSC 7501 report. On 0.1.18, `hc get <t> --json` shows `status` and `records` (`app`, `state`, `title`) and no such message, so check what `terminals()` gives in `report` before building.
+**Context:** The step and its stamp are in `mods/agent-list/logic.js` (`stepOf`, `trackSteps`, `activity`). A parent's live sub-agents are in `terminals()` by `parent`; a Claude that waits says so in its `msg`. Claude Code's spinner shows a clock and a token count, and a clock that keeps going with the tokens standing still is a stuck agent: that needs a screen read (`hc read`), so it should only run for a row already quiet for 3 minutes.
 
 **Effort:** M
-**Priority:** P2
-**Depends on:** A status report that says what the agent runs
+**Priority:** P3
+**Depends on:** Nothing
 
 ### Offer to continue a Claude stopped by its usage limit or a provider error
 

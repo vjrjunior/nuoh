@@ -8,7 +8,7 @@ import { agentTitle } from "../../lib/agent-title.js";
 import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { shortAgo } from "../../lib/time.js";
 import { mostUrgent } from "../../lib/urgency.js";
-import { SORTS, SORT_KEY, arrange, crowdedTabs, kidStatus, machineOf, needsYou, sortOf } from "./logic.js";
+import { SORTS, SORT_KEY, activity, arrange, crowdedTabs, kidStatus, loadSteps, machineOf, needsYou, saveSteps, sortOf, stepOf, trackSteps } from "./logic.js";
 
 const SUB_ROW = 26;
 const AVATAR = 30;
@@ -19,12 +19,15 @@ const DOT = 10;
 const REDRAW = 30000;
 const SORT_POPUP = { width: 200, height: 102 };
 const EMPTY = "No agent status yet. Agents show up here when they report their status.";
+const STEP_TONE = { fresh: "muted", quiet: "dim", stuck: "blocked" };
 
 export default class AgentList extends View {
   init(given, cx) {
     this.menu = Boolean({ ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) }.sortMenu);
     if (this.menu) return;
     this.changed = loadChanged();
+    this.steps = loadSteps();
+    this.doing = new Map();
     this.folded = new Set();
     this.hovered = null;
     cx.timer.every(REDRAW, (cx) => cx.notify());
@@ -36,9 +39,17 @@ export default class AgentList extends View {
 
   stamp(list, now) {
     const next = track(this.changed, list, now);
-    if (!next.dirty) return;
-    this.changed = next.changed;
-    saveChanged(this.changed);
+    if (next.dirty) {
+      this.changed = next.changed;
+      saveChanged(this.changed);
+    }
+    const reports = new Map((terminals() ?? []).map((terminal) => [terminal.address, stepOf(terminal)]));
+    const steps = trackSteps(this.steps, list.map((agent) => ({ address: agent.address, status: agent.status, step: reports.get(agent.address) ?? null })), now);
+    if (steps.dirty) {
+      this.steps = steps.steps;
+      saveSteps(this.steps);
+    }
+    this.doing = new Map(list.map((agent) => [agent.address, activity({ status: agent.status, step: reports.get(agent.address) ?? null, at: this.steps[agent.address]?.at, now })]));
   }
 
   sortMenu(t) {
@@ -117,7 +128,8 @@ export default class AgentList extends View {
   }
 
   row(agent, { title, kids, colors, now }, t) {
-    const when = this.since(agent);
+    const doing = this.doing.get(agent.address) ?? null;
+    const when = doing?.at ?? this.since(agent);
     const hovered = this.hovered === agent.address;
     const aside = [
       ...(kids.length > 0 ? [this.fold(agent, kids, t)] : []),
@@ -132,7 +144,8 @@ export default class AgentList extends View {
         chip: statusChip(agent.status, t),
         aside,
         time: !hovered && when > 0 ? shortAgo(when, now) : null,
-        title,
+        timeColor: doing ? t[STEP_TONE[doing.tone]] : null,
+        title: doing?.line ?? title,
         selected: agent.focused,
       },
       t,
