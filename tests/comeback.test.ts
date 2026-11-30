@@ -2,7 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { ALLOWED as MOVE_TAB } from "../mods/move-tab/logic.js";
 import {
   ALLOWED,
+  armOffered,
+  AUTO_GAP_MS,
+  autoArmed,
   autoCandidate,
+  dueStops,
+  keepStops,
+  stillStopped,
+  stoppedNow,
   decodeNote,
   encodeNote,
   judge,
@@ -247,5 +254,47 @@ describe("the window", () => {
   test("a pass's record keeps what it did and no notification yet", () => {
     const outcome = { resumed: ["app / 1"], failed: [], skipped: [{ where: "web / 2", reason: "its folder is gone" }] };
     expect(passRecord(outcome, false, 42)).toEqual({ at: 42, manual: false, ...outcome, notified: null });
+  });
+});
+
+describe("stops", () => {
+  test("a stop is a change into idle or done from anything else, never a first sight or done turning idle", () => {
+    expect(stoppedNow("working", "idle")).toBe(true);
+    expect(stoppedNow("blocked", "done")).toBe(true);
+    expect(stoppedNow(undefined, "idle")).toBe(false);
+    expect(stoppedNow("done", "idle")).toBe(false);
+    expect(stoppedNow("idle", "working")).toBe(false);
+  });
+
+  test("a stop stays while its Claude is listed and stopped", () => {
+    const stops = { t1: { kind: "limit" }, t2: { kind: "provider" }, t3: { kind: "provider" } };
+    expect(keepStops(stops, [{ address: "t1", status: "idle" }, { address: "t2", status: "working" }])).toEqual({ t1: { kind: "limit" } });
+    expect(keepStops(stops, [{ address: "t1", status: "idle" }, { address: "t2", status: "done" }, { address: "t3", status: "idle" }])).toBe(stops);
+  });
+
+  test("a click arms every stop not armed yet, and an armed stop is due at its time", () => {
+    const stops = { t1: { until: 10, armed: false }, t2: { until: 50, armed: true } };
+    const armed = armOffered(stops);
+    expect(armed).toEqual({ t1: { until: 10, armed: true }, t2: { until: 50, armed: true } });
+    expect(armOffered(armed)).toBe(armed);
+    expect(dueStops(armed, 20)).toEqual(["t1"]);
+    expect(dueStops(stops, 60)).toEqual(["t2"]);
+  });
+
+  test("a stop still holds while the terminal is live, stopped, and its last error is the one recorded", () => {
+    const info = { state: "live", status: { state: "idle" } };
+    expect(stillStopped({ at: 5 }, info, { at: 5 })).toBe(true);
+    expect(stillStopped({ at: 5 }, { ...info, status: { state: "working" } }, { at: 5 })).toBe(false);
+    expect(stillStopped({ at: 5 }, { ...info, state: "dead" }, { at: 5 })).toBe(false);
+    expect(stillStopped({ at: 5 }, info, { at: 9 })).toBe(false);
+    expect(stillStopped({ at: 5 }, info, null)).toBe(false);
+  });
+
+  test("only the exact label arms a stop, and a provider error not again within the gap", () => {
+    const labeled = { labels: { continue: "auto" } };
+    expect(autoArmed(labeled, "limit", 0, 1000)).toBe(true);
+    expect(autoArmed({ labels: { continue: "yes" } }, "limit", 0, 1000)).toBe(false);
+    expect(autoArmed(labeled, "provider", 1000, 1000 + AUTO_GAP_MS - 1)).toBe(false);
+    expect(autoArmed(labeled, "provider", 1000, 1000 + AUTO_GAP_MS)).toBe(true);
   });
 });

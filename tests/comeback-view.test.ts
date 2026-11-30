@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeNote, encodeNote } from "../mods/comeback/logic.js";
 import { herdr, makeCx } from "./app-mocks";
-import { removeTempDirs, tempDir } from "./helpers";
+import { removeTempDirs, repo, tempDir } from "./helpers";
 
 const { default: Comeback } = await import("../mods/comeback/main.js");
 
@@ -28,6 +28,7 @@ let labelFails = false;
 let startOf: Record<string, string> = {};
 let dead = new Set<string>();
 let windowNow: { active: boolean; visible: boolean } | null = { active: true, visible: true };
+let sendFails = false;
 
 function session(pid: number, data: Record<string, unknown>) {
   mkdirSync(join(home, ".claude/sessions"), { recursive: true });
@@ -59,6 +60,7 @@ function respond(command: string, args: string[]) {
     }
     return ok("{}");
   }
+  if (command === "hc" && args[0] === "send" && sendFails) return { code: 1, stdout: "", stderr: "terminal t9 is busy" };
   if (command === "hc" && args[0] === "send") {
     const address = args[1] as string;
     if (!(address in stuck) && terminal[address]) terminal[address].foreground = { pid: 900, argv: ["claude", "--resume", "abc-1"] };
@@ -81,6 +83,10 @@ function respond(command: string, args: string[]) {
     return ok(`${START}                  ${(owner && ages[owner]) || "00:30"}\n`);
   }
   if (command === "sysctl") return ok(BOOT);
+  if (command === "tail") {
+    if (!existsSync(args[2] as string)) return { code: 1, stdout: "", stderr: "No such file" };
+    return ok(`${readFileSync(args[2] as string, "utf8").trimEnd().split("\n").slice(-Number(args[1])).join("\n")}\n`);
+  }
   return ok("");
 }
 
@@ -102,6 +108,7 @@ beforeEach(() => {
   startOf = {};
   dead = new Set();
   windowNow = { active: true, visible: true };
+  sendFails = false;
   Object.assign(herdr, {
     window: () => windowNow,
     shared: (key: string) => sharedState[key],
@@ -444,5 +451,174 @@ describe("while Herdr checks the mod", () => {
       delete herdr.checking;
     }
     expect(started).toBe(0);
+  });
+});
+
+describe("a Claude stopped by its limit or a provider error", () => {
+  const SESSION = "abc-1";
+  const stops = () => (sharedState["claude.stops"] ?? {}) as Record<string, Record<string, unknown>>;
+  const tails = () => calls.filter((call) => call[0] === "tail");
+  const sends = () => calls.filter((call) => call[0] === "hc" && call[1] === "send");
+  const transcript = () => join(home, ".claude/projects", "-w-app", `${SESSION}.jsonl`);
+
+  function stoppedClaude(fixture: string, labels: Record<string, string> = {}) {
+    const note = { v: 1, agent: "claude", session: SESSION, cwd: "/w/app", args: [], boot: "1793622627", shell: { pid: 100, start: START }, at: 1 };
+    terminal.t9 = { pid: 100, foreground: { pid: 200, argv: ["claude"] }, status: { app: "claude-code", state: "working" }, labels: { where: "app › login", comeback: encodeNote(note), ...labels } };
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 1, status: "working" }];
+    mkdirSync(join(home, ".claude/projects", "-w-app"), { recursive: true });
+    writeFileSync(transcript(), readFileSync(join(repo, "tests/fixtures/claude-stop", `${fixture}.jsonl`), "utf8"));
+  }
+
+  function stopNow(status = "idle") {
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 2, status }];
+    terminal.t9.status = { app: "claude-code", state: status };
+  }
+
+  function limitIn(ms: number) {
+    const entry = { type: "assistant", error: "rate_limit", isApiErrorMessage: true, message: { content: [{ type: "text", text: "You've hit your limit" }] }, quotaLimits: { resetsAt: Math.floor((Date.now() + ms) / 1000) }, timestamp: new Date().toISOString() };
+    appendFileSync(transcript(), `${JSON.stringify(entry)}\n`);
+  }
+
+  test("is read once, when it turns idle, and offered in one toast that runs Comeback's continue", async () => {
+    stoppedClaude("limit");
+    const view = newView();
+    await view.stops(cx);
+    expect(tails()).toEqual([]);
+    stopNow();
+    await view.stops(cx);
+    expect(tails()).toEqual([["tail", "-n", "5", transcript()]]);
+    expect(notices).toEqual([{ title: "Claude hit its limit", body: expect.stringMatching(/^app › login · resets .+\. Click to continue\.$/), level: "warning", action: { name: "comeback.continue" } }]);
+    expect(stops().t9).toMatchObject({ kind: "limit", until: 1795539600000, armed: false, where: "app › login" });
+    await view.stops(cx);
+    expect(tails()).toHaveLength(1);
+    expect(notices).toHaveLength(1);
+  });
+
+  test("nothing is read for a Claude first seen idle, or one that turns idle with no error last", async () => {
+    stoppedClaude("continued");
+    stopNow();
+    const view = newView();
+    await view.stops(cx);
+    expect(tails()).toEqual([]);
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 3, status: "working" }];
+    await view.stops(cx);
+    stopNow("done");
+    await view.stops(cx);
+    expect(tails()).toHaveLength(1);
+    expect(stops()).toEqual({});
+    expect(notices).toEqual([]);
+  });
+
+  test("a click arms the offered stop, and at its time Comeback types continue", async () => {
+    stoppedClaude("limit");
+    limitIn(60 * 60 * 1000);
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    await view.arm(cx);
+    expect(stops().t9?.armed).toBe(true);
+    expect(sends()).toEqual([]);
+    stops().t9.until = Date.now() - 1;
+    await view.stops(cx);
+    expect(sends()).toEqual([["hc", "send", "--json", "--if", "idle", "--", "t9", "continue"]]);
+    expect(stops()).toEqual({});
+  });
+
+  test("a provider error continues as soon as it is clicked, and a done Claude is typed into without --if", async () => {
+    stoppedClaude("asleep");
+    const view = newView();
+    await view.stops(cx);
+    stopNow("done");
+    await view.stops(cx);
+    expect(notices[0]).toMatchObject({ title: "Claude stopped on a provider error", body: "app › login · provider error. Click to continue." });
+    await view.arm(cx);
+    expect(sends()).toEqual([["hc", "send", "--json", "--", "t9", "continue"]]);
+  });
+
+  test("gives up when the person already continued, or the Claude works again", async () => {
+    stoppedClaude("asleep");
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    appendFileSync(transcript(), '{"type":"user","message":{"content":"continue"},"timestamp":"2026-11-30T10:00:00Z"}\n');
+    await view.arm(cx);
+    expect(sends()).toEqual([]);
+    expect(stops()).toEqual({});
+
+    stoppedClaude("asleep");
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(Object.keys(stops())).toEqual(["t9"]);
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 4, status: "working" }];
+    await view.stops(cx);
+    expect(stops()).toEqual({});
+  });
+
+  test("the label continue=auto arms it without a click, and the toast says so", async () => {
+    stoppedClaude("limit", { continue: "auto" });
+    limitIn(60 * 60 * 1000);
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(stops().t9?.armed).toBe(true);
+    expect(notices[0]?.action).toBeUndefined();
+    expect(String(notices[0]?.body)).toMatch(/It continues at .+ on its own\.$/);
+  });
+
+  test("only the exact label arms it", async () => {
+    stoppedClaude("limit", { continue: "auto; rm -rf ~" });
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(stops().t9?.armed).toBe(false);
+  });
+
+  test("an auto provider continue isn't armed again within ten minutes, so a down provider can't loop", async () => {
+    stoppedClaude("asleep", { continue: "auto" });
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(sends()).toHaveLength(1);
+    agentsNow = [{ address: "t9", app: "claude-code", seq: 5, status: "working" }];
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(stops().t9?.armed).toBe(false);
+    expect(sends()).toHaveLength(1);
+  });
+
+  test("a send that fails is tried three times, then said in an error toast", async () => {
+    stoppedClaude("asleep");
+    sendFails = true;
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    await view.arm(cx);
+    expect(stops().t9?.tries).toBe(1);
+    await view.stops(cx);
+    await view.stops(cx);
+    expect(sends()).toHaveLength(3);
+    expect(stops()).toEqual({});
+    expect(notices.at(-1)).toEqual({ title: "Couldn't continue Claude", body: "app › login: terminal t9 is busy", level: "error" });
+  });
+
+  test("a toast waits until the person looks at the window", async () => {
+    stoppedClaude("asleep");
+    windowNow = { active: false, visible: true };
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(notices).toEqual([]);
+    windowNow = { active: true, visible: true };
+    view.deliver(Date.now());
+    expect(notices[0]?.title).toBe("Claude stopped on a provider error");
   });
 });

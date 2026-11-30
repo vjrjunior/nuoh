@@ -8,6 +8,7 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 | `agent-title.js` | `cleanTitle` (strips the marks an agent puts before its title), `tellingTitle` (turns away a path or `user@host`), `agentTitle` (a pane's name, a named tab, a telling live title, then the program) | Agents list, pane header |
 | `checkouts.js` | `parseWorktrees` (`git worktree list --porcelain`, the main checkout first), `checkoutOf` (the checkout a folder is in), `placeOf` (where a space is now) | Spaces tree, Move tab |
 | `claude.js` | a Claude Code session: `OPTIONS` worth keeping, `LOADS_CODE` (options that load code), `parseSession` (`~/.claude/sessions/<pid>.json`), `keepOptions`, `quote`, `resumeCommand`, `isShell` | Move tab, Comeback |
+| `claude-stop.js` | a Claude stopped by its usage limit or a provider error: `lastError` (the transcript's last conversation entry, when it is an API error), `classify` and `resetFrom` (the kind and when it can continue), `projectSlug` and `transcriptFile` (where a session's transcript is), `clock`, `stopLine` and `stopNotice` (how it reads), `STOPS_KEY` | Comeback, Agents list |
 | `layout-tree.js` | `findNode`, `sidebarPx`, `isNarrow` (the sidebar under 160px) | Agents list, rail, Spaces tree, top bar |
 | `open-markdown.js` | `openMarkdown(file, { pane })`: writes `markdown.request` and runs `nuoh-markdown.show` when the focused tab shows a viewer and no other pane of it is zoomed, else splits a viewer right of the pane | Files, Markdown viewer and picker, Workflows |
 | `paths.js` | `nameOf` (a path's last part), `folderOf`, `shortFolder` and `expandHome` (`~` for the home folder, both ways), `MARKDOWN_FILE` | Files, Markdown viewer, pane header, Spaces tree, Move tab, Comeback, Workflows, the Workflow worker, `claude.js`, `workflow.js`, `scripts/` |
@@ -29,4 +30,4 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` test these modules.
+`tests/lib.test.ts` (with `agent-since.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` test these modules.

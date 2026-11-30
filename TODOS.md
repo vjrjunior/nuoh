@@ -238,18 +238,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Offer to continue a Claude stopped by its usage limit or a provider error
-
-**What:** When a Claude turns idle or done, read its screen once. On a usage-limit message, mark the agent as out of quota until the time it gives and offer `Continue at <time>` in a toast; on `Overloaded` or `API Error`, the same offer as a provider error. With the click, or a label the person put on the terminal, the mod types `continue` at that time. Nothing is sent otherwise.
-
-**Why:** A Claude that hit its limit at night sits idle until someone looks, and none of this repo's mods notice.
-
-**Context:** `hc read <t>` only on the change of state, and `hc send --if idle` to type at the time (`hc --help`). The messages' exact text needs a recorded screen for the tests. The reason could fill the second line of the item above.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** A recorded screen of each message
-
 ### Copy a Claude's session, or fork it, from the terminal menu
 
 **What:** In a Claude's right-click menu, `Copy session ID`, `Copy resume command` (`cd <folder> && claude --resume <id>` with its options) and `Fork into new tab` (`--fork-session` in a new tab, in the same folder).

@@ -30,6 +30,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.
+- A Claude stopped by its usage limit or a provider error gets a toast that types `continue` there when the limit resets ([recipe](mods/comeback/RECIPE.md)).
 - **Workflows** ([recipe](mods/workflows/RECIPE.md)) draws and runs graphs of agent, command, condition, approval and output steps, started by hand or by a trigger.
 
 ## Keys

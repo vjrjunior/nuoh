@@ -139,3 +139,37 @@ export function looking(win) {
 export function passRecord({ resumed, failed, skipped }, manual, at) {
   return { at, manual, resumed, failed, skipped, notified: null };
 }
+
+export const CONTINUE_TRIES = 3;
+export const AUTO_GAP_MS = 10 * 60000;
+const STOPPED = new Set(["idle", "done"]);
+
+export function stoppedNow(before, now) {
+  return before !== undefined && STOPPED.has(now) && !STOPPED.has(before);
+}
+
+export function keepStops(stops, agents) {
+  const stopped = new Set(agents.filter((agent) => STOPPED.has(agent.status)).map((agent) => agent.address));
+  const next = Object.fromEntries(Object.entries(stops ?? {}).filter(([address]) => stopped.has(address)));
+  return Object.keys(next).length === Object.keys(stops ?? {}).length ? (stops ?? {}) : next;
+}
+
+export function armOffered(stops) {
+  const waiting = Object.entries(stops ?? {}).filter(([, stop]) => !stop.armed);
+  if (!waiting.length) return stops ?? {};
+  return { ...stops, ...Object.fromEntries(waiting.map(([address, stop]) => [address, { ...stop, armed: true }])) };
+}
+
+export function dueStops(stops, now) {
+  return Object.entries(stops ?? {})
+    .filter(([, stop]) => stop.armed && (stop.until ?? 0) <= now)
+    .map(([address]) => address);
+}
+
+export function stillStopped(stop, info, last) {
+  return info?.state === "live" && STOPPED.has(info.status?.state) && last != null && last.at === stop.at;
+}
+
+export function autoArmed(info, kind, lastAuto, now) {
+  return info?.labels?.continue === "auto" && !(kind === "provider" && now - (lastAuto ?? 0) < AUTO_GAP_MS);
+}

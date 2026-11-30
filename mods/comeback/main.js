@@ -2,12 +2,18 @@ import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, terminals, exec, home, readTextFile, notify, nextCommand, shared, setShared, checking, window } from "herdr";
 import { parseSession, resumeCommand } from "../../lib/claude.js";
+import { STOPS_KEY, TAIL_LINES, classify, lastError, stopNotice, transcriptFile } from "../../lib/claude-stop.js";
 import {
+  armOffered,
+  autoArmed,
   autoCandidate,
+  CONTINUE_TRIES,
   decodeNote,
+  dueStops,
   encodeNote,
   judge,
   keepArgs,
+  keepStops,
   lastLine,
   looking,
   markTried,
@@ -15,6 +21,8 @@ import {
   parseProcess,
   passRecord,
   planPass,
+  stillStopped,
+  stoppedNow,
   summary,
   triedNow,
 } from "./logic.js";
@@ -30,6 +38,7 @@ const LEASE_KEY = "comeback.pass";
 const LAST_KEY = "comeback.last";
 const HOLD_EVERY = 2000;
 const HOLD_MAX = 12 * 60 * 60 * 1000;
+const COMEBACK = { name: "comeback" };
 
 const local = (address) => typeof address === "string" && !address.includes("/");
 const sameNote = (a, b) =>
@@ -52,12 +61,22 @@ export default class Comeback extends View {
     this.boot = null;
     this.held = [];
     this.holding = false;
+    this.statuses = {};
+    this.autoSent = {};
+    this.stopping = false;
     if (checking()) return;
-    cx.timer.every(CHECK, (cx) => cx.spawn(async (cx) => this.check(cx)));
+    cx.timer.every(CHECK, (cx) =>
+      cx.spawn(async (cx) => {
+        await this.check(cx);
+        await this.stops(cx);
+      }),
+    );
     cx.spawn(async (cx) => this.startup(cx));
     cx.spawn(async (cx) => {
       for (;;) {
-        if ((await nextCommand()) === "resume") await this.pass(cx, true);
+        const command = await nextCommand();
+        if (command === "resume") await this.pass(cx, true);
+        else if (command === "continue") await this.arm(cx);
       }
     });
   }
@@ -198,14 +217,125 @@ export default class Comeback extends View {
     }
   }
 
-  async transcriptOk(session) {
+  async transcriptOf(session) {
     const root = `${home()}/.claude/projects`;
     try {
       for (const project of await fs.readdir(root)) {
-        if (await fs.exists(`${root}/${project}/${session}.jsonl`)) return true;
+        if (await fs.exists(`${root}/${project}/${session}.jsonl`)) return `${root}/${project}/${session}.jsonl`;
       }
     } catch {}
-    return false;
+    return null;
+  }
+
+  async transcriptOk(session) {
+    return (await this.transcriptOf(session)) != null;
+  }
+
+  async tail(file) {
+    if (!file) return null;
+    try {
+      const result = await exec("tail", ["-n", String(TAIL_LINES), file]);
+      return result.code === 0 ? result.stdout : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async lastStop(file, now) {
+    return classify(lastError(await this.tail(file)), now);
+  }
+
+  async readStop(address, now) {
+    const note = decodeNote((terminals() ?? []).find((terminal) => terminal.address === address)?.labels?.comeback);
+    if (!note) return null;
+    let file = transcriptFile(home(), note.cwd, note.session);
+    let tail = await this.tail(file);
+    if (tail == null) {
+      file = await this.transcriptOf(note.session);
+      tail = await this.tail(file);
+    }
+    const stop = classify(lastError(tail), now);
+    if (!stop) return null;
+    const info = await this.hc(["get", address, "--json"]);
+    if (!info) return null;
+    const armed = autoArmed(info, stop.kind, this.autoSent[address], now);
+    return { address, where: info.labels?.where ?? address, kind: stop.kind, at: stop.at, until: stop.until, text: stop.text, file, armed, tries: 0 };
+  }
+
+  async stops(cx) {
+    if (this.stopping) return;
+    this.stopping = true;
+    try {
+      const now = Date.now();
+      const listed = (agents() ?? []).filter((agent) => agent.app === "claude-code" && local(agent.address));
+      const found = [];
+      for (const agent of listed) {
+        const before = this.statuses[agent.address];
+        this.statuses[agent.address] = agent.status;
+        if (!stoppedNow(before, agent.status)) continue;
+        const stop = await this.readStop(agent.address, now);
+        if (stop) found.push(stop);
+      }
+      const held = shared(STOPS_KEY) ?? {};
+      let next = keepStops(held, listed);
+      if (found.length) {
+        next = { ...next, ...Object.fromEntries(found.map((stop) => [stop.address, stop])) };
+        this.tell(cx, found, now);
+      }
+      if (JSON.stringify(next) !== JSON.stringify(held)) setShared(STOPS_KEY, next);
+      await this.continueDue(now);
+    } finally {
+      this.stopping = false;
+    }
+  }
+
+  tell(cx, found, now) {
+    const notice = stopNotice(found, now);
+    if (!notice) return;
+    const shown = { title: notice.title, body: notice.body, level: notice.level, ...(notice.auto ? {} : { action: { name: `${COMEBACK.name}.continue` } }) };
+    if (looking(window())) notify(shown);
+    else this.hold(cx, shown, now);
+  }
+
+  async arm() {
+    const held = shared(STOPS_KEY) ?? {};
+    const next = armOffered(held);
+    if (next !== held) setShared(STOPS_KEY, next);
+    await this.continueDue(Date.now());
+  }
+
+  async continueDue(now) {
+    const held = shared(STOPS_KEY) ?? {};
+    const due = dueStops(held, now);
+    if (!due.length || this.passing || !this.lease()) return;
+    try {
+      const next = { ...held };
+      for (const address of due) {
+        const stop = next[address];
+        const info = await this.hc(["get", address, "--json"]);
+        if (!stillStopped(stop, info, await this.lastStop(stop.file, now))) {
+          delete next[address];
+          continue;
+        }
+        const idle = info.status?.state === "idle";
+        const sent = await exec("hc", ["send", "--json", ...(idle ? ["--if", "idle"] : []), "--", address, "continue"]).catch((error) => ({ code: 1, stderr: String(error?.message ?? error) }));
+        if (sent.code === 0) {
+          delete next[address];
+          if (stop.kind === "provider") this.autoSent[address] = now;
+          continue;
+        }
+        const tries = (stop.tries ?? 0) + 1;
+        if (tries < CONTINUE_TRIES) {
+          next[address] = { ...stop, tries };
+          continue;
+        }
+        delete next[address];
+        notify({ title: "Couldn't continue Claude", body: `${stop.where}: ${String(sent.stderr || sent.stdout || "hc send failed").trim().split("\n").pop()}`, level: "error" });
+      }
+      setShared(STOPS_KEY, next);
+    } finally {
+      this.release();
+    }
   }
 
   async openSessions() {

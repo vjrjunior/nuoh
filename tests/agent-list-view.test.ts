@@ -342,3 +342,19 @@ describe("what an agent is doing", () => {
     expect(timeOf(byKey(draw(start()), "ag-a"), "16m")).toEqual([["t.blocked"]]);
   });
 });
+
+describe("a Claude that stopped", () => {
+  test("its second line says the limit and when it resets, or the provider error, in blocked", () => {
+    const reset = new Date(2030, 0, 1, 14, 0).getTime();
+    setSystemTime(new Date(2030, 0, 1, 9, 0));
+    app.agents = [agent("a", "idle"), agent("b", "done"), agent("c", "working")];
+    app.shared["claude.stops"] = { a: { kind: "limit", until: reset }, b: { kind: "provider", until: 0 }, c: { kind: "provider", until: 0 } };
+    const root = draw(start());
+    const line = (key: string) => walk(byKey(root, key)).find((node) => own(node, "truncate").length > 0 && node.texts.length > 0 && node === walk(byKey(root, key)).filter((one) => own(one, "truncate").length > 0).at(-1)) as Node;
+    expect(texts(byKey(root, "ag-a")).at(-1)).toBe("Limit · resets 2pm");
+    expect(own(line("ag-a"), "text_color")).toEqual([["t.blocked"]]);
+    expect(texts(byKey(root, "ag-b")).at(-1)).toBe("Provider error");
+    expect(texts(byKey(root, "ag-c")).at(-1)).toBe("lane status panel");
+    setSystemTime();
+  });
+});

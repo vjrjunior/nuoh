@@ -7,6 +7,7 @@ import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
 import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { shortAgo } from "../../lib/time.js";
+import { STOPS_KEY, stopLine } from "../../lib/claude-stop.js";
 import { mostUrgent } from "../../lib/urgency.js";
 import { SORTS, SORT_KEY, activity, arrange, crowdedTabs, kidStatus, loadSteps, machineOf, needsYou, saveSteps, sortOf, stepOf, trackSteps } from "./logic.js";
 
@@ -129,6 +130,7 @@ export default class AgentList extends View {
 
   row(agent, { title, kids, colors, now }, t) {
     const doing = this.doing.get(agent.address) ?? null;
+    const stopped = !doing && (agent.status === "idle" || agent.status === "done") ? stopLine((shared(STOPS_KEY) ?? {})[agent.address], now) : null;
     const when = doing?.at ?? this.since(agent);
     const hovered = this.hovered === agent.address;
     const aside = [
@@ -145,7 +147,8 @@ export default class AgentList extends View {
         aside,
         time: !hovered && when > 0 ? shortAgo(when, now) : null,
         timeColor: doing ? t[STEP_TONE[doing.tone]] : null,
-        title: doing?.line ?? title,
+        title: doing?.line ?? stopped ?? title,
+        titleColor: stopped ? t.blocked : null,
         selected: agent.focused,
       },
       t,

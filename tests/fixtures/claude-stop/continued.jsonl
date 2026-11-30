@@ -1,0 +1,4 @@
+{"type":"user","message":{"role":"user","content":"Fix the login form"},"timestamp":"2026-11-18T20:10:02.110Z"}
+{"type":"assistant","error":"server_error","isApiErrorMessage":true,"message":{"role":"assistant","content":[{"type":"text","text":"API Error: The response stopped arriving. The response above may be incomplete."}]},"timestamp":"2026-11-25T00:52:28.084Z"}
+{"type":"user","message":{"role":"user","content":"continue"},"timestamp":"2026-11-25T00:55:01.000Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Picking up where I stopped."}]},"timestamp":"2026-11-25T00:55:09.000Z"}

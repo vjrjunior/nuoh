@@ -1,0 +1,3 @@
+{"type":"user","message":{"role":"user","content":"Fix the login form"},"timestamp":"2026-11-18T20:10:02.110Z"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Reading the form."}]},"timestamp":"2026-11-18T20:12:40.501Z"}
+{"type":"assistant","error":"rate_limit","isApiErrorMessage":true,"message":{"role":"assistant","content":[{"type":"text","text":"You've hit your Fable limit · resets Nov 24 at 2pm (America/Sao_Paulo)"}]},"timestamp":"2026-11-18T20:16:32.955Z"}
