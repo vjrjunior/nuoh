@@ -16,7 +16,7 @@ If one is missing, say which and stop: installing Herdr or Bun is the person's c
 
 ## 2. Tell the person what it runs
 
-Before installing, tell them this, as Herdr's guide asks. Mods are trusted code that runs with their permissions. None reaches the network, except Git Graph through git.
+Before installing, tell them this, as Herdr's guide asks. Mods are trusted code that runs with their permissions. Three parts touch the network: Git Graph through git, a workflow's Comment step through `gh api` (and an extra's comment target, as its own command does), and the webhook listener, which takes connections from this computer only.
 
 | Part | Runs | Reads outside its folder |
 |---|---|---|
@@ -30,9 +30,9 @@ Before installing, tell them this, as Herdr's guide asks. Mods are trusted code 
 | Git Graph (adopted whole, its license in its folder) | `git` in the focused repository and in the folders open in other panes, also on other machines; `find` for the repositories up to 5 folders below a folder that isn't one, never from the home folder or above | those folders |
 | Copies of Herdr's `menu`, `tabs` and `palette` | what Herdr's own run: the menu runs `git rev-parse` | nothing more |
 | `nuoh-sync` | `bun scripts/layout.ts apply` in the clone after a Herdr update, for at most 120 s | the clone and the local config |
-| Workflows view | `bun scripts/workflow.ts` in the clone (`paths`, `sources` every minute, `templates`, `new`, `version`, `versions`, `move`, `folder`, `trust`, and `run` with `--from` or `--only`, `approve`, `reject`, `stop`, `resume`, `retry` when the person asks) | `~/.config/vjr-herdr/workflows/` and its folders, which it watches and writes when the person changes a workflow on the canvas, the `.nuoh/workflows/` of the repositories its spaces are in (`git rev-parse` there), and their versions in `~/.local/state/vjr-herdr/workflow-versions/`, and the runs in `~/.local/state/vjr-herdr/workflows/`, which it watches |
+| Workflows view | `bun scripts/workflow.ts` in the clone (`paths`, `sources --json` every minute, `templates`, `new`, `version`, `versions`, `move`, `folder`, `trust`, and `run` with `--from`, `--only` or `--trigger`, `approve`, `reject`, `stop`, `resume`, `retry`, `cleanup` when the person asks) | `~/.config/vjr-herdr/workflows/` and its folders, which it watches and writes when the person changes a workflow on the canvas, the `.nuoh/workflows/` of the repositories its spaces are in (`git rev-parse` there), and their versions in `~/.local/state/vjr-herdr/workflow-versions/`, and the runs in `~/.local/state/vjr-herdr/workflows/`, which it watches |
 | A workflow's runner, started by Run | `hc run`, `hc send`, `hc wait`, `hc read`, `hc get`, `herdr-app do tab.rename`, `git` and `herdr-app do space.new`/`space.close` for a workflow with a worktree per run, the agents and commands the person's workflow file names, `gh api` for a Comment step on GitHub (it reaches GitHub), and an extra's comment target | the workflow file and its run's folder; a Write file step writes the file in the home folder its workflow names; a step that gives an image keeps a copy in `~/.config/herdr-app/data/nuoh-workflows/<run>/` for the canvas's thumbnail; a worktree per run is made in Herdr's worktrees folder, and `workflow cleanup` removes it only when nothing would be lost |
-| Workflow worker | `bun scripts/workflow.ts` in the clone (`paths`, and `run --trigger` when a workflow's trigger fires), `hc run` and `hc kill` for the webhook listener | the workflow files and each run's `notices.json`, which it watches, and the folders the person's file triggers name |
+| Workflow worker | `bun scripts/workflow.ts` in the clone (`paths`, `sources --json` every minute, and `run --trigger` when a workflow's trigger fires), `hc run` and `hc kill` for the webhook listener | the workflow files and each run's `notices.json`, which it watches, and the folders the person's file triggers name |
 | Webhook listener, while a workflow has a webhook | `bun scripts/workflow.ts listen`, which listens on `127.0.0.1` (port 7781 unless the local config says) and starts a run for each POST with the workflow's secret | the workflow files |
 
 The rail, the top bar, the Agents list, the pane header and the kit's gallery run nothing and read no files: they use Herdr's live data and commands.
@@ -42,9 +42,11 @@ Git Graph reaches the network only through git, when the person asks for Fetch, 
 The install writes only:
 - `~/.config/herdr-app/themes/vjr.json`, and `~/.config/ghostty/themes/VJR` when Ghostty's config folder exists;
 - `~/.config/herdr-app/layouts/nuoh.json` and `nuoh.svg`, and 17 mods named `mods/nuoh-*`;
-- the `layout:nuoh` section of `~/.config/herdr-app/keys.json`;
+- the `layout:nuoh` and `mod:nuoh-workflows` sections of `~/.config/herdr-app/keys.json`;
 - the `workflow` entry of `~/.config/herdr-app/programs.json`, only when the file has none, so Herdr names a workflow's run "Workflow";
-- its own records, backups and log in `~/.local/state/vjr-herdr/`.
+- `~/.config/vjr-herdr/workflows/`, empty, the first time the Workflows view or worker starts, for the person's workflows;
+- the thumbnails of the images workflow steps give, in `~/.config/herdr-app/data/nuoh-workflows/`;
+- its own records, backups and log in `~/.local/state/vjr-herdr/`, and the workflows' runs, versions and trusted files there.
 
 `apply-layout` refuses to overwrite a layout or mod it did not create, and `install-theme` backs up a theme file it did not create before replacing it.
 
@@ -90,4 +92,4 @@ bun run uninstall-layout    # removes the layout, its mods and its key section; 
 bun run uninstall-theme     # restores what was there before
 ```
 
-Then delete the clone and, if they exist, `~/.config/vjr-herdr/` and the thumbnails in `~/.config/herdr-app/data/nuoh-workflows/`.
+Both leave `~/.local/state/vjr-herdr/` behind: `layout.log`, the workflows' runs in `workflows/`, their versions in `workflow-versions/`, the trusted repository files in `workflow-trust.json` and the test panel's shots in `test-panel/`. Then delete the clone and, if they exist, `~/.local/state/vjr-herdr/`, `~/.config/vjr-herdr/` (the local config and the person's workflows) and the thumbnails in `~/.config/herdr-app/data/nuoh-workflows/`.
