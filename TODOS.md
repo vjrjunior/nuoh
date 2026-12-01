@@ -2,13 +2,13 @@
 
 ## Markdown
 
-### Open a Cmd-clicked Markdown path at its line
+### Jump to a heading from a Markdown link
 
-**What:** When a Cmd-clicked path carries a line (`NOTES.md:12`, `#L12`), scroll the Markdown viewer to the heading or paragraph that holds it.
+**What:** Make a link to `#a-heading`, in the same file or another (`plan.md#decisions`), scroll the viewer to that heading.
 
-**Why:** Agents point at a line of a plan, and the viewer opens at the top.
+**Why:** Plans link their own sections, and the viewer does nothing with an anchor.
 
-**Context:** Herdr gives `link.line` to `handleLink` in `mods/markdown/link.js`, which drops it. `TextView.markdown` has no way to scroll to a source offset; the body would have to be split at headings and scrolled with a `ScrollHandle`, or the line highlighted with `.highlight_range`.
+**Context:** `mods/markdown/main.js` draws the text as blocks split at headings (`markdownBlocks` in `logic.js`), so a heading is the start of a block: the anchor needs the heading's slug (GitHub's rules: lower case, spaces to `-`, punctuation dropped, `-1` for a repeat) and the same two-step `scroll_to_item` the line uses. `linkTarget` drops the `#` part today.
 
 **Effort:** S
 **Priority:** P3

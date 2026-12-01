@@ -3,7 +3,7 @@ import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since
 import { checkoutOf, parseWorktrees, placeOf } from "../lib/checkouts.js";
 import { isShell, parseSession, quote, resumeCommand } from "../lib/claude.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
-import { expandHome, folderOf, MARKDOWN_FILE, nameOf, shortFolder } from "../lib/paths.js";
+import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
 import { longAgo, shortAgo } from "../lib/time.js";
 import { mostUrgent, RANK } from "../lib/urgency.js";
 
@@ -152,6 +152,13 @@ describe("paths", () => {
     expect(folderOf("/NOTES.md")).toBe("/");
     expect(folderOf("a/b.ts")).toBe("a");
     expect(folderOf("b.ts")).toBe("");
+  });
+
+  test("an absolute path loses its . and .. parts and doubled slashes, and a relative one stays as it is", () => {
+    expect(normalPath("/w/app/./notes.md")).toBe("/w/app/notes.md");
+    expect(normalPath("/w/app/docs/../notes.md")).toBe("/w/app/notes.md");
+    expect(normalPath("/w//app/")).toBe("/w/app");
+    expect(normalPath("docs/./a.md")).toBe("docs/./a.md");
   });
 
   test("a folder under home starts with ~", () => {

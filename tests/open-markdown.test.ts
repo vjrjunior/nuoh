@@ -46,6 +46,27 @@ describe("opening a Markdown file", () => {
     expect(shared["markdown.request"]).toMatchObject({ file: "/w/b.md", tab: "t1" });
   });
 
+  test("a line goes with the file, to a new viewer's props or the shown viewer's request", () => {
+    openMarkdown("/w/a.md", { pane: "p1", line: 12 });
+    expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: "/w/a.md", line: 12 } }]);
+    list.push({ pane: "p3", tab: "t1", mod: "markdown" });
+    openMarkdown("/w/b.md", { pane: "p1", line: 7 });
+    expect(shared["markdown.request"]).toMatchObject({ file: "/w/b.md", line: 7 });
+  });
+
+  test("a path written with ./ or ../ goes as the plain path, so a viewer showing the file knows it", () => {
+    openMarkdown("/w/app/./notes.md", { pane: "p1", line: 40 });
+    expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: "/w/app/notes.md", line: 40 } }]);
+    list.push({ pane: "p3", tab: "t1", mod: "markdown" });
+    openMarkdown("/w/app/docs/../notes.md", { pane: "p1", line: 12 });
+    expect(shared["markdown.request"]).toMatchObject({ file: "/w/app/notes.md", line: 12 });
+  });
+
+  test("a line that isn't a positive whole number is left out", () => {
+    for (const line of [0, -3, 2.5, "12", null]) openMarkdown("/w/a.md", { pane: "p1", line });
+    for (const [, args] of ran) expect((args as { props: Record<string, unknown> }).props).toEqual({ file: "/w/a.md" });
+  });
+
   test("each request is told apart from the one before", () => {
     list.push({ pane: "p3", tab: "t1", mod: "markdown" });
     openMarkdown("/w/b.md");

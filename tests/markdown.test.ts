@@ -6,6 +6,7 @@ import {
   EXISTING,
   LOOKUP,
   linkTarget,
+  markdownBlocks,
   mentions,
   missingNames,
   onScreen,
@@ -15,7 +16,6 @@ import {
   pickerRows,
   REPO_MARKDOWN,
   sourceOf,
-  stripFrontMatter,
   where,
 } from "../mods/markdown/logic.js";
 import { MARKDOWN_FILE } from "../lib/paths.js";
@@ -24,26 +24,125 @@ import { removeTempDirs, tempDir } from "./helpers";
 const FILE = "/w/app/abc-1234/NOTES.md";
 
 describe("front matter", () => {
+  const shown = (text: string) => markdownBlocks(text).blocks;
+
   test("a YAML block at the top is hidden", () => {
-    expect(stripFrontMatter("---\ntitle: Plan\ntags: [a]\n---\n# Plan\n\nBody\n")).toBe("# Plan\n\nBody\n");
+    expect(shown("---\ntitle: Plan\ntags: [a]\n---\n# Plan\n\nBody\n")).toEqual([{ text: "# Plan\n\nBody\n", line: 5, heading: 1 }]);
   });
 
   test("a block closed with three dots is hidden too", () => {
-    expect(stripFrontMatter("---\ntitle: Plan\n...\nBody")).toBe("Body");
+    expect(shown("---\ntitle: Plan\n...\nBody")).toEqual([{ text: "Body", line: 4 }]);
   });
 
   test("a rule further down stays", () => {
     const text = "# Plan\n\n---\n\nMore";
-    expect(stripFrontMatter(text)).toBe(text);
+    expect(shown(text)).toEqual([{ text, line: 1, heading: 1 }]);
   });
 
   test("an unclosed block stays as it is", () => {
     const text = "---\ntitle: Plan\nBody";
-    expect(stripFrontMatter(text)).toBe(text);
+    expect(shown(text)).toEqual([{ text, line: 1 }]);
   });
 
   test("Windows line endings work", () => {
-    expect(stripFrontMatter("---\r\ntitle: Plan\r\n---\r\nBody")).toBe("Body");
+    expect(shown("---\r\ntitle: Plan\r\n---\r\nBody")).toEqual([{ text: "Body", line: 4 }]);
+  });
+});
+
+describe("blocks", () => {
+  const DOC = [
+    "---",
+    "title: Plan",
+    "---",
+    "# Plan",
+    "",
+    "Intro line",
+    "",
+    "## Steps",
+    "",
+    "First step",
+    "still the first",
+    "",
+    "Second step",
+    "",
+    "```sh",
+    "# not a heading",
+    "",
+    "echo done",
+    "```",
+    "",
+    "## Lists",
+    "- item",
+    "    more of it",
+    "",
+    "    an indented paragraph",
+    "",
+    "Last",
+  ].join("\n");
+  const texts = (line?: number) => markdownBlocks(DOC, line).blocks.map((block) => block.text.split("\n")[0]);
+  const marked = (line: number) => {
+    const { blocks, mark } = markdownBlocks(DOC, line);
+    return mark ? blocks[mark.index].text.slice(mark.start, mark.end) : null;
+  };
+
+  test("the text is split at its headings, front matter left out, and each block keeps the file's line it starts on", () => {
+    expect(markdownBlocks(DOC).blocks.map((block) => [block.line, block.text.split("\n")[0]])).toEqual([
+      [4, "# Plan"],
+      [8, "## Steps"],
+      [21, "## Lists"],
+    ]);
+    expect(markdownBlocks(DOC).mark).toBeNull();
+  });
+
+  test("a block that starts at a heading says its level, and one cut at a paragraph says none", () => {
+    expect(markdownBlocks(DOC, 13).blocks.map((block) => block.heading ?? null)).toEqual([1, 2, null, 2]);
+    expect(markdownBlocks("####### seven\n\n###### six").blocks.map((block) => block.heading ?? null)).toEqual([null, 6]);
+  });
+
+  test("a # inside a code fence is not a heading", () => {
+    expect(texts()).not.toContain("# not a heading");
+  });
+
+  test("a line marks its paragraph, whole, in its block", () => {
+    expect(marked(10)).toBe("First step\nstill the first");
+    expect(marked(11)).toBe("First step\nstill the first");
+    expect(marked(6)).toBe("Intro line");
+    expect(marked(8)).toBe("## Steps");
+  });
+
+  test("a paragraph further down its section starts a block of its own, so it can reach the top", () => {
+    expect(texts(13)).toEqual(["# Plan", "## Steps", "Second step", "## Lists"]);
+    expect(markdownBlocks(DOC, 13).mark).toEqual({ index: 2, start: 0, end: "Second step".length });
+    expect(markdownBlocks(DOC, 13).blocks[2].line).toBe(13);
+    expect(texts(10)).toEqual(["# Plan", "## Steps", "## Lists"]);
+  });
+
+  test("a line in a code fence marks the whole fence", () => {
+    expect(marked(16)).toBe("```sh\n# not a heading\n\necho done\n```");
+    expect(texts(17)).toContain("```sh");
+  });
+
+  test("an indented paragraph doesn't start a block, which would turn it into code", () => {
+    expect(marked(25)).toBe("    an indented paragraph");
+    expect(texts(25)).toEqual(["# Plan", "## Steps", "## Lists"]);
+  });
+
+  test("a blank line marks the next paragraph, and lines out of range the first or last", () => {
+    expect(marked(12)).toBe("Second step");
+    expect(marked(2)).toBe("# Plan");
+    expect(marked(999)).toBe("Last");
+  });
+
+  test("a file without headings is one block, and an empty one has none", () => {
+    expect(markdownBlocks("one\n\ntwo").blocks).toEqual([{ text: "one\n\ntwo", line: 1 }]);
+    expect(markdownBlocks("").blocks).toEqual([]);
+    expect(markdownBlocks("\n\n", 2).mark).toBeNull();
+  });
+
+  test("offsets count UTF-16 units, as the text view does", () => {
+    const { blocks, mark } = markdownBlocks("# Ação 🚀\n\nPrimeiro ✅", 3);
+    expect(mark).toEqual({ index: 0, start: 11, end: 21 });
+    expect(blocks[0].text.slice(11, 21)).toBe("Primeiro ✅");
   });
 });
 

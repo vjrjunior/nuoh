@@ -1,15 +1,19 @@
 import { View, div, image } from "gpui-kit";
-import { h_flex, TextView, v_flex } from "gpui-base";
+import { h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
 import { exec, home, nextCommand, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { ICON_SIZE, button, iconButton } from "../../kit/kit.js";
-import { REQUEST } from "../../lib/open-markdown.js";
+import { lineOf, REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
-import { linkTarget, stripFrontMatter } from "./logic.js";
+import { linkTarget, markdownBlocks } from "./logic.js";
 import { Picker } from "./picker.js";
 
 const EDITOR = { name: "Open", argv: ["open"] };
 const READING = { width: 760, text: 14 };
+const REVEAL_MS = 40;
+const GAP_ABOVE = { text: 10, heading: [28, 30, 23, 20, 18, 17] };
+
+const gapAbove = (block) => (block.heading ? GAP_ABOVE.heading[block.heading - 1] : GAP_ABOVE.text);
 
 function message(text, t) {
   return div().p(16).text_size(12).text_color(t.dim).child(text);
@@ -29,7 +33,8 @@ export default class Markdown extends View {
     this.dir = null;
     this.watching = null;
     this.file = null;
-    if (typeof file === "string" && file) this.show(file, cx);
+    this.scroll = ScrollHandle.new();
+    if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line));
     this.listen(cx);
   }
 
@@ -42,18 +47,25 @@ export default class Markdown extends View {
         const request = shared(REQUEST);
         if (!request?.file || request.at === this.taken) continue;
         this.taken = request.at;
-        if (request.file === this.file) continue;
+        const line = lineOf(request.line);
+        if (request.file === this.file) {
+          if (line) this.goTo(line, cx);
+          continue;
+        }
         if (this.file) this.history.push(this.file);
-        this.show(request.file, cx);
+        this.show(request.file, cx, line);
       }
     });
   }
 
-  show(file, cx) {
+  show(file, cx, line = null) {
     this.file = file;
-    this.text = null;
+    this.blocks = null;
     this.raw = undefined;
     this.missing = false;
+    this.line = line;
+    this.marked = Boolean(line);
+    this.revealing = Boolean(line);
     this.reload(cx);
     this.watch(folderOf(file), cx);
     cx.notify();
@@ -71,9 +83,44 @@ export default class Markdown extends View {
       if (ticket !== this.reads || text === this.raw) return;
       this.raw = text;
       this.missing = text == null;
-      this.text = text == null ? null : stripFrontMatter(text);
+      this.arrange();
+      if (this.revealing && this.blocks) {
+        this.revealing = false;
+        this.reveal(cx);
+      }
       cx.notify();
     });
+  }
+
+  arrange() {
+    const laid = this.raw == null ? null : markdownBlocks(this.raw, this.line);
+    this.blocks = laid?.blocks ?? null;
+    this.mark = laid?.mark ?? null;
+  }
+
+  goTo(line, cx) {
+    this.line = line;
+    this.marked = true;
+    this.arrange();
+    if (this.blocks) this.reveal(cx);
+    else this.revealing = true;
+    cx.notify();
+  }
+
+  reveal(cx) {
+    const index = this.mark?.index;
+    if (index == null) return;
+    this.scroll.scroll_to_item(this.blocks.length - 1);
+    cx.timer.after(REVEAL_MS, (cx) => {
+      this.scroll.scroll_to_item(index);
+      cx.notify();
+    });
+  }
+
+  unmark(cx) {
+    if (!this.marked) return;
+    this.marked = false;
+    cx.notify();
   }
 
   watch(dir, cx) {
@@ -152,22 +199,42 @@ export default class Markdown extends View {
             ),
           ),
       );
-    let body;
-    if (!file) body = message("No file to show", t);
-    else if (this.missing) body = message(`${nameOf(file)} is gone`, t);
-    else if (this.text == null) body = message("Loading…", t);
-    else
-      body = TextView.markdown(`md-${file}`, this.text)
-        .size_full()
-        .scrollable(true)
-        .selectable(true)
-        .on_link_click((url, cx) => this.follow(url, cx));
-    return v_flex()
-      .id("root")
-      .size_full()
-      .bg(t.background)
-      .text_color(t.foreground)
-      .child(head)
-      .child(h_flex().flex_1().min_h(0).justify_center().child(div().h_full().w_full().max_w(READING.width).px(24).py(16).text_size(READING.text).child(body)));
+    let note = null;
+    if (!file) note = "No file to show";
+    else if (this.missing) note = `${nameOf(file)} is gone`;
+    else if (this.blocks == null) note = "Loading…";
+    const body = note
+      ? h_flex().flex_1().min_h(0).justify_center().child(div().h_full().w_full().max_w(READING.width).px(24).py(16).child(message(note, t)))
+      : v_flex()
+          .id("md-blocks")
+          .flex_1()
+          .min_h(0)
+          .w_full()
+          .items_center()
+          .py(16)
+          .text_size(READING.text)
+          .overflow_y_scrollbar()
+          .track_scroll(this.scroll)
+          .on_mouse_down("left", (_event, cx) => this.unmark(cx))
+          .children(
+            this.blocks.map((block, index) =>
+              div()
+                .flex_none()
+                .w_full()
+                .max_w(READING.width)
+                .px(24)
+                .when(index > 0, (el) => el.pt(gapAbove(block)))
+                .child(this.block(file, block, index, t)),
+            ),
+          );
+    return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground).child(head).child(body);
+  }
+
+  block(file, block, index, t) {
+    const view = TextView.markdown(`md-${file}-${block.line}`, block.text)
+      .w_full()
+      .selectable(true)
+      .on_link_click((url, cx) => this.follow(url, cx));
+    return this.marked && this.mark?.index === index ? view.highlight_range(this.mark.start, this.mark.end, t.selection) : view;
   }
 }

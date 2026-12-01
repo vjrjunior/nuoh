@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { byKey, calls, click, find, flush, herdr, makeCx, type Node, svgs, texts, walk } from "./app-mocks";
+import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
 
 const { default: Markdown } = await import("../mods/markdown/main.js");
 const { handleLink } = await import("../mods/markdown/link.js");
@@ -82,10 +82,11 @@ describe("reading", () => {
     expect(svgs(head)).not.toContain("mods/kit/icons/file-text.svg");
   });
 
-  test("the text view scrolls and its text can be selected", async () => {
+  test("the blocks scroll together and each one's text can be selected", async () => {
     const { view } = await open();
-    const node = find(view.render(), (item) => item.texts.includes("# Draft autosave\n\nBody text")) as Node;
-    expect(node.calls).toContainEqual(["scrollable", [true]]);
+    const blocks = byKey(view.render(), "md-blocks");
+    expect(blocks.calls.map(([name]) => name)).toEqual(expect.arrayContaining(["overflow_y_scrollbar", "track_scroll"]));
+    const node = find(blocks, (item) => item.texts.includes("# Draft autosave\n\nBody text")) as Node;
     expect(node.calls).toContainEqual(["selectable", [true]]);
   });
 
@@ -338,8 +339,99 @@ describe("taking a file from another mod", () => {
 describe("reading in a column", () => {
   test("the text sits in a centered column at most 760 px wide, at 14 px", async () => {
     const { view } = await open();
-    const column = find(view.render(), (node) => node.calls.some(([name, args]) => name === "max_w" && args[0] === 760)) as Node;
-    expect(column.calls).toContainEqual(["text_size", [14]]);
+    const blocks = byKey(view.render(), "md-blocks");
+    expect(blocks.calls).toContainEqual(["text_size", [14]]);
+    expect(blocks.calls).toContainEqual(["items_center", []]);
+    expect(blocks.kids.every((child) => child.calls.some(([name, args]) => name === "max_w" && args[0] === 760))).toBe(true);
+  });
+});
+
+describe("opening at a line", () => {
+  const PLAN = ["# Plan", "", "Intro", "", "## Steps", "", "One", "", "Two", "still two", "", "## Later", "", "Three"].join("\n");
+  const marks = (view: { render(): Node }) => walk(view.render()).flatMap((node) => node.calls.filter(([name]) => name === "highlight_range").map(([, args]) => args));
+  const shownBlocks = (view: { render(): Node }) => byKey(view.render(), "md-blocks").kids.map((child) => texts(child)[0]?.split("\n")[0]);
+
+  beforeEach(() => {
+    files[FILE] = PLAN;
+  });
+
+  test("a line in the props scrolls its paragraph to the top and marks it with the selection color", async () => {
+    const { view, cx } = await open({ file: FILE, line: 10 });
+    expect(shownBlocks(view)).toEqual(["# Plan", "## Steps", "Two", "## Later"]);
+    expect(view.scroll.shown).toEqual([3]);
+    for (const after of cx.afters) after(cx);
+    expect(view.scroll.shown).toEqual([3, 2]);
+    expect(marks(view)).toEqual([[0, "Two\nstill two".length, "#505050"]]);
+  });
+
+  test("without a line it opens at the top, split only at its headings, with no mark", async () => {
+    const { view, cx } = await open({ file: FILE });
+    expect(shownBlocks(view)).toEqual(["# Plan", "## Steps", "## Later"]);
+    expect(view.scroll.shown).toEqual([]);
+    expect(cx.afters).toEqual([]);
+    expect(marks(view)).toEqual([]);
+  });
+
+  test("a click in the text takes the mark away, and the next file has none", async () => {
+    files[`${DIR}/PLAN.md`] = "# Other";
+    const { view, cx } = await open({ file: FILE, line: 7 });
+    expect(marks(view)).toHaveLength(1);
+    for (const press of byKey(view.render(), "md-blocks").handlers["down:left"] ?? []) press({}, cx);
+    expect(marks(view)).toEqual([]);
+    view.goTo(7, cx);
+    expect(marks(view)).toHaveLength(1);
+    view.follow("PLAN.md", cx);
+    await flush();
+    expect(marks(view)).toEqual([]);
+  });
+
+  test("a viewer already showing the file scrolls to a requested line, without a Back", async () => {
+    const { view, cx } = await open();
+    sharedState["markdown.request"] = { file: FILE, line: 14, tab: "t1", at: "9" };
+    commands.shift()?.("show");
+    await flush();
+    expect(view.history).toEqual([]);
+    expect(shownBlocks(view)).toEqual(["# Plan", "## Steps", "## Later"]);
+    for (const after of cx.afters) after(cx);
+    expect(view.scroll.shown.at(-1)).toBe(2);
+    expect(marks(view)).toEqual([["## Later\n\n".length, "## Later\n\nThree".length, "#505050"]]);
+  });
+
+  test("a Cmd-click on ./NOTES.md:14 beside a viewer showing NOTES.md scrolls it, without a Back", async () => {
+    const { view, cx } = await open();
+    herdr.panes = (() => [
+      { pane: "p1", tab: "t1" },
+      { pane: "p2", tab: "t1", mod: "markdown" },
+    ]) as never;
+    herdr.focused = (() => ({ tab: "t1", pane: "p1" })) as never;
+    herdr.setShared = ((key: string, value: unknown) => {
+      sharedState[key] = value;
+    }) as never;
+    herdr.run = (() => commands.shift()?.("show")) as never;
+    handleLink({ link: { kind: "file", raw: "./NOTES.md:14", path: `${DIR}/./NOTES.md`, line: 14 }, source: { pane: "p1" } });
+    await flush();
+    expect(view.file).toBe(FILE);
+    expect(view.history).toEqual([]);
+    for (const after of cx.afters) after(cx);
+    expect(view.scroll.shown.at(-1)).toBe(2);
+  });
+
+  test("each block after the first gets the space above it that one text view gave: a heading by its level, a cut paragraph a paragraph's", async () => {
+    files[FILE] = ["# Plan", "", "Intro", "", "### Steps", "", "One", "", "Two", "", "## Later", "", "Three"].join("\n");
+    const { view } = await open({ file: FILE, line: 9 });
+    const gaps = byKey(view.render(), "md-blocks").kids.map((child) => own(child, "pt"));
+    expect(shownBlocks(view)).toEqual(["# Plan", "### Steps", "Two", "## Later"]);
+    expect(gaps).toEqual([[], [[23]], [[10]], [[30]]]);
+  });
+
+  test("a request for another file at a line opens it there", async () => {
+    files[`${DIR}/PLAN.md`] = PLAN;
+    const { view } = await open({ file: `${DIR}/README.md` });
+    sharedState["markdown.request"] = { file: `${DIR}/PLAN.md`, line: 3, tab: "t1", at: "10" };
+    commands.shift()?.("show");
+    await flush();
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+    expect(marks(view)).toEqual([["# Plan\n\n".length, "# Plan\n\nIntro".length, "#505050"]]);
   });
 });
 
@@ -490,6 +582,11 @@ describe("Cmd-click on a Markdown path", () => {
   test("opens the file beside the clicked terminal", () => {
     expect(handleLink({ link: { kind: "file", raw: "NOTES.md", path: FILE }, source })).toBe("handled");
     expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: FILE } }]]);
+  });
+
+  test("a path with a line opens the viewer at that line", () => {
+    expect(handleLink({ link: { kind: "file", raw: "NOTES.md:40", path: FILE, line: 40 }, source })).toBe("handled");
+    expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: FILE, line: 40 } }]]);
   });
 
   test("a viewer already in the tab shows the file", () => {
