@@ -1,11 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
-import { exec, home, nextCommand, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
+import { exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { ICON_SIZE, button, iconButton } from "../../kit/kit.js";
-import { lineOf, REQUEST } from "../../lib/open-markdown.js";
+import { anchorIn, lineOf, REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
-import { linkTarget, markdownBlocks } from "./logic.js";
+import { anchorLine, linkTarget, markdownBlocks, noHeading } from "./logic.js";
 import { Picker } from "./picker.js";
 
 const EDITOR = { name: "Open", argv: ["open"] };
@@ -34,7 +34,7 @@ export default class Markdown extends View {
     this.watching = null;
     this.file = null;
     this.scroll = ScrollHandle.new();
-    if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line));
+    if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line), anchorIn(start.anchor));
     this.listen(cx);
   }
 
@@ -48,21 +48,24 @@ export default class Markdown extends View {
         if (!request?.file || request.at === this.taken) continue;
         this.taken = request.at;
         const line = lineOf(request.line);
+        const anchor = anchorIn(request.anchor);
         if (request.file === this.file) {
-          if (line) this.goTo(line, cx);
+          if (anchor) this.jump(anchor, cx);
+          else if (line) this.goTo(line, cx);
           continue;
         }
         if (this.file) this.history.push(this.file);
-        this.show(request.file, cx, line);
+        this.show(request.file, cx, line, anchor);
       }
     });
   }
 
-  show(file, cx, line = null) {
+  show(file, cx, line = null, anchor = null) {
     this.file = file;
     this.blocks = null;
     this.raw = undefined;
     this.missing = false;
+    this.anchor = anchor;
     this.line = line;
     this.marked = Boolean(line);
     this.revealing = Boolean(line);
@@ -83,6 +86,7 @@ export default class Markdown extends View {
       if (ticket !== this.reads || text === this.raw) return;
       this.raw = text;
       this.missing = text == null;
+      if (this.anchor && text != null) this.place();
       this.arrange();
       if (this.revealing && this.blocks) {
         this.revealing = false;
@@ -96,6 +100,29 @@ export default class Markdown extends View {
     const laid = this.raw == null ? null : markdownBlocks(this.raw, this.line);
     this.blocks = laid?.blocks ?? null;
     this.mark = laid?.mark ?? null;
+  }
+
+  place() {
+    const anchor = this.anchor;
+    this.anchor = null;
+    const line = anchorLine(this.raw, anchor);
+    if (!line) {
+      notify(noHeading(anchor, this.file));
+      return;
+    }
+    this.line = line;
+    this.marked = true;
+    this.revealing = true;
+  }
+
+  jump(anchor, cx) {
+    if (this.raw == null) {
+      this.anchor = anchor;
+      return;
+    }
+    const line = anchorLine(this.raw, anchor);
+    if (line) this.goTo(line, cx);
+    else notify(noHeading(anchor, this.file));
   }
 
   goTo(line, cx) {
@@ -151,9 +178,11 @@ export default class Markdown extends View {
     const target = linkTarget(this.file, url);
     if (target.kind === "web") exec("open", [target.url]).catch(() => {});
     else if (target.kind === "file") exec("open", [target.path]).catch(() => {});
+    else if (target.kind === "anchor") this.jump(target.anchor, cx);
+    else if (target.kind === "markdown" && target.anchor && target.path === this.file) this.jump(target.anchor, cx);
     else if (target.kind === "markdown") {
       this.history.push(this.file);
-      this.show(target.path, cx);
+      this.show(target.path, cx, null, target.anchor ?? null);
     }
   }
 

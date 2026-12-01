@@ -54,6 +54,16 @@ describe("opening a Markdown file", () => {
     expect(shared["markdown.request"]).toMatchObject({ file: "/w/b.md", line: 7 });
   });
 
+  test("an anchor goes with the file the same way, and an empty one stays home", () => {
+    openMarkdown("/w/a.md", { pane: "p1", anchor: "decisions" });
+    expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: "/w/a.md", anchor: "decisions" } }]);
+    openMarkdown("/w/a.md", { pane: "p1", anchor: " " });
+    expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: "/w/a.md" } }]);
+    list.push({ pane: "p3", tab: "t1", mod: "markdown" });
+    openMarkdown("/w/b.md", { pane: "p1", anchor: "steps" });
+    expect(shared["markdown.request"]).toMatchObject({ file: "/w/b.md", anchor: "steps" });
+  });
+
   test("a path written with ./ or ../ goes as the plain path, so a viewer showing the file knows it", () => {
     openMarkdown("/w/app/./notes.md", { pane: "p1", line: 40 });
     expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: "/w/app/notes.md", line: 40 } }]);

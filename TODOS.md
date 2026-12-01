@@ -2,18 +2,6 @@
 
 ## Markdown
 
-### Jump to a heading from a Markdown link
-
-**What:** Make a link to `#a-heading`, in the same file or another (`plan.md#decisions`), scroll the viewer to that heading.
-
-**Why:** Plans link their own sections, and the viewer does nothing with an anchor.
-
-**Context:** `mods/markdown/main.js` draws the text as blocks split at headings (`markdownBlocks` in `logic.js`), so a heading is the start of a block: the anchor needs the heading's slug (GitHub's rules: lower case, spaces to `-`, punctuation dropped, `-1` for a repeat) and the same two-step `scroll_to_item` the line uses. `linkTarget` drops the `#` part today.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Review a plan in the Markdown viewer and hand back the diff
 
 **What:** First, a Source mode in `mods/markdown/` that saves with `writeTextFile(path, text, expected)` and shows a conflict bar (`Keep mine`, `Take the file's`) when the file changed on disk. Then a script an agent runs in the background: it opens a file in the viewer with a **Done** button and, on the click, prints the `diff -u` of what the person changed, which the agent reads as comments.

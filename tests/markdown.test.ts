@@ -3,8 +3,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  anchorLine,
+  anchors,
   EXISTING,
   LOOKUP,
+  lineAnchor,
   linkTarget,
   markdownBlocks,
   mentions,
@@ -15,6 +18,7 @@ import {
   parseRepoMarkdown,
   pickerRows,
   REPO_MARKDOWN,
+  slug,
   sourceOf,
   where,
 } from "../mods/markdown/logic.js";
@@ -155,7 +159,14 @@ describe("links", () => {
   test("a relative markdown file opens next to the current one", () => {
     expect(linkTarget(FILE, "docs/plan.md")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/docs/plan.md" });
     expect(linkTarget(FILE, "../README.MD")).toEqual({ kind: "markdown", path: "/w/app/README.MD" });
-    expect(linkTarget(FILE, "./notes/../plan.markdown#steps")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/plan.markdown" });
+    expect(linkTarget(FILE, "./notes/../plan.markdown#steps")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/plan.markdown", anchor: "steps" });
+  });
+
+  test("a markdown file's anchor comes decoded", () => {
+    expect(linkTarget(FILE, "plan.md#decis%C3%B5es")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/plan.md", anchor: "decisões" });
+    expect(linkTarget(FILE, "plan.md?plain=1#L12")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/plan.md", anchor: "L12" });
+    expect(linkTarget(FILE, "plan.md#")).toEqual({ kind: "markdown", path: "/w/app/abc-1234/plan.md" });
+    expect(linkTarget(FILE, "file:///w/plan.md#Decis%C3%B5es")).toEqual({ kind: "markdown", path: "/w/plan.md", anchor: "Decisões" });
   });
 
   test("absolute paths and file URLs are read as paths", () => {
@@ -167,10 +178,13 @@ describe("links", () => {
     expect(linkTarget(FILE, "shots/01-home.png")).toEqual({ kind: "file", path: "/w/app/abc-1234/shots/01-home.png" });
   });
 
-  test("an anchor on the same page does nothing", () => {
-    expect(linkTarget(FILE, "#plan")).toEqual({ kind: "none" });
+  test("an anchor alone points into the same page", () => {
+    expect(linkTarget(FILE, "#plan")).toEqual({ kind: "anchor", anchor: "plan" });
+    expect(linkTarget(FILE, "#L12")).toEqual({ kind: "anchor", anchor: "L12" });
+    expect(linkTarget(FILE, "#")).toEqual({ kind: "none" });
     expect(linkTarget(FILE, "")).toEqual({ kind: "none" });
   });
+
 
   test("a path cannot climb above the root", () => {
     expect(linkTarget("/a.md", "../../b.md")).toEqual({ kind: "markdown", path: "/b.md" });
@@ -178,6 +192,62 @@ describe("links", () => {
 });
 
 afterEach(removeTempDirs);
+
+describe("heading anchors", () => {
+  test("a heading's slug follows GitHub's", () => {
+    expect(slug("Decisions")).toBe("decisions");
+    expect(slug("C++ & C#")).toBe("c--c");
+    expect(slug("v1.2 Notes")).toBe("v12-notes");
+    expect(slug("日本語 見出し")).toBe("日本語-見出し");
+    expect(slug("Decisões")).toBe("decisões");
+    expect(slug("Deciso\u0303es")).toBe("decisões");
+    expect(slug("Done → proof")).toBe("done--proof");
+    expect(slug("Two  spaces")).toBe("two--spaces");
+    expect(slug("Ünïcödé Ä")).toBe("ünïcödé-ä");
+  });
+
+  test("marks go and their text stays", () => {
+    expect(slug("**Bold** and *em* and ~~gone~~")).toBe("bold-and-em-and-gone");
+    expect(slug("Use `bun test`")).toBe("use-bun-test");
+    expect(slug("See [the plan](plan.md#x) and ![logo](a.png)")).toBe("see-the-plan-and-logo");
+    expect(slug("<b>Hi</b> there")).toBe("hi-there");
+  });
+
+  test("an underscore stays inside a word and goes as emphasis", () => {
+    expect(slug("snake_case name")).toBe("snake_case-name");
+    expect(slug("_emphasis_ here")).toBe("emphasis-here");
+    expect(slug("__init__")).toBe("init");
+  });
+
+  test("each heading gets a name, a repeat the first free -n", () => {
+    const text = ["---", "title: x", "---", "# Plan", "", "## Steps", "", "```", "# not a heading", "```", "", "## Steps", "", "## Steps-1", "", "## Steps ##", "#"].join("\n");
+    expect([...anchors(text)]).toEqual([
+      ["plan", 4],
+      ["steps", 6],
+      ["steps-1", 12],
+      ["steps-1-1", 14],
+      ["steps-2", 16],
+      ["", 17],
+    ]);
+  });
+
+  test("an anchor finds its heading as written, then by its slug", () => {
+    const text = ["# Plan", "", "## Decisões", "", "## Prior art"].join("\n");
+    expect(anchorLine(text, "decisões")).toBe(3);
+    expect(anchorLine(text, "Decisões")).toBe(3);
+    expect(anchorLine(text, "Prior art")).toBe(5);
+    expect(anchorLine(text, "nope")).toBeNull();
+  });
+
+  test("#L12 is a line, and a range its first line", () => {
+    expect(lineAnchor("L12")).toBe(12);
+    expect(lineAnchor("L5-L12")).toBe(5);
+    expect(lineAnchor("L5-12")).toBe(5);
+    expect(lineAnchor("L0")).toBeNull();
+    expect(lineAnchor("l12")).toBeNull();
+    expect(anchorLine("# Plan", "L40")).toBe(40);
+  });
+});
 
 describe("mentions", () => {
   test("paths come from the bottom of the screen up, each once", () => {

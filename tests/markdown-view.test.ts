@@ -231,7 +231,7 @@ describe("links and buttons", () => {
     expect(texts(view.render())).toContain("# The plan");
   });
 
-  test("an anchor on the same page does nothing", async () => {
+  test("an anchor on the same page reads nothing again and opens nothing", async () => {
     const { view, cx } = await open();
     linkHandler(view)("#plan", cx);
     await flush();
@@ -432,6 +432,110 @@ describe("opening at a line", () => {
     await flush();
     expect(view.file).toBe(`${DIR}/PLAN.md`);
     expect(marks(view)).toEqual([["# Plan\n\n".length, "# Plan\n\nIntro".length, "#505050"]]);
+  });
+});
+
+describe("following an anchor", () => {
+  const PLAN = ["# Plan", "", "Intro", "", "## Decisões", "", "One", "", "## Later", "", "Three", "", "## Later"].join("\n");
+  const marks = (view: { render(): Node }) => walk(view.render()).flatMap((node) => node.calls.filter(([name]) => name === "highlight_range").map(([, args]) => args));
+  let notes: Record<string, unknown>[];
+
+  beforeEach(() => {
+    files[FILE] = PLAN;
+    notes = [];
+    herdr.notify = ((note: Record<string, unknown>) => notes.push(note)) as never;
+  });
+
+  const settle = (cx: ReturnType<typeof makeCx>) => {
+    for (const after of cx.afters) after(cx);
+  };
+
+  test("#heading scrolls the same page to it and marks it, without a Back", async () => {
+    const { view, cx } = await open();
+    linkHandler(view)("#later", cx);
+    settle(cx);
+    expect(view.scroll.shown).toEqual([3, 2]);
+    expect(marks(view)).toEqual([[0, "## Later".length, "#505050"]]);
+    expect(view.history).toEqual([]);
+    expect(reads).toEqual([FILE]);
+  });
+
+  test("the anchor is found as written, by its slug, and a repeat by its -1", async () => {
+    const { view, cx } = await open();
+    linkHandler(view)("#Decis%C3%B5es", cx);
+    settle(cx);
+    expect(view.scroll.shown.at(-1)).toBe(1);
+    linkHandler(view)("#later-1", cx);
+    settle(cx);
+    expect(view.scroll.shown.at(-1)).toBe(3);
+    expect(notes).toEqual([]);
+  });
+
+  test("#L11 goes to line 11", async () => {
+    const { view, cx } = await open();
+    linkHandler(view)("#L11", cx);
+    settle(cx);
+    expect(marks(view)).toEqual([["## Later\n\n".length, "## Later\n\nThree".length, "#505050"]]);
+  });
+
+  test("a heading that isn't there says so and the page stays where it was", async () => {
+    const { view, cx } = await open();
+    linkHandler(view)("#nope", cx);
+    expect(notes).toEqual([{ title: 'No heading "#nope" in NOTES.md', level: "warning", timeout: 3000 }]);
+    expect(view.scroll.shown).toEqual([]);
+    expect(cx.afters).toEqual([]);
+    expect(marks(view)).toEqual([]);
+  });
+
+  test("another file's anchor opens that file at its heading once it is read, and Back returns", async () => {
+    files[`${DIR}/PLAN.md`] = PLAN;
+    files[FILE] = "# Notes";
+    const { view, cx } = await open();
+    linkHandler(view)("PLAN.md#decis%C3%B5es", cx);
+    await flush();
+    settle(cx);
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+    expect(view.scroll.shown.at(-1)).toBe(1);
+    expect(marks(view)).toEqual([[0, "## Decisões".length, "#505050"]]);
+    expect(view.history).toEqual([FILE]);
+  });
+
+  test("another file without the heading opens at the top and says so", async () => {
+    files[`${DIR}/PLAN.md`] = PLAN;
+    const { view } = await open();
+    linkHandler(view)("PLAN.md#nope", makeCx());
+    await flush();
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+    expect(view.scroll.shown).toEqual([]);
+    expect(notes).toEqual([{ title: 'No heading "#nope" in PLAN.md', level: "warning", timeout: 3000 }]);
+  });
+
+  test("a link to the same file with an anchor stays on the page", async () => {
+    const { view, cx } = await open();
+    linkHandler(view)("NOTES.md#later", cx);
+    settle(cx);
+    expect(view.history).toEqual([]);
+    expect(reads).toEqual([FILE]);
+    expect(view.scroll.shown.at(-1)).toBe(2);
+  });
+
+  test("an anchor in the props or in a request opens the file there", async () => {
+    files[`${DIR}/PLAN.md`] = PLAN;
+    const first = await open({ file: FILE, anchor: "later" });
+    expect(first.view.scroll.shown).toEqual([3]);
+    const { view, cx } = await open({ file: `${DIR}/README.md` });
+    sharedState["markdown.request"] = { file: `${DIR}/PLAN.md`, anchor: "decisões", tab: "t1", at: "20" };
+    commands.at(-1)?.("show");
+    await flush();
+    settle(cx);
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+    expect(view.scroll.shown.at(-1)).toBe(1);
+    sharedState["markdown.request"] = { file: `${DIR}/PLAN.md`, anchor: "later", tab: "t1", at: "21" };
+    commands.at(-1)?.("show");
+    await flush();
+    settle(cx);
+    expect(view.history).toEqual([`${DIR}/README.md`]);
+    expect(view.scroll.shown.at(-1)).toBe(2);
   });
 });
 

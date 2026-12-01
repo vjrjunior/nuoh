@@ -102,16 +102,83 @@ export function markdownBlocks(text, line = null) {
   return { blocks, mark };
 }
 
+const decoded = (text) => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
+function anchorOf(url) {
+  const at = String(url ?? "").indexOf("#");
+  if (at < 0) return null;
+  const anchor = decoded(String(url).slice(at + 1)).trim();
+  return anchor === "" ? null : anchor;
+}
+
 export function linkTarget(file, url) {
   const raw = String(url ?? "").trim();
   if (WEB.test(raw)) return { kind: "web", url: raw };
+  const anchor = anchorOf(raw);
+  const spot = anchor ? { anchor } : {};
   let path = raw.replace(/^file:\/\//i, "").replace(/[#?].*$/, "");
-  if (!path) return { kind: "none" };
-  try {
-    path = decodeURIComponent(path);
-  } catch {}
+  if (!path) return anchor ? { kind: "anchor", anchor } : { kind: "none" };
+  path = decoded(path);
   const full = normalPath(path.startsWith("/") ? path : `${folderOf(file)}/${path}`);
-  return MARKDOWN.test(full) ? { kind: "markdown", path: full } : { kind: "file", path: full };
+  return MARKDOWN.test(full) ? { kind: "markdown", path: full, ...spot } : { kind: "file", path: full };
+}
+
+const LINE_ANCHOR = /^L(\d+)(?:-L?\d+)?$/;
+const CLOSING = /[ \t]+#+[ \t]*$/;
+const LINK = /!?\[([^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?/g;
+const TAG = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^>]*)?\/?>/g;
+const EMPHASIS = /(^|[^\p{L}\p{M}\p{N}_])_+|_+(?=$|[^\p{L}\p{M}\p{N}_])/gu;
+const DROPPED = /[^\p{L}\p{M}\p{N} _-]/gu;
+
+export function lineAnchor(anchor) {
+  const found = LINE_ANCHOR.exec(String(anchor ?? ""));
+  const line = found ? Number(found[1]) : 0;
+  return line > 0 ? line : null;
+}
+
+export function slug(heading) {
+  return String(heading ?? "")
+    .normalize("NFC")
+    .trim()
+    .replace(LINK, "$1")
+    .replace(TAG, "")
+    .replace(EMPHASIS, "$1")
+    .toLowerCase()
+    .replace(DROPPED, "")
+    .replace(/ /g, "-");
+}
+
+export function anchors(text) {
+  const all = String(text ?? "").split("\n");
+  const offset = frontMatterEnd(all);
+  const lines = all.slice(offset);
+  const found = new Map();
+  kindsOf(lines).forEach((kind, index) => {
+    if (kind.kind !== "heading") return;
+    const title = lines[index].replace(/\r$/, "").replace(HEADING, "").replace(CLOSING, "").replace(/^#+[ \t]*$/, "");
+    const base = slug(title);
+    let name = base;
+    for (let repeat = 1; found.has(name); repeat++) name = `${base}-${repeat}`;
+    found.set(name, offset + index + 1);
+  });
+  return found;
+}
+
+export function noHeading(anchor, file) {
+  return { title: `No heading "#${anchor}" in ${nameOf(file)}`, level: "warning", timeout: 3000 };
+}
+
+export function anchorLine(text, anchor) {
+  const line = lineAnchor(anchor);
+  if (line) return line;
+  const found = anchors(text);
+  return found.get(anchor) ?? found.get(slug(anchor)) ?? null;
 }
 
 const MENTION = /[^\s`'"<>()[\]{}|│⎿●✻*,;]+?\.(?:md|markdown|mdx)(?![\w-])/giu;
