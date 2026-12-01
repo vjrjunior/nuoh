@@ -66,6 +66,7 @@ export const withData = (Base) =>
       this.spaceRepos = spaceRepos;
       this.folderRepos = folderRepos;
       this.boards = withRecent(boardsOf(repos), viewState().recent);
+      this.signed ??= this.folderSign();
       this.loaded = true;
     }
 
@@ -79,12 +80,22 @@ export const withData = (Base) =>
       });
     }
 
+    folderSign() {
+      const local = (spaces() ?? []).filter((space) => !space.machine);
+      const tabs = new Set(local.flatMap((space) => (space.tabs ?? []).map((tab) => tab.id)));
+      const cwds = (panes() ?? []).filter((pane) => pane.cwd && tabs.has(pane.tab)).map((pane) => pane.cwd);
+      return [...new Set([...local.map((space) => space.folder), ...cwds])].sort().join("\n");
+    }
+
     followList(cx) {
       const listed = viewState().listed ?? null;
-      if (listed === this.listedAt || !this.loaded) return;
+      const sign = this.folderSign();
+      if (!this.loaded || this.refreshing || (listed === this.listedAt && sign === this.signed)) return;
       this.listedAt = listed;
+      this.signed = sign;
+      this.refreshing = true;
       cx.spawn(async (cx) => {
-        await this.refreshBoards();
+        await this.refreshBoards().finally(() => (this.refreshing = false));
         cx.notify();
       });
     }

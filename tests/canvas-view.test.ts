@@ -556,3 +556,25 @@ describe("opening a canvas from elsewhere", () => {
     void cx;
   });
 });
+
+describe("following the spaces", () => {
+  test("a space opened on another repository adds its canvases at once, without waiting for the minute", async () => {
+    const other = tempDir();
+    mkdirSync(join(other, ".nuoh/canvas"), { recursive: true });
+    writeFileSync(join(other, ".nuoh/canvas/plan.canvas"), "{}");
+    const exec = herdr.exec;
+    herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => (options.cwd === other && args[0] === "rev-parse" ? { code: 0, stdout: `${other}\n${other}/.git\n`, stderr: "" } : exec(command as never, args as never, options as never))) as never;
+    writeBoard(BOARD);
+    const band = await open("bar");
+    band.draw();
+    expect(band.view.boards).toHaveLength(1);
+    const spaces = herdr.spaces() as unknown as Record<string, unknown>[];
+    herdr.spaces = () => [...spaces, { id: "s3", name: "plan", machine: null, folder: other, tabs: [] }] as never;
+    band.draw();
+    await flush();
+    expect(band.view.boards.map((board: { name: string }) => board.name)).toEqual(["flow", "plan"]);
+    band.draw();
+    await flush();
+    expect(gitCalls.filter((args) => args[0] === "ls-files")).toHaveLength(3);
+  });
+});
