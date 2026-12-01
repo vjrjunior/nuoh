@@ -1,6 +1,7 @@
 import * as fs from "fs/promises";
-import { exec, home, readTextFile } from "herdr";
+import { exec, home, knownAgents, readTextFile } from "herdr";
 import { findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
+import { REPO_STATE, parseRepoState } from "./logic.js";
 
 export function appIo() {
   return {
@@ -16,6 +17,21 @@ export function appIo() {
     async session(pid) {
       try {
         return parseSession(await readTextFile(sessionFile(home(), pid)));
+      } catch {
+        return null;
+      }
+    },
+    async repoState(folder, on) {
+      try {
+        const result = await exec("sh", ["-c", REPO_STATE], { cwd: folder, on });
+        return result.code === 0 ? parseRepoState(result.stdout) : null;
+      } catch {
+        return null;
+      }
+    },
+    async agents(on) {
+      try {
+        return await knownAgents({ on });
       } catch {
         return null;
       }

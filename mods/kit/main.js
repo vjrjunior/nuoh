@@ -411,6 +411,7 @@ export default class Kit extends View {
       .child(menuItem("kit-mi-selected", { icon: "git-branch", label: "Selected", selected: true, onClick: noop }, t))
       .child(menuItem("kit-mi-described", { label: "Work", description: "the team's flow", check: true, onClick: noop }, t))
       .child(menuItem("kit-mi-danger", { icon: "x", label: "Remove from folder", danger: true, onClick: noop }, t))
+      .child(menuItem("kit-mi-program", { program: { icon: "icons/claude.svg", tint: false }, icon: "bot", label: "Claude Code", description: "Review feat/login against main", onClick: noop }, t))
       .child(menuItem("kit-mi-disabled", { icon: "git-fork", label: "Fork into new tab", description: "Send it a message first", disabled: true, onClick: noop }, t));
     const dots = v_flex()
       .gap(8)

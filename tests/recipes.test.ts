@@ -743,17 +743,29 @@ describe("agent-actions", () => {
     );
   });
 
-  test("the item opens the layout's own popup as the session's", () => {
-    expect(menu()).toContain('    else if (it[1] === "agent-session") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 184, props: { ...it[2], action: "session" } });\n    else run(it[1], it[2]);');
+  test("puts Review with… in the tab menu, right after Move to…", () => {
+    expect(menu()).toContain(
+      '        ["Move to…", "move-tab", { tab: tg.id, space: tg.space }],\n        ["Review with…", "agent-review", { tab: tg.id, space: tg.space }],\n        ["Close", "tab.close", { id: tg.id }],',
+    );
   });
 
-  test("the item has Herdr's terminal icon", () => {
-    expect(menu()).toContain('function menuIcon(command, args) {\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";');
+  test("each item opens the layout's own popup with its action", () => {
+    expect(menu()).toContain(
+      '    else if (it[1] === "agent-session") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 184, props: { ...it[2], action: "session" } });\n' +
+        '    else if (it[1] === "agent-review") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 320, props: { ...it[2], action: "review" } });\n' +
+        "    else run(it[1], it[2]);",
+    );
+  });
+
+  test("the items have Herdr's terminal and git-branch icons", () => {
+    expect(menu()).toContain(
+      'function menuIcon(command, args) {\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";\n  if (command === "agent-review") return "mods/workspace-chrome/git-branch.svg";',
+    );
   });
 
   test("the popup takes the kit and the Claude helpers", () => {
     const files = Object.keys(generate().mods["nuoh-agent-actions"] ?? {}).sort();
-    expect(files).toEqual(["claude.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "session.js"]);
+    expect(files).toEqual(["claude.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "review.js", "session.js"]);
   });
 
   test("a menu that changed fails the recipe", () => {
@@ -779,7 +791,9 @@ describe("move-tab", () => {
     const copy = "nuoh-menu";
     const generated = generate();
     const menu = generated.mods[copy]?.["main.js"] ?? "";
-    expect(menu).toContain('["Move to…", "move-tab", { tab: tg.id, space: tg.space }],\n        ["Close", "tab.close", { id: tg.id }],');
+    const item = menu.indexOf('        ["Move to…", "move-tab", { tab: tg.id, space: tg.space }],\n');
+    expect(item).toBeGreaterThan(0);
+    expect(menu.indexOf('        ["Close", "tab.close", { id: tg.id }],')).toBeGreaterThan(item);
     expect(menu).toContain('command === "worktree" || command === "move-tab" ? "git-branch"');
   });
 

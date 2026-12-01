@@ -1,5 +1,33 @@
-import { describe, expect, test } from "bun:test";
-import { NO_PROMPTS, SEND_FIRST, clip, folderTail, firstEnabled, forkArgv, keepArgs, nextEnabled, sessionItems, skipsPrompts, spaceOf, withoutName } from "../mods/agent-actions/logic.js";
+import { afterEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  ALREADY,
+  NO_PROMPTS,
+  REPO_STATE,
+  SEND_FIRST,
+  chooseBase,
+  clip,
+  firstEnabled,
+  folderTail,
+  forkArgv,
+  keepArgs,
+  nextEnabled,
+  parseRepoState,
+  programsIn,
+  reviewOf,
+  reviewRows,
+  reviewTask,
+  sessionItems,
+  skipsPrompts,
+  spaceOf,
+  tabFolder,
+  withoutName,
+} from "../mods/agent-actions/logic.js";
+import { removeTempDirs, tempDir } from "./helpers";
+
+afterEach(removeTempDirs);
 
 const ID = "152ba1e2-45b7-4fc9-83c9-33b8dfdadf6e";
 const HOME = "/Users/me";
@@ -86,5 +114,122 @@ describe("the fork's space", () => {
     expect(spaceOf({ pane: "p1", labels: { "herdr.space": "s9" } }, panes, spaces)).toBe("s2");
     expect(spaceOf({ pane: "block-1", labels: { "herdr.space": "s9" } }, panes, spaces)).toBe("s9");
     expect(spaceOf({ pane: null, labels: {} }, panes, spaces)).toBeNull();
+  });
+});
+
+describe("Review with…", () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } });
+  const state = (cwd: string) => parseRepoState(execFileSync("sh", ["-c", REPO_STATE], { cwd, encoding: "utf8" }));
+  const commit = (cwd: string, file: string) => {
+    writeFileSync(join(cwd, file), file);
+    git(cwd, "add", file);
+    git(cwd, "commit", "-q", "-m", file);
+  };
+  const repoWithMain = () => {
+    const dir = tempDir();
+    git(dir, "init", "-q", "-b", "main");
+    commit(dir, "a.txt");
+    return dir;
+  };
+
+  test("a branch with commits is reviewed against main", () => {
+    const dir = repoWithMain();
+    git(dir, "switch", "-q", "-c", "feat/login");
+    commit(dir, "b.txt");
+    expect(reviewOf(state(dir))).toEqual({ branch: "feat/login", base: "main" });
+  });
+
+  test("a clone goes by origin/HEAD first", () => {
+    const origin = repoWithMain();
+    const clone = tempDir();
+    execFileSync("git", ["clone", "-q", origin, clone]);
+    git(clone, "switch", "-q", "-c", "fix/cart");
+    commit(clone, "c.txt");
+    const found = state(clone);
+    expect(found?.bases.map((base) => base.name)).toEqual(["origin/main", "main"]);
+    expect(reviewOf(found)).toEqual({ branch: "fix/cart", base: "origin/main" });
+  });
+
+  test("the base at the tip is passed over for one the branch left", () => {
+    const origin = repoWithMain();
+    const clone = tempDir();
+    execFileSync("git", ["clone", "-q", origin, clone]);
+    commit(clone, "local.txt");
+    expect(reviewOf(state(clone))).toEqual({ branch: "main", base: "origin/main" });
+    git(clone, "reset", "-q", "--hard", "origin/main");
+    expect(reviewOf(state(clone))).toEqual({ note: "Nothing to review against origin/main" });
+  });
+
+  test("uncommitted changes alone are worth a review", () => {
+    const dir = repoWithMain();
+    writeFileSync(join(dir, "a.txt"), "changed");
+    expect(reviewOf(state(dir))).toEqual({ branch: "main", base: "main" });
+  });
+
+  test("a detached HEAD goes by its short commit", () => {
+    const dir = repoWithMain();
+    commit(dir, "b.txt");
+    const head = git(dir, "rev-parse", "HEAD").trim();
+    git(dir, "switch", "-q", "--detach");
+    git(dir, "branch", "-q", "-f", "main", "HEAD~1");
+    expect(reviewOf(state(dir))).toEqual({ branch: head.slice(0, 7), base: "main" });
+  });
+
+  test("outside a repository, or without main or master, there is nothing to review", () => {
+    expect(state(tempDir())).toBeNull();
+    expect(reviewOf(null)).toEqual({ note: "Nothing to review: this tab isn't in a git repository." });
+    const dir = tempDir();
+    git(dir, "init", "-q", "-b", "trunk");
+    commit(dir, "a.txt");
+    expect(reviewOf(state(dir))).toEqual({ note: "Nothing to review: no main or master to compare with." });
+  });
+
+  test("the state reads its lines and keeps each base once", () => {
+    expect(parseRepoState("branch feat/x\nhead abc\nchanges 2\nbase origin/main m1\nbase origin/main m1\nbase main \n")).toEqual({
+      branch: "feat/x",
+      head: "abc",
+      changes: 2,
+      bases: [
+        { name: "origin/main", mergeBase: "m1" },
+        { name: "main", mergeBase: null },
+      ],
+    });
+    expect(parseRepoState("")).toBeNull();
+    expect(chooseBase({ branch: "x", head: "h", changes: 0, bases: [{ name: "origin/main", mergeBase: "h" }, { name: "main", mergeBase: "m" }] })).toEqual({ base: "main", commits: true });
+  });
+
+  test("the task asks for a review of the diff and the uncommitted changes, without changing files", () => {
+    expect(reviewTask({ branch: "feat/login", base: "origin/main" })).toBe(
+      "Review the changes on feat/login against origin/main: git diff origin/main...HEAD, plus the uncommitted changes in git status. Don't change any file. List the problems you find, most severe first, each with its file and line.",
+    );
+  });
+
+  test("the rows are the installed agents in their order, one already in the tab marked", () => {
+    const known = [
+      { key: "codex", name: "Codex", installed: true, run: ["codex"], icon: "icons/codex.svg" },
+      { key: "gemini", name: "Gemini", installed: false, run: ["gemini"] },
+      { key: "claude", name: "Claude Code", installed: true, run: ["claude"], icon: "icons/claude.svg" },
+      { key: "odd", name: "Odd", installed: true, run: [] },
+    ];
+    const rows = reviewRows(known, { branch: "feat/login", base: "main" }, new Set(["claude"]));
+    expect(rows.map((row) => [row.label, row.description, row.argv])).toEqual([
+      ["Codex", "Review feat/login against main", ["codex"]],
+      ["Claude Code", ALREADY, ["claude"]],
+    ]);
+    expect(ALREADY).toBe("Already in this tab");
+    expect(rows[0]?.program).toBe(known[0]);
+  });
+
+  test("the tab's folder is its focused terminal's, else its first's, else the space's", () => {
+    const panes = [
+      { pane: "p1", tab: "tb1", terminal: "t1", cwd: "/w/a" },
+      { pane: "p2", tab: "tb1", terminal: "t2", cwd: "/w/b", focused: true },
+      { pane: "p3", tab: "tb2", terminal: null, cwd: null, mod: "markdown" },
+    ];
+    expect(tabFolder("tb1", panes, { folder: "/w" })).toBe("/w/b");
+    expect(tabFolder("tb1", panes.slice(0, 1), { folder: "/w" })).toBe("/w/a");
+    expect(tabFolder("tb2", panes, { folder: "/w" })).toBe("/w");
+    expect([...programsIn("tb1", [{ pane: "p1", tab: "tb1", program: { key: "claude" } }, { pane: "p9", tab: "tb9", program: { key: "codex" } }])]).toEqual(["claude"]);
   });
 });

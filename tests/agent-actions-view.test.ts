@@ -153,3 +153,115 @@ describe("Claude session…", () => {
     expect(own(checked.draw(), "child")).toEqual([]);
   });
 });
+
+describe("Review with…", () => {
+  let repoOut: { code: number; stdout: string } | Error;
+  let known: Record<string, unknown>[] | Error;
+  let execs: { command: string; args: string[]; options: Record<string, unknown> }[];
+  let paneList: Record<string, unknown>[];
+
+  beforeEach(() => {
+    given = { action: "review", tab: "tb1", space: "s1", overlay: "o5" };
+    repoOut = { code: 0, stdout: "branch feat/login\nhead h1\nchanges 0\nbase origin/main m1\n" };
+    known = [
+      { key: "claude", name: "Claude Code", installed: true, run: ["claude"], icon: "icons/claude.svg", tint: false },
+      { key: "gemini", name: "Gemini", installed: false, run: ["gemini"] },
+      { key: "codex", name: "Codex", installed: true, run: ["codex"], icon: "icons/codex.svg", tint: true },
+    ];
+    execs = [];
+    paneList = [
+      { pane: "p1", tab: "tb1", terminal: "t1", cwd: "/w/app", program: { key: "claude" } },
+      { pane: "p2", tab: "tb2", terminal: "t2", cwd: "/w/other", program: { key: "codex" } },
+    ];
+    Object.assign(herdr, {
+      spaces: () => [{ id: "s1", machine: null, folder: "/w", tabs: [{ id: "tb1" }] }],
+      panes: () => paneList,
+      exec: async (command: string, args: string[], options: Record<string, unknown>) => {
+        execs.push({ command, args, options });
+        if (repoOut instanceof Error) throw repoOut;
+        return { ...repoOut, stderr: "" };
+      },
+      knownAgents: async () => {
+        if (known instanceof Error) throw known;
+        return known;
+      },
+    });
+  });
+
+  test("lists the installed agents, the one already in the tab marked", async () => {
+    const root = (await open()).draw();
+    expect(texts(root)).toEqual(["REVIEW WITH", "Claude Code", "Already in this tab", "Codex", "Review feat/login against origin/main"]);
+    expect(execs.map((call) => [call.command, call.options])).toEqual([["sh", { cwd: "/w/app", on: null }]]);
+  });
+
+  test("a click opens a Review tab in the same folder with the agent asked to review", async () => {
+    const { draw } = await open();
+    click(byKey(draw(), "review-codex"));
+    expect(ran).toEqual([
+      [
+        "tab.new",
+        {
+          space: "s1",
+          folder: "/w/app",
+          argv: ["codex"],
+          task: "Review the changes on feat/login against origin/main: git diff origin/main...HEAD, plus the uncommitted changes in git status. Don't change any file. List the problems you find, most severe first, each with its file and line.",
+          name: "Review",
+        },
+      ],
+    ]);
+    expect(closed).toEqual(["o5"]);
+  });
+
+  test("the arrows move over the agents and Enter picks", async () => {
+    const { view, draw, cx } = await open();
+    const press = (key: string) => (calls(byKey(draw(), "agent-review"), "on_key_down")[0] as (event: unknown, cx: unknown) => void)({ key }, cx);
+    press("down");
+    expect(view.popup.at).toBe(1);
+    expect(view.popup.scroll.shown).toEqual([1]);
+    press("down");
+    expect(view.popup.at).toBe(0);
+    press("enter");
+    expect((ran[0]?.[1] as Record<string, unknown>).argv).toEqual(["claude"]);
+  });
+
+  test("nothing ahead of the base and nothing uncommitted says so and lists no agent", async () => {
+    repoOut = { code: 0, stdout: "branch main\nhead m1\nchanges 0\nbase origin/main m1\n" };
+    expect(texts((await open()).draw())).toEqual(["REVIEW WITH", "Nothing to review against origin/main"]);
+  });
+
+  test("outside a repository it says so", async () => {
+    repoOut = { code: 0, stdout: "" };
+    expect(texts((await open()).draw())).toEqual(["REVIEW WITH", "Nothing to review: this tab isn't in a git repository."]);
+  });
+
+  test("agents that can't be checked, or none installed, say so", async () => {
+    known = new Error("no shell");
+    expect(texts((await open()).draw())).toEqual(["REVIEW WITH", "Couldn't check the installed agents."]);
+    known = [{ key: "gemini", name: "Gemini", installed: false, run: ["gemini"] }];
+    expect(texts((await open()).draw())).toEqual(["REVIEW WITH", "No agent is installed."]);
+  });
+
+  test("a space on another machine reads git and its agents there", async () => {
+    let asked: unknown = undefined;
+    herdr.spaces = () => [{ id: "s1", machine: "vps", folder: "/srv", tabs: [{ id: "tb1" }] }];
+    herdr.knownAgents = (async (options: unknown) => {
+      asked = options;
+      return known;
+    }) as never;
+    await open();
+    expect(execs[0]?.options).toEqual({ cwd: "/w/app", on: "vps" });
+    expect(asked).toEqual({ on: "vps" });
+  });
+
+  test("closed while it reads, nothing starts", async () => {
+    let release: (value: unknown) => void = () => {};
+    herdr.exec = (() => new Promise((resolve) => (release = resolve))) as never;
+    const { view, draw } = await open();
+    expect(texts(draw())).toEqual(["REVIEW WITH", "Reading the branch…"]);
+    view.close();
+    release({ code: 0, stdout: "branch feat/login\nhead h1\nchanges 1\nbase main m1\n", stderr: "" });
+    await flush();
+    view.popup.choose(0);
+    expect(ran).toEqual([]);
+  });
+});

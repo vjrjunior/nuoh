@@ -164,18 +164,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Review a worktree with another agent
-
-**What:** `Review with…` in a tab's menu opens a tab in the same worktree that runs another agent from `knownAgents()`, its first message written: `Review the diff of <branch> against <base>`.
-
-**Why:** Asking a second agent for a review means opening a tab, starting it and typing the request by hand.
-
-**Context:** `tab.new {space, folder, argv: agent.run, task}` starts it (guide › Commands). The copy of `menu`'s tab case already holds `Move to…`. The rounds of review stay with the person.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Ports
 
 ### List the ports that listen, with the pane that runs each

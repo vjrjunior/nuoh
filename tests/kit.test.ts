@@ -272,6 +272,15 @@ test("a menu item can show a picture in its own colors in place of its icon", ()
   expect(svgs(node)).toEqual([]);
 });
 
+test("a menu item can show a program's icon, tinted or in its own colors", () => {
+  const tinted = menuItem("c", { program: { icon: "icons/codex.svg", tint: true, tile: "t.ansi4" }, icon: "bot", label: "Codex", onClick() {} }, t);
+  expect(svgs(tinted)).toEqual(["icons/codex.svg"]);
+  const colored = menuItem("cl", { program: { icon: "icons/claude.svg", tint: false }, icon: "bot", label: "Claude", onClick() {} }, t);
+  expect(walk(colored).flatMap((one) => one.calls.filter(([name]) => name === "image").map(([, args]) => args[0]))).toEqual(["icons/claude.svg"]);
+  expect(svgs(colored)).toEqual([]);
+  expect(svgs(menuItem("n", { program: { icon: null }, icon: "bot", label: "Agent", onClick() {} }, t))).toEqual(["mods/kit/icons/bot.svg"]);
+});
+
 test("a menu item can put a line under its label", () => {
   const node = menuItem("w", { label: "Work", description: "the team's flow", onClick() {} }, t);
   expect(texts(node)).toEqual(["Work", "the team's flow"]);
