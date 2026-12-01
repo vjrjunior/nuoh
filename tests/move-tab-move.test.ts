@@ -598,6 +598,60 @@ describe("moveTab", () => {
     expect(notice).toEqual({ title: "Moved the tab", body: "The tab is now in feat/x, but no such tab.", level: "warning" });
   });
 
+  const shellTab = (changes: any = {}) => world({ infos: { t1: shellInfo(10, "/r/main") }, panes: [pane("p1", "t1", "tb1", "/r/main", "Shell"), pane("p3", "t3", "tb3", "/r/wt", "Shell")], ...changes });
+
+  test("a build that fails in a space the move opened closes that space when no Claude started there", async () => {
+    const w = shellTab({ fail: { "tab.new": "boom" } });
+    w.spaces = w.spaces.slice(0, 1);
+    w.panes = w.panes.slice(0, 1);
+    const { acts, notice, result } = await move(w, { toSpace: null });
+    expect(acts.map((act) => act.name)).toEqual(["space.new", "tab.new", "space.close"]);
+    expect(acts.at(-1)).toEqual({ name: "space.close", args: { id: "s10", confirmed: true } });
+    expect(notice.body).toBe("boom.");
+    expect(result).toEqual({ moved: false });
+  });
+
+  test("a Claude that ended but never started in the opened space is offered back home, and the space closes", async () => {
+    const w = twoClaudes({ infos: { t1: shellInfo(10, "/r/main"), t2: secondInfo() }, fail: { "tab.new": "boom" } });
+    w.panes[0] = pane("p1", "t1", "tb1", "/r/main", "Shell");
+    w.spaces = w.spaces.slice(0, 1);
+    w.panes = w.panes.filter((candidate: any) => candidate.tab === "tb1");
+    const { io, acts, notice } = await move(w, { toSpace: null });
+    expect(io.log).toContain("signal 21");
+    expect(acts.map((act) => act.name)).toEqual(["space.new", "tab.new", "space.close"]);
+    expect(notice.body).toBe(`boom. To resume Claude by hand: ${SECOND}`);
+    expect(notice.action).toEqual(SECOND_ACTION);
+  });
+
+  test("a space the move opened stays open, and the toast says so, when a Claude started or may have started there", async () => {
+    const started = twoClaudes({ fail: { "pane.focus": "boom" } });
+    started.spaces = started.spaces.slice(0, 1);
+    started.panes = started.panes.filter((candidate: any) => candidate.tab === "tb1");
+    const one = await move(started, { toSpace: null });
+    expect(one.acts.map((act) => act.name)).toEqual(["space.new", "tab.new", "pane.focus"]);
+    expect(one.notice.body).toBe(`boom. To resume Claude by hand: ${SECOND} x was left open.`);
+
+    const unsure = world({ fail: { "tab.new": "boom" } });
+    unsure.spaces = unsure.spaces.slice(0, 1);
+    unsure.panes = unsure.panes.slice(0, 1);
+    const two = await move(unsure, { toSpace: null });
+    expect(two.acts.map((act) => act.name)).toEqual(["space.new", "tab.new"]);
+    expect(two.notice.body).toBe("boom. Claude from this tab may already be running in feat/x. x was left open.");
+  });
+
+  test("a space the move found is never closed, and one it can't close is named in the toast", async () => {
+    const found = await move(shellTab({ fail: { "tab.new": "boom" } }));
+    expect(found.acts.map((act) => act.name)).toEqual(["tab.new"]);
+    expect(found.notice.body).toBe("boom.");
+
+    const stuck = shellTab({ fail: { "tab.new": "boom", "space.close": "busy" } });
+    stuck.spaces = stuck.spaces.slice(0, 1);
+    stuck.panes = stuck.panes.slice(0, 1);
+    const kept = await move(stuck, { toSpace: null });
+    expect(kept.acts.map((act) => act.name)).toEqual(["space.new", "tab.new", "space.close"]);
+    expect(kept.notice.body).toBe("boom. x was left open.");
+  });
+
   test("no error escapes the move", async () => {
     const raw = await move(world({ fail: { "tab.new": "boom" }, throwRaw: true }));
     expect(raw.notice.body.startsWith("boom.")).toBe(true);

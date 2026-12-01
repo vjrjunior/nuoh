@@ -102,18 +102,6 @@
 
 ## Move tab
 
-### Clean up the space a failed move opened
-
-**What:** When a move opened a space with `space.new` and the build then fails, close that space (or say in the error toast that it was left behind).
-
-**Why:** `space.new` runs only after every Claude has ended. A failure after it leaves a new space holding Herdr's first shell tab, which the person didn't ask for and has to close by hand.
-
-**Context:** `mods/move-tab/move.js` keeps the new space in `into` and its first tab in `extra`, and closes `extra` only after the build. Closing the space in the failure path must not touch a space the move didn't open, nor one where a Claude was started or may have started (`run.started`, `run.unsure`), since closing it would end that Claude.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Share what Comeback and Move tab both work out about a Claude
 
 **What:** Move into `lib/claude.js` the two things both mods compute by themselves: whether Claude is the program in front of a terminal, and where a session's file and transcript are.

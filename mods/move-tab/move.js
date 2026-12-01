@@ -8,13 +8,15 @@ const PANE_WAIT = 2000;
 const RUN_WAIT = 5000;
 
 export async function moveTab(request, io) {
-  const run = { id: request.id ?? null, home: null, place: null, ended: [], started: new Set(), unsure: new Set(), moved: null, cut: false };
+  const run = { id: request.id ?? null, home: null, place: null, ended: [], started: new Set(), unsure: new Set(), moved: null, cut: false, opened: null };
   let notice;
   try {
     notice = await move(request, io, run);
   } catch (error) {
     const message = bare(error?.message ?? String(error));
     notice = run.moved ? { title: "Moved the tab", body: `${run.moved}, but ${message}.`, level: "warning" } : failed(`${message}.`, run);
+    const left = run.moved ? null : await closeOpened(run, io);
+    if (left) notice = { ...notice, body: `${notice.body} ${left}` };
   }
   try {
     if (run.cut) io.cut(null);
@@ -90,6 +92,7 @@ async function move(request, io, run) {
     const made = await io.act("space.new", label ? { folder: target.path, name: label } : { folder: target.path });
     into = made.space;
     extra = made.tab;
+    run.opened = { id: into, name: label ?? nameOf(target.path) };
   }
 
   const name = alone && tab.named ? tab.name : null;
@@ -224,6 +227,22 @@ async function paneOf(made, io) {
     if (io.now() - start >= PANE_WAIT) throw new Error("The new pane didn't show up");
     await io.sleep(POLL);
   }
+}
+
+async function closeOpened(run, io) {
+  const opened = run.opened;
+  if (!opened?.id) return null;
+  if (run.started.size === 0 && run.unsure.size === 0) {
+    try {
+      await io.act("space.close", { id: opened.id, confirmed: true });
+      return null;
+    } catch {}
+  }
+  let name = opened.name;
+  try {
+    name = io.spaces().find((candidate) => candidate.id === opened.id)?.name ?? name;
+  } catch {}
+  return `${name} was left open.`;
 }
 
 function refused(body) {
