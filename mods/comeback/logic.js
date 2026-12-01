@@ -1,5 +1,4 @@
-import { nameOf } from "../../lib/paths.js";
-import { OPTIONS, SESSION, isShell, keepOptions, quote } from "../../lib/claude.js";
+import { OPTIONS, SESSION, claudeInFront, keepOptions, quote, shellInFront } from "../../lib/claude.js";
 
 export const ALLOWED = OPTIONS;
 export const keepArgs = (argv) => keepOptions(argv, ALLOWED);
@@ -64,9 +63,8 @@ export function lastLine(screen) {
 const FRESH = 120;
 
 export function judge(terminal, boot) {
-  const front = terminal.foreground;
-  const atShell = Boolean(front) && front.pid === terminal.pid && isShell(front.argv?.[0]);
-  if (front && (nameOf(front.argv?.[0] ?? "") === "claude" || (terminal.app === "claude-code" && !atShell))) return "running";
+  const atShell = shellInFront(terminal);
+  if (claudeInFront(terminal)) return "running";
   const note = terminal.note;
   if (!note) return "none";
   const same = note.boot === boot && note.shell.pid === terminal.pid && note.shell.start === terminal.start;

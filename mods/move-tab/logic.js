@@ -1,6 +1,6 @@
 import { checkoutOf, placeOf } from "../../lib/checkouts.js";
 import { nameOf } from "../../lib/paths.js";
-import { LOADS_CODE, OPTIONS, SESSION, isShell, keepOptions, quote, resumeCommand } from "../../lib/claude.js";
+import { LOADS_CODE, OPTIONS, SESSION, keepOptions, quote, resumeCommand, shellInFront } from "../../lib/claude.js";
 
 export const ALLOWED = { ...OPTIONS, ...LOADS_CODE };
 export const keepArgs = (argv, cwd) => keepOptions(argv, ALLOWED, cwd);
@@ -44,15 +44,7 @@ export function matchingFolder(cwd, fromRoot, toRoot) {
 }
 
 export function atShell(info) {
-  const front = info?.foreground;
-  if (!front) return true;
-  return front.pid === info.pid && isShell(front.argv?.[0]);
-}
-
-export function isClaude(info) {
-  const front = info?.foreground;
-  if (front && nameOf(front.argv?.[0] ?? "") === "claude") return true;
-  return info?.status?.app === "claude-code" && !atShell(info);
+  return !info?.foreground || shellInFront(info);
 }
 
 const RULE = /^\s*─{8,}/;
@@ -78,10 +70,6 @@ export function isDraft(box, cursor) {
 export function movedNote({ from, fromBranch, to, toBranch }) {
   const branch = (name) => (name ? `branch ${name}` : "detached HEAD");
   return `This session moved from ${from} (${branch(fromBranch)}) to ${to} (${branch(toBranch)}). Work in ${to} from now on; files under ${from} belong to another checkout.`;
-}
-
-export function projectFolder(cwd) {
-  return typeof cwd === "string" && cwd !== "" ? cwd.replace(/[^A-Za-z0-9]/g, "-") : null;
 }
 
 export function freshArgv({ args, prompt }) {

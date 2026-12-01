@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, parseWorktrees, placeOf } from "../lib/checkouts.js";
-import { isShell, parseSession, quote, resumeCommand } from "../lib/claude.js";
+import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
 import { longAgo, shortAgo } from "../lib/time.js";
@@ -94,6 +94,64 @@ describe("parseSession", () => {
     expect(parseSession(null)).toBeNull();
     expect(parseSession("{")).toBeNull();
     expect(parseSession('{"cwd":"/w/app"}')).toBeNull();
+  });
+});
+
+describe("what is in front of a terminal", () => {
+  const shell = { pid: 10, foreground: { pid: 10, argv: ["-zsh"] } };
+  const vite = { pid: 10, foreground: { pid: 12, argv: ["node", "vite"] } };
+
+  test("Claude by its program, or by the app its terminal reports, in either shape", () => {
+    expect(claudeInFront({ pid: 10, foreground: { pid: 11, argv: ["/opt/homebrew/bin/claude", "--resume", "x"] } })).toBe(true);
+    expect(claudeInFront({ pid: 10, foreground: { pid: 11, argv: ["node", "/x/cli.js"] }, status: { app: "claude-code" } })).toBe(true);
+    expect(claudeInFront({ pid: 10, foreground: { pid: 11, argv: ["node", "/x/cli.js"] }, app: "claude-code" })).toBe(true);
+    expect(claudeInFront({ ...shell, app: "claude-code" })).toBe(false);
+    expect(claudeInFront({ ...shell, status: { app: "claude-code" } })).toBe(false);
+    expect(claudeInFront(vite)).toBe(false);
+  });
+
+  test("with nothing in front it is neither Claude nor a shell, and each caller decides what that means", () => {
+    expect(claudeInFront({ pid: 10, app: "claude-code" })).toBe(false);
+    expect(shellInFront({ pid: 10 })).toBe(false);
+    expect(claudeInFront(null)).toBe(false);
+  });
+
+  test("a shell is in front only as the terminal's own process", () => {
+    expect(shellInFront(shell)).toBe(true);
+    expect(shellInFront({ pid: 10, foreground: { pid: 30, argv: ["bash"] } })).toBe(false);
+    expect(shellInFront(vite)).toBe(false);
+  });
+});
+
+describe("where a session's files are", () => {
+  test("a running Claude's session file is named after its pid", () => {
+    expect(sessionsFolder("/Users/me")).toBe("/Users/me/.claude/sessions");
+    expect(sessionFile("/Users/me", 5770)).toBe("/Users/me/.claude/sessions/5770.json");
+  });
+
+  test("the transcript's folder is the project's slug, every other character a dash", () => {
+    expect(projectSlug("/Users/me/Local Sites/app")).toBe("-Users-me-Local-Sites-app");
+    expect(projectSlug("/Users/me/.herdr/worktrees/nuoh/feat-x")).toBe("-Users-me--herdr-worktrees-nuoh-feat-x");
+    expect(transcriptFile("/Users/me", "/Users/me/app", "abc-1")).toBe("/Users/me/.claude/projects/-Users-me-app/abc-1.jsonl");
+  });
+
+  test("a transcript is looked for in its own project first, then in every project", async () => {
+    const files = (present: string[]) => {
+      const asked: string[] = [];
+      return {
+        asked,
+        exists: async (path: string) => (asked.push(path), present.includes(path)),
+        readdir: async () => ["-a", "-w-app", "-b"],
+      };
+    };
+    const own = files(["/h/.claude/projects/-w-app/s1.jsonl"]);
+    expect(await findTranscript(own, "/h", "s1", "/w/app")).toBe("/h/.claude/projects/-w-app/s1.jsonl");
+    expect(own.asked).toEqual(["/h/.claude/projects/-w-app/s1.jsonl"]);
+    const moved = files(["/h/.claude/projects/-b/s1.jsonl"]);
+    expect(await findTranscript(moved, "/h", "s1", "/w/app")).toBe("/h/.claude/projects/-b/s1.jsonl");
+    expect(await findTranscript(files([]), "/h", "s1")).toBeNull();
+    const failing = { exists: async () => false, readdir: async () => Promise.reject(new Error("no folder")) };
+    await expect(findTranscript(failing, "/h", "s1")).rejects.toThrow("no folder");
   });
 });
 

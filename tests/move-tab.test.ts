@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { checkoutOf, parseWorktrees } from "../lib/checkouts.js";
-import { CUT_TTL, REASONS, SCHEDULE_TTL, SETTLE, atShell, cutNotice, freshArgv, freshCommand, frontRunsSession, isClaude, isDraft, keepArgs, leaves, matchingFolder, movedNote, parseSchedule, projectFolder, promptBox, resumeArgv, runsSession, scheduleStep, spaceName, splitSteps, tabTree, targetsFor } from "../mods/move-tab/logic.js";
+import { CUT_TTL, REASONS, SCHEDULE_TTL, SETTLE, atShell, cutNotice, freshArgv, freshCommand, frontRunsSession, isDraft, keepArgs, leaves, matchingFolder, movedNote, parseSchedule, promptBox, resumeArgv, runsSession, scheduleStep, spaceName, splitSteps, tabTree, targetsFor } from "../mods/move-tab/logic.js";
 
 describe("move-tab logic", () => {
   test("keeps the allowed flags and their values", () => {
@@ -47,13 +47,11 @@ describe("move-tab logic", () => {
     expect(checkoutOf("/r/main/src", checkouts)?.main).toBe(true);
     expect(checkoutOf("/other", checkouts)).toBeNull();
   });
-  test("tells a Claude from an idle shell and a busy program", () => {
-    const shell = { pid: 10, foreground: { pid: 10, argv: ["-zsh"] } };
-    const claude = { pid: 10, foreground: { pid: 11, argv: ["claude", "--resume", "x"], name: "2.1.318" }, status: { app: "claude-code", state: "idle" } };
-    const vite = { pid: 10, foreground: { pid: 12, argv: ["node", "vite"] } };
-    expect([atShell(shell), isClaude(shell)]).toEqual([true, false]);
-    expect([atShell(claude), isClaude(claude)]).toEqual([false, true]);
-    expect([atShell(vite), isClaude(vite)]).toEqual([false, false]);
+  test("a terminal with nothing in front counts as at its shell, as do a shell and nothing else", () => {
+    expect(atShell({ pid: 10, foreground: { pid: 10, argv: ["-zsh"] } })).toBe(true);
+    expect(atShell({ pid: 10 })).toBe(true);
+    expect(atShell({ pid: 10, foreground: { pid: 11, argv: ["claude"] }, status: { app: "claude-code" } })).toBe(false);
+    expect(atShell({ pid: 10, foreground: { pid: 12, argv: ["node", "vite"] } })).toBe(false);
   });
   test("finds a live terminal that resumes a session", () => {
     const live = (over: Record<string, unknown>) => ({ address: "t9", state: "live", ...over });
@@ -202,12 +200,6 @@ describe("Claude's prompt box", () => {
 });
 
 describe("a Claude with no conversation yet", () => {
-  test("its project folder is the cwd with every other character a dash", () => {
-    expect(projectFolder("/Users/me/code/my-app")).toBe("-Users-me-code-my-app");
-    expect(projectFolder("/w/My App/a.b_c")).toBe("-w-My-App-a-b-c");
-    expect(projectFolder(null)).toBeNull();
-    expect(projectFolder("")).toBeNull();
-  });
   test("starts with its options, and a prompt goes first so no option takes it", () => {
     expect(freshArgv({ args: ["--model", "opus"], prompt: null })).toEqual(["claude", "--model", "opus"]);
     expect(freshArgv({ args: ["--allowedTools", "Bash", "Edit"], prompt: "Say pwd" })).toEqual(["claude", "Say pwd", "--allowedTools", "Bash", "Edit"]);

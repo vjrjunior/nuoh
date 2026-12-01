@@ -1,3 +1,4 @@
+import { MOVE_DRAG } from "../lib/move-keys.js";
 import { addWorker } from "./rail";
 import { type Copy, exact, type Recipe } from "./recipe";
 
@@ -12,14 +13,14 @@ const BAR_RELEASE = '.on_mouse_up("left", () => { this.pressed = null; })';
 const TAB_RELEASE = "const from = this.pressed; this.pressed = null;";
 const LIFT_PX = 4;
 const LIFTED_OPACITY = 0.45;
-const DRAG = 'shared("move-tab.drag")';
+const DRAG = `shared("${MOVE_DRAG}")`;
 const TAB_LOOK =
   `.when(${DRAG}?.moving === true && ${DRAG}?.tab === c.id, (el) => el.opacity(${LIFTED_OPACITY}))` +
   `.when(${DRAG}?.moving === true && ${DRAG}?.tab !== c.id && this.target === i, (el) => el.border_color(t.accent))` +
   `.on_hover((on, cx) => { if (on) this.target = i; else if (this.target === i) this.target = null; if (${DRAG}?.moving) cx.notify(); })`;
 const BAR_MOVE =
   `.on_mouse_move((e) => { const drag = ${DRAG}; if (this.pressed === null || !drag || drag.moving || !this.from) return; ` +
-  `if (Math.hypot(e.position.x - this.from.x, e.position.y - this.from.y) > ${LIFT_PX}) setShared("move-tab.drag", { ...drag, moving: true }); })` +
+  `if (Math.hypot(e.position.x - this.from.x, e.position.y - this.from.y) > ${LIFT_PX}) setShared("${MOVE_DRAG}", { ...drag, moving: true }); })` +
   `.when(${DRAG}?.tab != null && this.pressed !== null, (el) => el.cursor_grabbing())`;
 
 export const moveTab: Recipe = {
@@ -38,9 +39,9 @@ export const moveTab: Recipe = {
     exact(menu, MENU_ICON, `const MOVE_TAB = { name: "move-tab" };\n\n${MENU_ICON}`);
     exact(menu, SHORTCUT, `${SHORTCUT}\n  if (name === "move-tab") return keys().find((b) => b.action === \`mod.open:\${MOVE_TAB.name}\`)?.keys ?? "";`);
     exact(tabs, TABS_IMPORT, TABS_IMPORT.replace("settings }", "settings, setShared }"));
-    exact(tabs, TAB_PRESS, `${TAB_LOOK}${TAB_PRESS} this.from = e.position; setShared("move-tab.drag", { tab: c.id, space: space.id, at: Date.now() });`);
-    exact(tabs, BAR_RELEASE, `.on_mouse_up("left", () => { this.pressed = null; if (${DRAG}) setShared("move-tab.drag", null); })${BAR_MOVE}`);
-    exact(tabs, TAB_RELEASE, 'const from = shared("move-tab.drag") ? this.pressed : null; this.pressed = null;');
+    exact(tabs, TAB_PRESS, `${TAB_LOOK}${TAB_PRESS} this.from = e.position; setShared("${MOVE_DRAG}", { tab: c.id, space: space.id, at: Date.now() });`);
+    exact(tabs, BAR_RELEASE, `.on_mouse_up("left", () => { this.pressed = null; if (${DRAG}) setShared("${MOVE_DRAG}", null); })${BAR_MOVE}`);
+    exact(tabs, TAB_RELEASE, `const from = ${DRAG} ? this.pressed : null; this.pressed = null;`);
     addWorker(layout, "move-tab", { mod: "move-tab", props: { role: "worker" } });
     keys["cmd-shift-m"] = "move-tab";
   },

@@ -4,10 +4,10 @@ import { agents, checking, closeOverlay, focused, notify, panes, props, setShare
 import { TEXT, heading, menuItem } from "../../kit/kit.js";
 import { appIo } from "./io.js";
 import { parseWorktrees, placeOf } from "../../lib/checkouts.js";
+import { MOVE_REQUEST } from "../../lib/move-keys.js";
 import { CUT, LABEL, REASONS, REFUSED, cutNotice, parseSchedule, scheduleStep, targetsFor } from "./logic.js";
 import { moveTab } from "./move.js";
 
-const KEY = "move-tab.request";
 const STALE = 10000;
 const LIST_HEIGHT = 260;
 const TERMINALS_WAIT = 5000;
@@ -81,7 +81,7 @@ export default class MoveTab extends View {
     if (!target || this.picked) return;
     this.picked = true;
     const now = Date.now();
-    setShared(KEY, { id: String(now), tab: this.tab, space: this.space, to: target.path, toSpace: target.space, at: now });
+    setShared(MOVE_REQUEST, { id: String(now), tab: this.tab, space: this.space, to: target.path, toSpace: target.space, at: now });
     if (this.overlay) closeOverlay(this.overlay);
   }
 
@@ -98,10 +98,10 @@ export default class MoveTab extends View {
   }
 
   take(cx) {
-    const request = shared(KEY);
+    const request = shared(MOVE_REQUEST);
     if (!request || typeof request.id !== "string" || request.id === this.seen) return;
     this.seen = request.id;
-    setShared(KEY, null);
+    setShared(MOVE_REQUEST, null);
     if (!Number.isFinite(request.at) || Date.now() - request.at > STALE) return;
     if (this.running) {
       notify({ title: REFUSED, body: REASONS.running(), level: "warning" });

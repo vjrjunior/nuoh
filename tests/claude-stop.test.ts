@@ -3,19 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repo } from "./helpers";
 
-const { classify, clock, entryText, lastError, projectSlug, resetFrom, stopLine, stopNotice, transcriptFile } = await import("../lib/claude-stop.js");
+const { classify, clock, entryText, lastError, resetFrom, stopLine, stopNotice } = await import("../lib/claude-stop.js");
 
 const fixture = (name: string) => readFileSync(join(repo, "tests/fixtures/claude-stop", `${name}.jsonl`), "utf8");
 const NOW = Date.parse("2026-11-18T20:20:00Z");
 const local = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month, day, hour, minute).getTime();
-
-describe("where a session's transcript is", () => {
-  test("the folder becomes the project's slug, every other character a dash", () => {
-    expect(projectSlug("/Users/me/Local Sites/app")).toBe("-Users-me-Local-Sites-app");
-    expect(projectSlug("/Users/me/.herdr/worktrees/nuoh/feat-x")).toBe("-Users-me--herdr-worktrees-nuoh-feat-x");
-    expect(transcriptFile("/Users/me", "/Users/me/app", "abc-1")).toBe("/Users/me/.claude/projects/-Users-me-app/abc-1.jsonl");
-  });
-});
 
 describe("the last entry of a transcript", () => {
   test("a recorded usage limit is a limit that resets at the time the entry gives", () => {

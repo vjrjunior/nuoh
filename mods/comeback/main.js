@@ -1,8 +1,8 @@
 import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, terminals, exec, home, readTextFile, notify, nextCommand, shared, setShared, checking, window } from "herdr";
-import { parseSession, resumeCommand } from "../../lib/claude.js";
-import { STOPS_KEY, TAIL_LINES, classify, lastError, stopNotice, transcriptFile } from "../../lib/claude-stop.js";
+import { findTranscript, parseSession, resumeCommand, sessionFile, sessionsFolder, transcriptFile } from "../../lib/claude.js";
+import { STOPS_KEY, TAIL_LINES, classify, lastError, stopNotice } from "../../lib/claude-stop.js";
 import {
   armOffered,
   autoArmed,
@@ -167,7 +167,7 @@ export default class Comeback extends View {
   }
 
   async record(terminal, boot) {
-    const found = parseSession(await readTextFile(`${home()}/.claude/sessions/${terminal.foreground.pid}.json`));
+    const found = parseSession(await readTextFile(sessionFile(home(), terminal.foreground.pid)));
     if (!found) return;
     const note = {
       v: 1,
@@ -222,13 +222,11 @@ export default class Comeback extends View {
   }
 
   async transcriptOf(session) {
-    const root = `${home()}/.claude/projects`;
     try {
-      for (const project of await fs.readdir(root)) {
-        if (await fs.exists(`${root}/${project}/${session}.jsonl`)) return `${root}/${project}/${session}.jsonl`;
-      }
-    } catch {}
-    return null;
+      return await findTranscript(fs, home(), session);
+    } catch {
+      return null;
+    }
   }
 
   async transcriptOk(session) {
@@ -359,7 +357,7 @@ export default class Comeback extends View {
   }
 
   async openSessions() {
-    const folder = `${home()}/.claude/sessions`;
+    const folder = sessionsFolder(home());
     const files = new Map();
     try {
       for (const name of await fs.readdir(folder)) {

@@ -100,20 +100,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Move tab
-
-### Share what Comeback and Move tab both work out about a Claude
-
-**What:** Move into `lib/claude.js` the two things both mods compute by themselves: whether Claude is the program in front of a terminal, and where a session's file and transcript are.
-
-**Why:** A fix to one copy can miss the other, as the option list and the session parser could before they moved to `lib/`.
-
-**Context:** `judge` in `mods/comeback/logic.js` and `atShell`/`isClaude` in `mods/move-tab/logic.js` answer the first, with different inputs (`terminal.app` against `info.status.app`) and a different answer when no program is in front, so the shared function has to take both shapes and keep each caller's behaviour. `mods/comeback/main.js` and `mods/move-tab/io.js` each build the session path and look the transcript up. The shared keys `move-tab.drag` and `move-tab.request` are also written out in `mods/spaces-tree/actions.js`, `mods/move-tab/main.js` and `recipes/move-tab.ts`.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Spaces
 
 ### Mark merged and local-only worktrees, and clean up the merged ones

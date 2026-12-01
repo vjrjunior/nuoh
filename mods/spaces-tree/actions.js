@@ -1,20 +1,19 @@
 import { spaces, openOverlay, shared, setShared, props } from "herdr";
+import { MOVE_DRAG, MOVE_REQUEST } from "../../lib/move-keys.js";
 import { accepts, DRAG_GRACE, dropTarget } from "./tree.js";
 import { canMoveFolder, fileUnit, folderOf, moveFolder, toggleFolder, togglePin } from "./folders.js";
 import { FOLDER_MENU, movePopupHeight, readPinned, readState, saveState } from "./popups.js";
 
-export const DRAG = "move-tab.drag";
-const REQUEST = "move-tab.request";
 
 export const withActions = (Base) =>
   class extends Base {
     endDrag() {
-      if (shared(DRAG) != null) setShared(DRAG, null);
+      if (shared(MOVE_DRAG) != null) setShared(MOVE_DRAG, null);
     }
 
     forgetOldDrag() {
-      const drag = shared(DRAG);
-      if (drag != null && !(Date.now() - drag.at <= DRAG_GRACE)) setShared(DRAG, null);
+      const drag = shared(MOVE_DRAG);
+      if (drag != null && !(Date.now() - drag.at <= DRAG_GRACE)) setShared(MOVE_DRAG, null);
     }
 
     dropFor(entry, row) {
@@ -22,7 +21,7 @@ export const withActions = (Base) =>
     }
 
     taking(target, row) {
-      const drag = shared(DRAG);
+      const drag = shared(MOVE_DRAG);
       const source = typeof drag?.space === "string" ? (this.looks[this.lastPlaces[drag.space]]?.common ?? null) : null;
       return accepts(drag, target, row, source, Date.now()) ? drag : null;
     }
@@ -32,7 +31,7 @@ export const withActions = (Base) =>
     }
 
     hinting(target, row) {
-      return shared(DRAG)?.moving === true && Boolean(this.taking(target, row));
+      return shared(MOVE_DRAG)?.moving === true && Boolean(this.taking(target, row));
     }
 
     dragOver(target, row, on, cx) {
@@ -48,8 +47,8 @@ export const withActions = (Base) =>
       this.dropOver = null;
       if (!lit || !drag) return false;
       const time = Date.now();
-      setShared(REQUEST, { id: String(time), tab: drag.tab, space: drag.space, to: target.path, toSpace: row.space?.id ?? null, at: time });
-      setShared(DRAG, null);
+      setShared(MOVE_REQUEST, { id: String(time), tab: drag.tab, space: drag.space, to: target.path, toSpace: row.space?.id ?? null, at: time });
+      setShared(MOVE_DRAG, null);
       return true;
     }
 

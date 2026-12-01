@@ -6,7 +6,8 @@ import { isNarrow } from "../../lib/layout-tree.js";
 import { assignColors, buildTree, canOpen, duePlaces, liveFolds, parseRefs, readLook, repoName } from "./tree.js";
 import { activeChild, arrange, entryOfSpace, revealFor } from "./folders.js";
 import { openNameDialog, readPinned, readState, renderPopup, saveState, startPopup } from "./popups.js";
-import { DRAG, withActions } from "./actions.js";
+import { MOVE_DRAG } from "../../lib/move-keys.js";
+import { withActions } from "./actions.js";
 import { withRail } from "./rail.js";
 import { withRows } from "./rows.js";
 import { CONTROL, ICON_SIZE, cardHeader, iconButton } from "../../kit/kit.js";
@@ -307,7 +308,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
       .size_full()
       .min_h(0)
       .text_size(13)
-      .when(shared(DRAG)?.moving === true, (el) => el.cursor_grabbing())
+      .when(shared(MOVE_DRAG)?.moving === true, (el) => el.cursor_grabbing())
       .on_mouse_down("left", () => this.endDrag())
       .child(this.header(t, narrow).on_mouse_down_out(() => this.forgetOldDrag()))
       .child(

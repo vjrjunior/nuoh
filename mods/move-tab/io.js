@@ -1,7 +1,7 @@
 import * as fs from "fs/promises";
 import { exec, home, notify, panes, readTextFile, setShared, spaces, terminals } from "herdr";
-import { parseSession } from "../../lib/claude.js";
-import { CUT, LABEL, projectFolder, tabTree } from "./logic.js";
+import { findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
+import { CUT, LABEL, tabTree } from "./logic.js";
 
 const DOC_GET = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "doc.get", params: { name: "herdr-app" } });
 
@@ -39,21 +39,14 @@ export function appIo(cx) {
     },
     async session(pid) {
       try {
-        return parseSession(await readTextFile(`${home()}/.claude/sessions/${pid}.json`));
+        return parseSession(await readTextFile(sessionFile(home(), pid)));
       } catch {
         return null;
       }
     },
     async transcript(session, cwd) {
-      const root = `${home()}/.claude/projects`;
-      const file = `${session}.jsonl`;
       try {
-        const own = projectFolder(cwd);
-        if (own && (await fs.exists(`${root}/${own}/${file}`))) return true;
-        for (const project of await fs.readdir(root)) {
-          if (await fs.exists(`${root}/${project}/${file}`)) return true;
-        }
-        return false;
+        return (await findTranscript(fs, home(), session, cwd)) !== null;
       } catch {
         return true;
       }

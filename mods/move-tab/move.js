@@ -1,6 +1,7 @@
 import { checkoutOf, parseWorktrees, placeOf } from "../../lib/checkouts.js";
+import { claudeInFront } from "../../lib/claude.js";
 import { nameOf } from "../../lib/paths.js";
-import { REASONS, REFUSED, atShell, byHand, cutRecord, freshArgv, frontRunsSession, isClaude, isDraft, keepArgs, leaves, matchingFolder, movedNote, promptBox, resumeArgv, runsSession, spaceName, splitSteps } from "./logic.js";
+import { REASONS, REFUSED, atShell, byHand, cutRecord, freshArgv, frontRunsSession, isDraft, keepArgs, leaves, matchingFolder, movedNote, promptBox, resumeArgv, runsSession, spaceName, splitSteps } from "./logic.js";
 
 const END_WAIT = 10000;
 const POLL = 250;
@@ -145,7 +146,7 @@ async function readPane(block, where, io) {
   if (!address) return { kind: "mod", where, launch: { mod: block.content?.mod, props: block.content?.props } };
   const info = await io.get(address);
   if (!info) return { reason: REASONS.gone() };
-  if (isClaude(info)) {
+  if (claudeInFront(info)) {
     if (info.parent != null) return { reason: REASONS.subagent(where) };
     const state = info.status?.state;
     if (state === "working" || state === "blocked") return { reason: REASONS[state](where) };
