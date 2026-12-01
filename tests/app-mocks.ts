@@ -293,16 +293,21 @@ mock.module("gpui-base", () => ({
   Editor: { new: (state: { options: { value?: string } }) => make().child(state.options.value ?? "") },
 }));
 mock.module("herdr", () => Object.fromEntries(HERDR.map((name) => [name, (...args: never[]) => herdr[name]?.(...args)])));
-export const fsRules = { writes: true };
+export const fsRules: { writes: boolean; reads: string | null } = { writes: true, reads: null };
 function writing(path: string) {
   if (!fsRules.writes) throw new Error(`fs/promises writes only under the app folder: ${path}`);
 }
+function reading(path: string) {
+  const root = fsRules.reads;
+  if (root != null && path !== root && !path.startsWith(`${root}/`)) throw new Error(`\`${path}\` is outside every granted read root`);
+}
 mock.module("fs/promises", () => ({
-  readFile: async (path: string, encoding?: unknown) => (encoding ? readFileSync(path, "utf8") : new Uint8Array(readFileSync(path))),
+  readFile: (path: string, encoding?: unknown) => (reading(path), Promise.resolve().then(() => (encoding ? readFileSync(path, "utf8") : new Uint8Array(readFileSync(path))))),
   writeFile: async (path: string, contents: string | Uint8Array) => (writing(path), writeFileSync(path, contents)),
-  readdir: async (path: string, options?: { withFileTypes?: boolean }) =>
-    options?.withFileTypes ? readdirSync(path, { withFileTypes: true }).map((entry) => ({ name: entry.name, isDirectory: () => entry.isDirectory() })) : readdirSync(path),
-  exists: async (path: string) => existsSync(path),
+  readdir: (path: string, options?: { withFileTypes?: boolean }) =>
+    (reading(path),
+    Promise.resolve().then(() => (options?.withFileTypes ? readdirSync(path, { withFileTypes: true }).map((entry) => ({ name: entry.name, isDirectory: () => entry.isDirectory() })) : readdirSync(path)))),
+  exists: (path: string) => (reading(path), Promise.resolve(existsSync(path))),
   unlink: async (path: string) => (writing(path), unlinkSync(path)),
   rmdir: async (path: string) => (writing(path), rmdirSync(path)),
   mkdir: async (path: string, options?: { recursive?: boolean }) => {

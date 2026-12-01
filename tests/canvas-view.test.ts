@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { byKey, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts, walk } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
@@ -38,6 +38,7 @@ function writeBoard(value: unknown, name = "flow") {
 beforeEach(() => {
   fsRules.writes = false;
   root = tempDir();
+  fsRules.reads = dirname(root);
   sharedState = {};
   overlays = [];
   closed = [];
@@ -86,6 +87,10 @@ beforeEach(() => {
     expect(command).toBe("git");
     gitCalls.push(args);
     if (args[0] === "rev-parse") return options.cwd === root ? { code: 0, stdout: `${root}\n${root}/.git\n`, stderr: "" } : { code: 128, stdout: "", stderr: "not a repo" };
+    if (args[0] === "ls-files" && args.includes(".nuoh/canvas/*.canvas")) {
+      const folder = join(options.cwd, ".nuoh/canvas");
+      return { code: 0, stdout: existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".canvas")).map((name) => `.nuoh/canvas/${name}\0`).join("") : "", stderr: "" };
+    }
     if (args[0] === "ls-files") return { code: 0, stdout: existsSync(join(root, "top.canvas")) ? "top.canvas\0" : "", stderr: "" };
     return { code: 1, stdout: "", stderr: "" };
   }) as never;
@@ -93,6 +98,7 @@ beforeEach(() => {
 
 afterEach(() => {
   fsRules.writes = true;
+  fsRules.reads = null;
   removeTempDirs();
 });
 
@@ -604,7 +610,7 @@ describe("following the spaces", () => {
     expect(band.view.boards.map((board: { name: string }) => board.name)).toEqual(["flow", "plan"]);
     band.draw();
     await flush();
-    expect(gitCalls.filter((args) => args[0] === "ls-files")).toHaveLength(3);
+    expect(gitCalls.filter((args) => args[0] === "ls-files" && args.includes("*.canvas"))).toHaveLength(3);
   });
 });
 
@@ -629,6 +635,18 @@ describe("a board that goes away", () => {
     await flush();
     draw();
     await flush();
+    expect(view.doc.file).toBe(boardFile());
+  });
+
+  test("a shown and recent board somewhere it can't be read any more still lets the list load the repositories' boards", async () => {
+    writeBoard(BOARD);
+    const away = "/private/tmp/run/.nuoh/canvas/login.canvas";
+    sharedState["canvas.view"] = { file: away, recent: [away] };
+    const { view, draw } = await open();
+    draw();
+    await flush();
+    expect(view.loaded).toBe(true);
+    expect(view.boards.map((one: { file: string }) => one.file)).toEqual([boardFile()]);
     expect(view.doc.file).toBe(boardFile());
   });
 });

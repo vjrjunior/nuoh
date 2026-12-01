@@ -1,6 +1,5 @@
-import * as fs from "fs/promises";
-import { exec, panes, spaces, window } from "herdr";
-import { CANVAS_FILE, folderOf } from "../../lib/paths.js";
+import { exec, panes, readTextFile, spaces, window } from "herdr";
+import { folderOf } from "../../lib/paths.js";
 import { BOARD_FOLDER, boardsOf, parseFileList, repoLabel, withRecent } from "./logic.js";
 import { viewState } from "./state.js";
 
@@ -12,12 +11,16 @@ async function git(args, cwd) {
   return result && result.code === 0 ? result.stdout : null;
 }
 
-async function boardFolder(root) {
+async function present(file) {
   try {
-    return (await fs.readdir(`${root}/${BOARD_FOLDER}`)).filter((name) => CANVAS_FILE.test(name)).map((name) => `${BOARD_FOLDER}/${name}`);
+    return (await readTextFile(file)) != null;
   } catch {
-    return [];
+    return false;
   }
+}
+
+async function boardFolder(root) {
+  return parseFileList(await git(["ls-files", "-z", "--cached", "--others", "--", `${BOARD_FOLDER}/*.canvas`], root));
 }
 
 export const withData = (Base) =>
@@ -62,16 +65,19 @@ export const withData = (Base) =>
     }
 
     async refreshBoards() {
-      const { repos, spaceRepos, folderRepos } = await this.findRepos();
-      this.repos = repos;
-      this.spaceRepos = spaceRepos;
-      this.folderRepos = folderRepos;
-      for (const file of [...this.gone]) if (await fs.exists(file).catch(() => false)) this.gone.delete(file);
-      const recent = [];
-      for (const file of viewState().recent ?? []) if (await fs.exists(file).catch(() => false)) recent.push(file);
-      this.boards = withRecent(boardsOf(repos), recent);
-      this.signed ??= this.folderSign();
-      this.loaded = true;
+      try {
+        const { repos, spaceRepos, folderRepos } = await this.findRepos();
+        this.repos = repos;
+        this.spaceRepos = spaceRepos;
+        this.folderRepos = folderRepos;
+        for (const file of [...this.gone]) if (await present(file)) this.gone.delete(file);
+        const recent = [];
+        for (const file of viewState().recent ?? []) if (await present(file)) recent.push(file);
+        this.boards = withRecent(boardsOf(repos), recent);
+      } finally {
+        this.signed ??= this.folderSign();
+        this.loaded = true;
+      }
     }
 
     watchBoards(cx) {
