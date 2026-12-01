@@ -1,9 +1,9 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, window } from "herdr";
+import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, updates, window } from "herdr";
 import { railTile } from "../../kit/kit.js";
 import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
-import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, shownView, viewsOf } from "./logic.js";
+import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
 const INSET = 7;
@@ -66,6 +66,7 @@ export default class Rail extends View {
     const list = agents() ?? [];
     this.stamp(list);
     const badge = badgeOf(list);
+    const ready = updateReady(updates());
     return v_flex()
       .id("rail")
       .size_full()
@@ -93,7 +94,16 @@ export default class Rail extends View {
       )
       .child(div().flex_1())
       .child(
-        this.tile("settings", { glyph: "settings", label: hint("Settings", keyFor(bindings, ["app.settings"]), platform), onClick: () => run("app.settings") }, t),
+        this.tile(
+          "settings",
+          {
+            glyph: "settings",
+            label: hint(settingsLabel(ready), keyFor(bindings, ["app.settings"]), platform),
+            badge: ready ? "accent" : null,
+            onClick: () => (ready ? run("app.settings", { section: "updates" }) : run("app.settings")),
+          },
+          t,
+        ),
       );
   }
 }

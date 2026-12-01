@@ -39,6 +39,7 @@ beforeEach(() => {
     run: (name: string, args: unknown) => runs.push([name, args]),
     nextCommand: () => new Promise((resolve) => commands.push(resolve)),
     notify: (note: Record<string, unknown>) => notes.push(note),
+    updates: () => ({ app: { version: "0.1.18", ready: null, updates: true }, core: { ready: null } }),
   });
 });
 
@@ -139,6 +140,30 @@ describe("the Workspace badge", () => {
     agentList = [{ status: "done" }];
     const root = draw(start());
     expect(walk(byKey(root, "rail-board")).some((node) => calls(node, "absolute").length > 0)).toBe(false);
+  });
+});
+
+describe("a waiting update", () => {
+  const badge = (root: Node) => walk(byKey(root, "rail-settings")).find((node) => calls(node, "absolute").length > 0);
+
+  test("puts an accent dot on Settings and names the version in its tooltip", () => {
+    herdr.updates = () => ({ app: { version: "0.1.18", ready: "0.1.19", updates: true }, core: { ready: null } });
+    const root = draw(start());
+    expect(calls(badge(root) as Node, "bg")).toEqual(["t.accent"]);
+    expect(calls(byKey(root, "rail-settings"), "tooltip")).toEqual(["Settings · Update 0.1.19 ready  ⌘,"]);
+  });
+
+  test("opens Settings on Updates", () => {
+    herdr.updates = () => ({ app: { version: "0.1.18", ready: "0.1.19", updates: true }, core: { ready: null } });
+    click(byKey(draw(start()), "rail-settings"));
+    expect(runs).toEqual([["app.settings", { section: "updates" }]]);
+  });
+
+  test("a core update alone leaves Settings as it is", () => {
+    herdr.updates = () => ({ app: { version: "0.1.18", ready: null, updates: true }, core: { ready: "0.1.14" } });
+    const root = draw(start());
+    expect(badge(root)).toBeUndefined();
+    expect(calls(byKey(root, "rail-settings"), "tooltip")).toEqual(["Settings  ⌘,"]);
   });
 });
 

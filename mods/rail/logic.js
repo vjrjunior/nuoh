@@ -22,6 +22,15 @@ export function badgeOf(agents) {
   return top === "idle" ? null : top;
 }
 
+export function updateReady(info) {
+  const ready = info?.app?.ready;
+  return typeof ready === "string" && ready !== "" ? ready : null;
+}
+
+export function settingsLabel(ready) {
+  return ready ? `Settings · Update ${ready} ready` : "Settings";
+}
+
 export function focusOf(focused) {
   if (!focused?.pane) return null;
   return { space: focused.space ?? null, tab: focused.tab ?? null, pane: focused.pane };

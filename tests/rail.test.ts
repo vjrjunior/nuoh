@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { badgeOf, focusOf, followFocus, hint, keyFor, keyLabel, nextWaiting, shownView, viewsOf, waitingOrder } from "../mods/rail/logic.js";
+import { badgeOf, focusOf, followFocus, hint, keyFor, keyLabel, nextWaiting, settingsLabel, shownView, updateReady, viewsOf, waitingOrder } from "../mods/rail/logic.js";
 
 const layoutWith = (views: Record<string, unknown>) => ({ id: "root", type: "row", children: [{ id: "rail", type: "block" }, { id: "views", type: "stack", ...views }] });
 
@@ -147,5 +147,19 @@ describe("the next agent waiting", () => {
   test("nobody waiting gives nothing", () => {
     expect(nextWaiting([agent("d", "working"), agent("e", "idle")], { since, current: null })).toBeNull();
     expect(nextWaiting(null, { since, current: null })).toBeNull();
+  });
+});
+
+describe("a waiting update", () => {
+  test("is the app's ready version, not the core's", () => {
+    expect(updateReady({ app: { version: "0.1.18", ready: "0.1.19", updates: true }, core: { ready: null } })).toBe("0.1.19");
+    expect(updateReady({ app: { version: "0.1.18", ready: null, updates: true }, core: { ready: "0.1.14" } })).toBeNull();
+    expect(updateReady({ app: { ready: "" } })).toBeNull();
+    expect(updateReady(undefined)).toBeNull();
+  });
+
+  test("names itself on the Settings tile", () => {
+    expect(settingsLabel("0.1.19")).toBe("Settings · Update 0.1.19 ready");
+    expect(settingsLabel(null)).toBe("Settings");
   });
 });

@@ -204,18 +204,6 @@
 **Priority:** P3
 **Depends on:** A pane frame field in Herdr that insets the terminal
 
-### Show a waiting update on nuoh's Settings tile
-
-**What:** Put the accent dot Herdr's sidebar footer draws on Settings when an app update is ready (`updates().app.ready`) on the rail's Settings tile.
-
-**Why:** `nuoh` dropped the sidebar's footer, and with it the only sign in the window that an update waits for a restart.
-
-**Context:** `mods/rail/main.js` draws the tiles; the Workspace badge shows how a dot sits on a tile. `updates` is already among the mocked `herdr` functions in `tests/app-mocks.ts`.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Publish
 
 ### Publish comeback on herdr.dev
