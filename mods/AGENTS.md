@@ -29,7 +29,7 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 ## Drawing
 
 - `.line_height(14)` multiplies the font size; pass `"14px"`.
-- A popup's height is fixed when it opens, so work out its rows first. A popup at the top is as tall as what it draws, up to that height: a list in it gets its own height (the Markdown picker's 320px), not `flex_1()`.
+- A popup's height is fixed when it opens, so work out its rows first. A line of text is about 1.6 times its size unless `line_height` sets it, so a `menuItem` with a `description` takes about 55px, not `MENU_ITEM`; the Canvas view's popups count 56 per such row. A popup at the top is as tall as what it draws, up to that height: a list in it gets its own height (the Markdown picker's 320px), not `flex_1()`.
 - `ScrollHandle.scroll_to_item` reveals a direct child of the scroll area, so a card that holds several rows scrolls into view as one.
 - Make an `EditorState` when its text arrives, not in `render`, and release it when the view leaves it, as Files' code view does.
 

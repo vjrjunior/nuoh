@@ -12,8 +12,8 @@ const NUMBERS = ["x", "y", "width", "height"];
 const CONTENT = { text: "text", file: "file", link: "url", group: "label" };
 export const ARROW = 10;
 export const VIEW_MARGIN = 160;
-export const LIST = { width: 360, row: 48, head: 24, max: 8, foot: 72 };
-export const NEW_POPUP = { width: 380, head: 96, row: 32, rows: 6, foot: 56 };
+export const LIST = { width: 360, row: 56, head: 24, max: 8, foot: 84 };
+export const NEW_POPUP = { width: 380, head: 112, row: 32, rows: 6, foot: 56 };
 
 export const isBoardFile = (path) => typeof path === "string" && CANVAS_FILE.test(path);
 

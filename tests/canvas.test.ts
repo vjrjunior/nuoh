@@ -4,6 +4,8 @@ import {
   arrowHead,
   askHeight,
   askMessage,
+  listHeight,
+  newPopupHeight,
   repoAgents,
   connect,
   dragSet,
@@ -183,6 +185,21 @@ describe("the list", () => {
     expect(slug("")).toBe("canvas");
     expect(newBoardFile("/r", "Auth flow", new Set())).toBe("/r/.nuoh/canvas/auth-flow.canvas");
     expect(newBoardFile("/r", "Auth flow", new Set(["/r/.nuoh/canvas/auth-flow.canvas"]))).toBe("/r/.nuoh/canvas/auth-flow-2.canvas");
+  });
+
+  test("All canvases is tall enough for each repository's head, a row with its path per board up to eight rows, the divider and New canvas", () => {
+    const row = 6 + 13 * 1.62 + 2 + 11.5 * 1.62 + 6;
+    const fixed = 6 + 2 + 9 + 2 + row + 6;
+    for (const [boards, heads] of [[1, 1], [2, 1], [3, 2], [5, 3]]) expect(listHeight(boards, heads)).toBeGreaterThanOrEqual(fixed + heads * 23 + boards * (row + 1));
+    expect(listHeight(20, 3)).toBe(listHeight(30, 4));
+    expect(listHeight(20, 3)).toBeGreaterThanOrEqual(fixed + 8 * 56);
+  });
+
+  test("New canvas is tall enough for its title, the name, the repositories up to six and the buttons", () => {
+    const head = 14 + 13 * 1.62 + 8 + 30 + 8 + 22 + 8;
+    const foot = 8 + 8 + 22 + 14;
+    for (const repos of [1, 3, 6]) expect(newPopupHeight(repos)).toBeGreaterThanOrEqual(head + repos * 31 + foot);
+    expect(newPopupHeight(9)).toBe(newPopupHeight(6));
   });
 });
 
