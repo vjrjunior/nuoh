@@ -618,7 +618,7 @@ describe("markdown viewer", () => {
   test("installs the viewer without placing it", () => {
     const copy = "nuoh-markdown";
     const generated = generate();
-    expect(Object.keys(generated.mods[copy] ?? {}).sort()).toEqual(["kit.js", "link.js", "logic.js", "main.js", "mod.json", "open-markdown.js", "paths.js", "picker.js"]);
+    expect(Object.keys(generated.mods[copy] ?? {}).sort()).toEqual(["file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "link.js", "logic.js", "main.js", "mod.json", "open-markdown.js", "paths.js", "picker.js"]);
     expect(modsIn(JSON.parse(generated.layoutText))).not.toContain(copy);
   });
 
@@ -684,19 +684,27 @@ describe("files", () => {
   test("shows our Files in the panel", () => {
     const generated = generate();
     expect(findNode(JSON.parse(generated.layoutText), "files")?.content).toEqual({ mod: "nuoh-files" });
-    const names = Object.keys(generated.mods["nuoh-files"] ?? {}).filter((name) => !name.startsWith("icons/"));
-    expect(names.sort()).toEqual(["actions.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "open-markdown.js", "paths.js"]);
+    const names = Object.keys(generated.mods["nuoh-files"] ?? {});
+    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "open-markdown.js", "paths.js"]);
   });
 
-  test("installs the type icons unchanged, where the panel reads them", () => {
-    const source = join(import.meta.dir, "../mods/files/icons");
+  test("the kit carries the type icons unchanged, once, where Files and Markdown read them", () => {
+    const source = join(import.meta.dir, "../kit/file-icons");
     const svgs = readdirSync(source).filter((name) => name.endsWith(".svg"));
     const generated = generate();
-    const files = generated.mods["nuoh-files"] ?? {};
-    const icons = Object.keys(files).filter((name) => name.startsWith("icons/"));
-    expect(icons.sort()).toEqual(svgs.map((name) => `icons/${name}`).sort());
-    for (const name of svgs) expect(files[`icons/${name}`]).toBe(readFileSync(join(source, name), "utf8"));
-    expect(files["logic.js"]).toContain('export const PACK = { name: "nuoh-files" };');
+    const kit = generated.mods["nuoh-kit"] ?? {};
+    const icons = Object.keys(kit).filter((name) => name.startsWith("file-icons/"));
+    expect(icons.sort()).toEqual(svgs.map((name) => `file-icons/${name}`).sort());
+    for (const name of svgs) expect(kit[`file-icons/${name}`]).toBe(readFileSync(join(source, name), "utf8"));
+    for (const [copy, files] of Object.entries(generated.mods)) {
+      if (copy !== "nuoh-kit") expect(Object.keys(files).filter((name) => name.endsWith(".svg") && !name.startsWith("icons/"))).toEqual([]);
+    }
+    expect(generated.mods["nuoh-files"]?.["main.js"]).toContain('from "./file-icons.js"');
+    expect(generated.mods["nuoh-files"]?.["kit.js"]).toContain('export const KIT = { name: "nuoh-kit" };');
+  });
+
+  test("a mod that doesn't draw type icons gets no table", () => {
+    expect(generate().mods["nuoh-agent-list"]?.["file-icon-table.js"]).toBeUndefined();
   });
 
   test("no copy of Herdr's Files is made", () => {

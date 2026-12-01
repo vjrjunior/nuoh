@@ -124,12 +124,12 @@ describe("the tree", () => {
 
   test("each row shows its type's icon in its own colors, and an open folder its open icon", async () => {
     const { view, cx } = await open();
-    expect(icons(node(view, cx, "file-README.md"))).toEqual(["mods/files/icons/readme.svg"]);
-    expect(icons(node(view, cx, "file-src"))).toEqual(["mods/files/icons/folder-src.svg"]);
+    expect(icons(node(view, cx, "file-README.md"))).toEqual(["mods/kit/file-icons/readme.svg"]);
+    expect(icons(node(view, cx, "file-src"))).toEqual(["mods/kit/file-icons/folder-src.svg"]);
     fire(view, cx, "file-src");
     await flush();
-    expect(icons(node(view, cx, "file-src"))).toEqual(["mods/files/icons/folder-src-open.svg"]);
-    expect(icons(node(view, cx, "file-src/a.ts"))).toEqual(["mods/files/icons/typescript.svg"]);
+    expect(icons(node(view, cx, "file-src"))).toEqual(["mods/kit/file-icons/folder-src-open.svg"]);
+    expect(icons(node(view, cx, "file-src/a.ts"))).toEqual(["mods/kit/file-icons/typescript.svg"]);
     expect(iconNode(node(view, cx, "file-src/a.ts")).calls.map(([name]) => name)).not.toContain("text_color");
   });
 
@@ -143,9 +143,9 @@ describe("the tree", () => {
     herdr.settings = () => ({ font_family: "Mono", dark: false });
     folders[ROOT].push(["bun.lock", false]);
     const { view, cx } = await open();
-    expect(icons(node(view, cx, "file-bun.lock"))).toEqual(["mods/files/icons/bun_light.svg"]);
+    expect(icons(node(view, cx, "file-bun.lock"))).toEqual(["mods/kit/file-icons/bun_light.svg"]);
     herdr.settings = () => ({ font_family: "Mono", dark: true });
-    expect(icons(node(view, cx, "file-bun.lock"))).toEqual(["mods/files/icons/bun.svg"]);
+    expect(icons(node(view, cx, "file-bun.lock"))).toEqual(["mods/kit/file-icons/bun.svg"]);
   });
 
   test("each row can be dragged into a terminal as its full path", async () => {
@@ -211,7 +211,7 @@ describe("opening a file", () => {
     await flush();
     expect(shown()).toContain("hello");
     expect(view.preview.state.options).toMatchObject({ language: "txt", readonly: true, font_family: "Mono" });
-    expect(icons(node(view, cx, "files-head"))).toEqual(["mods/files/icons/document.svg"]);
+    expect(icons(node(view, cx, "files-head"))).toEqual(["mods/kit/file-icons/document.svg"]);
     fire(view, cx, "files-back");
     expect(shown()).toContain("README.md");
     expect(shown()).not.toContain("hello");
@@ -370,7 +370,7 @@ describe("the filter", () => {
     view.input.set_value("plan");
     view.input.emit("change", cx);
     await flush();
-    expect(icons(node(view, cx, "match-docs/plan.md"))).toEqual(["mods/files/icons/markdown.svg"]);
+    expect(icons(node(view, cx, "match-docs/plan.md"))).toEqual(["mods/kit/file-icons/markdown.svg"]);
   });
 
   test("nothing matching says so", async () => {
@@ -445,9 +445,9 @@ describe("the row menu", () => {
 
   test("the menu's title shows the row's icon, open for an open folder", async () => {
     const file = await menu({ path: `${ROOT}/src/a.ts`, relative: "src/a.ts", dir: false });
-    expect(icons(file.view.render(file.cx))).toEqual(["mods/files/icons/typescript.svg"]);
+    expect(icons(file.view.render(file.cx))).toEqual(["mods/kit/file-icons/typescript.svg"]);
     const folder = await menu({ path: `${ROOT}/src`, relative: "src", dir: true, open: true });
-    expect(icons(folder.view.render(folder.cx))).toEqual(["mods/files/icons/folder-src-open.svg"]);
+    expect(icons(folder.view.render(folder.cx))).toEqual(["mods/kit/file-icons/folder-src-open.svg"]);
   });
 
   test("Copy path and Copy relative path write the clipboard and close", async () => {

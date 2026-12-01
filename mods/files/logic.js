@@ -1,8 +1,5 @@
 import { folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
-import ICONS from "./file-icons.js";
-import { iconFor } from "./icon-rules.js";
 
-export const PACK = { name: "files" };
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
 const MATCHES = 200;
@@ -126,10 +123,6 @@ export function kindOfFile(name) {
   if (IMAGE.test(name)) return "image";
   if (DOCUMENT.test(name)) return "document";
   return "text";
-}
-
-export function fileIcon(path, { dir = false, open = false, light = false } = {}) {
-  return `mods/${PACK.name}/icons/${iconFor(ICONS, path, { dir, open, light })}.svg`;
 }
 
 export function languageOf(name) {

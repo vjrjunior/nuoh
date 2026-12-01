@@ -6,7 +6,6 @@ import {
   ALL_FILES,
   changedRows,
   clampEntries,
-  fileIcon,
   GIT_STATE,
   isIgnored,
   isSystemFile,
@@ -232,15 +231,6 @@ describe("what a file is", () => {
       "text",
       "text",
     ]);
-  });
-
-  test("each file and folder gets its type's icon from Files' own icons", () => {
-    expect(fileIcon("src/a.ts")).toBe("mods/files/icons/typescript.svg");
-    expect(fileIcon("README.md")).toBe("mods/files/icons/readme.svg");
-    expect(fileIcon("notes.unknownext")).toBe("mods/files/icons/file.svg");
-    expect(fileIcon("src", { dir: true })).toBe("mods/files/icons/folder-src.svg");
-    expect(fileIcon("src", { dir: true, open: true })).toBe("mods/files/icons/folder-src-open.svg");
-    expect(fileIcon("Cargo.toml", { light: true })).toBe("mods/files/icons/toml_light.svg");
   });
 
   test("the code view gets a language it knows", () => {

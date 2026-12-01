@@ -138,6 +138,36 @@ describe("the kit", () => {
     expect(mods["nuoh-user"]?.["kit.js"]).toContain("nuoh-kit");
   });
 
+  test("a mod that imports another kit module gets it and the kit modules it imports, and the others don't", () => {
+    const { repo, generate } = setup();
+    writeFileSync(join(repo, "kit/table.js"), "export default {};\n");
+    writeFileSync(join(repo, "kit/types.js"), 'import TABLE from "./table.js";\nimport { KIT } from "./kit.js";\nexport const typeIcon = () => KIT.name;\n');
+    writeFileSync(join(repo, "mods/user/main.js"), 'import { typeIcon } from "../../kit/types.js";\nexport default class Mod {}\n');
+    const mods = generate([withKit, userRecipe]).mods;
+    expect(Object.keys(mods["nuoh-user"] ?? {}).sort()).toEqual(["kit.js", "main.js", "mod.json", "table.js", "types.js"]);
+    expect(mods["nuoh-user"]?.["main.js"]).toContain('from "./types.js"');
+    expect(mods["nuoh-user"]?.["kit.js"]).toContain('{ name: "nuoh-kit" }');
+    expect(mods["nuoh-kit"]?.["types.js"]).toBeUndefined();
+  });
+
+  test("a kit module the kit doesn't have, or one a mod also names, refuses", () => {
+    const { repo, generate } = setup();
+    writeFileSync(join(repo, "mods/user/main.js"), 'import { x } from "../../kit/nothing.js";\nexport default class Mod {}\n');
+    expect(() => generate([withKit, userRecipe])).toThrow("user: kit/nothing.js not found");
+    writeFileSync(join(repo, "mods/user/main.js"), 'import { KIT } from "../../kit/kit.js";\nexport default class Mod {}\n');
+    writeFileSync(join(repo, "mods/user/kit.js"), "export const own = 1;\n");
+    expect(() => generate([withKit, userRecipe])).toThrow("user/kit.js has the name of a module in kit/");
+  });
+
+  test("the kit mod carries the type icons beside its own", () => {
+    const { repo, generate } = setup();
+    mkdirSync(join(repo, "kit/file-icons"), { recursive: true });
+    writeFileSync(join(repo, "kit/file-icons/typescript.svg"), '<svg id="ts"/>\n');
+    writeFileSync(join(repo, "kit/file-icons/LICENSE-x"), "MIT\n");
+    const kit = generate([withKit, userRecipe]).mods["nuoh-kit"] ?? {};
+    expect(Object.keys(kit).filter((name) => name.endsWith(".svg")).sort()).toEqual(["file-icons/typescript.svg", "icons/eye.svg"]);
+  });
+
   test("a kit import by another path refuses", () => {
     const { repo, generate } = setup();
     writeFileSync(join(repo, "mods/user/main.js"), 'import { KIT } from "../kit/kit.js";\nexport default class Mod {}\n');

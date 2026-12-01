@@ -1,6 +1,7 @@
 import { div } from "gpui-kit";
 import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { closeOverlay, exec, focused, hc, home, panes, theme } from "herdr";
+import { closeOverlay, exec, focused, hc, home, panes, settings, theme } from "herdr";
+import { fileIcon } from "../../kit/file-icons.js";
 import { CONTROL, TEXT, heading, input, menuItem } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { EXISTING, LOOKUP, REPO_MARKDOWN, mentions, missingNames, onScreen, parseExisting, parseLookup, parseRepoMarkdown, pickerRows, sourceOf } from "./logic.js";
@@ -103,13 +104,14 @@ export class Picker {
     if (this.at >= count) this.at = Math.max(0, count - 1);
     const children = [];
     this.place = [];
+    const light = settings().dark === false;
     const section = (title, rows, offset) => {
       children.push(div().px(8).pt(children.length > 0 ? 8 : 4).pb(2).child(heading(title, t)));
       rows.forEach((row, index) => {
         const at = offset + index;
         this.place.push(children.length);
         children.push(
-          menuItem(`md-pick-${at}`, { icon: "file-text", label: row.name, detail: row.where, selected: at === this.at, onClick: (cx) => this.choose(row, cx) }, t),
+          menuItem(`md-pick-${at}`, { image: fileIcon(row.path, { light }), label: row.name, detail: row.where, selected: at === this.at, onClick: (cx) => this.choose(row, cx) }, t),
         );
       });
     };

@@ -1,13 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { bareKey, iconFor, openIcon, RULE_PARTS } from "../mods/files/icon-rules.js";
+import { bareKey, iconFor, openIcon, RULE_PARTS } from "../kit/icon-rules.js";
 
 export const PACKAGE = "material-icon-theme";
 export const VERSION = "5.40.0";
 export const LICENSE_FILE = "LICENSE-material-icon-theme";
+export const ICON_FOLDER = "file-icons";
+export const TABLE_FILE = "file-icon-table.js";
 
-const FILES_MOD = join(import.meta.dir, "../mods/files");
+const KIT = join(import.meta.dir, "../kit");
 
 type Names = Record<string, string>;
 type Tables = { fileNames?: Names; fileExtensions?: Names; folderNames?: Names; folderNamesExpanded?: Names };
@@ -140,12 +142,12 @@ export function writeIcons(packageDir: string, out: string): { table: IconTable;
     if (!source.endsWith(".svg") || !existsSync(source)) throw new Error(`${icon}: ${definition.iconPath} is missing`);
     return source;
   });
-  const folder = join(out, "icons");
+  const folder = join(out, ICON_FOLDER);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
   icons.forEach((icon, index) => copyFileSync(sources[index] as string, join(folder, `${icon}.svg`)));
   copyFileSync(join(packageDir, "LICENSE"), join(folder, LICENSE_FILE));
-  writeFileSync(join(out, "file-icons.js"), tableModule(table));
+  writeFileSync(join(out, TABLE_FILE), tableModule(table));
   return { table, icons };
 }
 
@@ -163,8 +165,8 @@ if (import.meta.main) {
   const given = process.argv[2];
   const work = given ? null : mkdtempSync(join(tmpdir(), "file-icons-"));
   try {
-    const { icons } = writeIcons(given ?? unpack(work as string), FILES_MOD);
-    console.log(`${icons.length} icons from ${PACKAGE} ${VERSION} in ${relative(process.cwd(), join(FILES_MOD, "icons"))}`);
+    const { icons } = writeIcons(given ?? unpack(work as string), KIT);
+    console.log(`${icons.length} icons from ${PACKAGE} ${VERSION} in ${relative(process.cwd(), join(KIT, ICON_FOLDER))}`);
   } catch (error) {
     console.error((error as Error).message);
     process.exitCode = 1;

@@ -20,25 +20,39 @@ function sourceFolder(source: ModSource, options: GenerateOptions): string {
   return join(options.home, source.from, source.name);
 }
 
-const KIT_IMPORT = "../../kit/kit.js";
-const KIT_SPECIFIER = /(["'`])([^"'`\n]*kit\/kit\.js)\1/g;
+const KIT_SPECIFIER = /(["'`])((?:[^"'`\n]*\/)?kit\/([a-z-]+\.js))\1/g;
+const KIT_SIBLING = /(["'`])\.\/([a-z-]+\.js)\1/g;
+const KIT_FOLDERS = ["icons", "file-icons"];
 
 function installKit(source: ModSource, options: GenerateOptions, files: Record<string, string>): void {
-  let uses = false;
+  const wanted: string[] = [];
   for (const [file, text] of Object.entries(files)) {
     for (const match of text.matchAll(KIT_SPECIFIER)) {
-      if (match[2] !== KIT_IMPORT) throw new RecipeError(`${source.name}/${file}: import the kit as "${KIT_IMPORT}"`);
+      if (match[2] !== `../../kit/${match[3]}`) throw new RecipeError(`${source.name}/${file}: import the kit as "../../kit/${match[3]}"`);
     }
-    const rewritten = text.replace(KIT_SPECIFIER, (whole, quote) => (whole === `${quote}${KIT_IMPORT}${quote}` ? `${quote}./kit.js${quote}` : whole));
-    if (rewritten !== text) {
-      files[file] = rewritten;
-      uses = true;
-    }
+    files[file] = text.replace(KIT_SPECIFIER, (_whole, quote: string, _path: string, name: string) => {
+      wanted.push(name);
+      return `${quote}./${name}${quote}`;
+    });
   }
-  if (uses) files["kit.js"] = readFileSync(join(options.repo, "kit/kit.js"), "utf8");
-  if (source.name === "kit") {
-    const icons = join(options.repo, "kit/icons");
-    for (const icon of readdirSync(icons).filter((name) => name.endsWith(".svg"))) files[`icons/${icon}`] = readFileSync(join(icons, icon), "utf8");
+  const own = new Set(Object.keys(files));
+  const added = new Set<string>();
+  while (wanted.length > 0) {
+    const name = wanted.pop() as string;
+    if (added.has(name)) continue;
+    if (own.has(name)) throw new RecipeError(`${source.name}/${name} has the name of a module in kit/`);
+    const path = join(options.repo, "kit", name);
+    if (!existsSync(path)) throw new RecipeError(`${source.name}: kit/${name} not found`);
+    const text = readFileSync(path, "utf8");
+    added.add(name);
+    files[name] = text;
+    for (const match of text.matchAll(KIT_SIBLING)) wanted.push(match[2] as string);
+  }
+  if (source.name !== "kit") return;
+  for (const folder of KIT_FOLDERS) {
+    const icons = join(options.repo, "kit", folder);
+    if (!existsSync(icons)) continue;
+    for (const icon of readdirSync(icons).filter((name) => name.endsWith(".svg"))) files[`${folder}/${icon}`] = readFileSync(join(icons, icon), "utf8");
   }
 }
 

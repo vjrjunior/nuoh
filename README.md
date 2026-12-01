@@ -63,4 +63,4 @@ To use only the theme, copy `themes/vjr.json` to `~/.config/herdr-app/themes/` a
 
 ## License
 
-[MIT](LICENSE). Code and icons adopted whole keep their own license file in their folder: `mods/git-graph/`, `kit/icons/` and `mods/files/icons/`.
+[MIT](LICENSE). Code and icons adopted whole keep their own license file in their folder: `mods/git-graph/`, `kit/icons/` and `kit/file-icons/`.

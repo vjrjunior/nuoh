@@ -3,7 +3,7 @@
 Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the folders in `~/.config/herdr-app/mods/nuoh-*` are generated from it by `bun run apply-layout`. How a mod gets into the layout is in [`recipes/AGENTS.md`](../recipes/AGENTS.md), how it draws in [`kit/AGENTS.md`](../kit/AGENTS.md), shared code in [`lib/AGENTS.md`](../lib/AGENTS.md), its tests in [`tests/AGENTS.md`](../tests/AGENTS.md). Herdr's guide covers `cx`, timers, animation and the API; these are what it leaves out.
 
 - Pure logic goes in `logic.js` (no `herdr` import), the view in `main.js`. Side effects a test must fake go through an object handed in, as `mods/move-tab/io.js` does for the mover.
-- The generator installs a mod's `.js` and `.sh` files, `mod.json`, `LICENSE` and `icons/*.svg`, plus `kit.js` and the `lib/` modules it imports, nothing else.
+- The generator installs a mod's `.js` and `.sh` files, `mod.json`, `LICENSE` and `icons/*.svg`, plus the `kit/` and `lib/` modules it imports, nothing else.
 
 ## Props and checks
 

@@ -59,7 +59,7 @@ A new kind of step touches, in order: `lib/workflow.js` (`KINDS`, and `TRIGGERS`
 
 ## File icons: `file-icons.ts`
 
-`bun run file-icons` writes `mods/files/icons/` (the SVGs and `LICENSE-material-icon-theme`) and `mods/files/file-icons.js` from `material-icon-theme` at `VERSION`. It fetches the package with `npm pack --ignore-scripts` and unpacks it with `tar` in a temporary folder, or takes an unpacked package's folder as its argument; it refuses any other version and runs none of the package's code. To move to a new release, change `VERSION` and run it; never edit those files by hand.
+`bun run file-icons` writes `kit/file-icons/` (the SVGs and `LICENSE-material-icon-theme`) and `kit/file-icon-table.js` from `material-icon-theme` at `VERSION`, checking the table against `kit/icon-rules.js`. It fetches the package with `npm pack --ignore-scripts` and unpacks it with `tar` in a temporary folder, or takes an unpacked package's folder as its argument; it refuses any other version and runs none of the package's code. To move to a new release, change `VERSION` and run it; never edit those files by hand.
 
 ## The test panel: `test-panel.ts`
 

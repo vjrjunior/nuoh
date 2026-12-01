@@ -1,7 +1,8 @@
-import { View, div } from "gpui-kit";
+import { View, div, image } from "gpui-kit";
 import { h_flex, TextView, v_flex } from "gpui-base";
-import { exec, home, nextCommand, props, readTextFile, shared, theme, watchFolder } from "herdr";
-import { button, iconButton } from "../../kit/kit.js";
+import { exec, home, nextCommand, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
+import { fileIcon } from "../../kit/file-icons.js";
+import { ICON_SIZE, button, iconButton } from "../../kit/kit.js";
 import { REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
 import { linkTarget, stripFrontMatter } from "./logic.js";
@@ -130,6 +131,7 @@ export default class Markdown extends View {
       .border_b_1()
       .border_color(t.border)
       .when(this.history.length > 0, (el) => el.child(button("md-back", { icon: "arrow-left", label: "Back", size: "sm", onClick: (cx) => this.back(cx) }, t)))
+      .when(Boolean(file), (el) => el.child(image(fileIcon(file, { light: settings().dark === false })).size(ICON_SIZE.lg).flex_none()))
       .child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(file ? nameOf(file) : "Markdown"))
       .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11).text_color(t.dim).child(file ? shortFolder(folderOf(file), home()) : ""))
       .when(Boolean(file), (el) =>

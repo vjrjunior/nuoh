@@ -26,6 +26,16 @@ test("every icon is a 24 px currentColor svg", () => {
 
 test("iconPath points into the kit mod", () => expect(iconPath("eye")).toBe("mods/kit/icons/eye.svg"));
 
+test("each file and folder gets its type's icon from the kit's file icons", async () => {
+  const { fileIcon } = await import("../kit/file-icons.js");
+  expect(fileIcon("src/a.ts")).toBe("mods/kit/file-icons/typescript.svg");
+  expect(fileIcon("README.md")).toBe("mods/kit/file-icons/readme.svg");
+  expect(fileIcon("notes.unknownext")).toBe("mods/kit/file-icons/file.svg");
+  expect(fileIcon("src", { dir: true })).toBe("mods/kit/file-icons/folder-src.svg");
+  expect(fileIcon("src", { dir: true, open: true })).toBe("mods/kit/file-icons/folder-src-open.svg");
+  expect(fileIcon("Cargo.toml", { light: true })).toBe("mods/kit/file-icons/toml_light.svg");
+});
+
 test("a done step is a filled node with a heavy check", () => {
   const node = stepNode("done", t);
   expect(calls(node, "bg")).toContainEqual(["t.done"]);
@@ -242,6 +252,12 @@ test("a danger menu item is blocked, icon and label", () => {
   const node = menuItem("d", { icon: "x", label: "Delete", danger: true, onClick() {} }, t);
   expect(own(node, "text_color")).toContainEqual(["t.blocked"]);
   expect(calls(node, "text_color").filter(([color]) => color === "t.muted")).toEqual([]);
+});
+
+test("a menu item can show a picture in its own colors in place of its icon", () => {
+  const node = menuItem("p", { image: "mods/kit/file-icons/readme.svg", icon: "file-text", label: "README.md", onClick() {} }, t);
+  expect(walk(node).flatMap((one) => one.calls.filter(([name]) => name === "image").map(([, args]) => args[0]))).toEqual(["mods/kit/file-icons/readme.svg"]);
+  expect(svgs(node)).toEqual([]);
 });
 
 test("a menu item can put a line under its label", () => {

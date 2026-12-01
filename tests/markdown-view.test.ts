@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { byKey, click, find, flush, herdr, makeCx, type Node, svgs, texts } from "./app-mocks";
+import { byKey, calls, click, find, flush, herdr, makeCx, type Node, svgs, texts, walk } from "./app-mocks";
 
 const { default: Markdown } = await import("../mods/markdown/main.js");
 const { handleLink } = await import("../mods/markdown/link.js");
@@ -37,6 +37,7 @@ beforeEach(() => {
     shared: (key: string) => sharedState[key],
     props: () => given,
     home: () => HOME,
+    settings: () => ({ dark: true }),
     theme: () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? "#505050" : undefined) }),
     readTextFile: (path: string) => {
       reads.push(path);
@@ -72,6 +73,13 @@ describe("reading", () => {
     expect(shown).toContain("# Draft autosave\n\nBody text");
     expect(shown).toContain("NOTES.md");
     expect(shown).toContain("~/w/app/abc-1234");
+  });
+
+  test("the header shows the file's type icon in its own colors", async () => {
+    const { view } = await open();
+    const head = byKey(view.render(), "md-head");
+    expect(walk(head).flatMap((node) => calls(node, "image"))).toEqual(["mods/kit/file-icons/markdown.svg"]);
+    expect(svgs(head)).not.toContain("mods/kit/icons/file-text.svg");
   });
 
   test("the text view scrolls and its text can be selected", async () => {
@@ -379,6 +387,15 @@ describe("the picker", () => {
     expect(shown.indexOf("NOTES.md")).toBeLessThan(shown.indexOf("plan.md"));
     expect(shown.indexOf("plan.md")).toBeLessThan(shown.indexOf("README.md"));
     expect(shown.filter((text) => text === "plan.md")).toHaveLength(1);
+  });
+
+  test("each row shows its file's type icon, not the kit's grey file", async () => {
+    const { view } = await picker();
+    const root = view.render();
+    const pictures = walk(root).flatMap((node) => calls(node, "image"));
+    expect(pictures).toContain("mods/kit/file-icons/readme.svg");
+    expect(pictures).toContain("mods/kit/file-icons/markdown.svg");
+    expect(svgs(root)).not.toContain("mods/kit/icons/file-text.svg");
   });
 
   test("Enter opens the chosen file beside the terminal it read and closes", async () => {

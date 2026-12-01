@@ -1,6 +1,7 @@
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
 import { checking, exec, focused, home, nextCommand, openOverlay, panes, props, readTextFile, settings, spaces, theme, watchFolder } from "herdr";
+import { fileIcon } from "../../kit/file-icons.js";
 import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
@@ -12,7 +13,6 @@ import {
   TOTAL,
   changedRows,
   clampEntries,
-  fileIcon,
   isIgnored,
   join,
   kindOfFile,

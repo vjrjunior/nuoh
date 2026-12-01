@@ -1,11 +1,12 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, settings, theme } from "herdr";
+import { fileIcon } from "../../kit/file-icons.js";
 import { ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { editorName, newTerminal, openInEditor, reveal } from "./actions.js";
 import { nameOf } from "../../lib/paths.js";
-import { fileIcon, kindOfFile, menuItems } from "./logic.js";
+import { kindOfFile, menuItems } from "./logic.js";
 
 export const MENU_WIDTH = 240;
 const PAD = 5;

@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import table from "../mods/files/file-icons.js";
-import { iconFor, openIcon } from "../mods/files/icon-rules.js";
-import { iconsOf, iconTable, LICENSE_FILE, type Manifest, PACKAGE, tableModule, VERSION, writeIcons } from "../scripts/file-icons";
+import table from "../kit/file-icon-table.js";
+import { iconFor, openIcon } from "../kit/icon-rules.js";
+import { ICON_FOLDER, iconsOf, iconTable, LICENSE_FILE, type Manifest, PACKAGE, TABLE_FILE, tableModule, VERSION, writeIcons } from "../scripts/file-icons";
 import { removeTempDirs, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);
 
-const ICONS = join(import.meta.dir, "../mods/files/icons");
+const ICONS = join(import.meta.dir, "../kit/file-icons");
 const icon = (path: string, options: { dir?: boolean; open?: boolean; light?: boolean } = {}) => iconFor(table, path, options);
 
 describe("the icons in the repo", () => {
@@ -163,17 +163,17 @@ describe("writing the icons", () => {
   test("copies the icons the table names under their names, the license and the table", () => {
     const out = tempDir();
     writeIcons(fakePackage(), out);
-    expect(readdirSync(join(out, "icons")).sort()).toEqual([LICENSE_FILE, "file.svg", "folder-open.svg", "folder-src-open.svg", "folder-src.svg", "folder.svg", "typescript.svg"]);
-    expect(readFileSync(join(out, "icons/typescript.svg"), "utf8")).toBe('<svg id="typescript.clone"/>');
-    expect(readFileSync(join(out, "file-icons.js"), "utf8")).toContain('"ts": "typescript"');
+    expect(readdirSync(join(out, ICON_FOLDER)).sort()).toEqual([LICENSE_FILE, "file.svg", "folder-open.svg", "folder-src-open.svg", "folder-src.svg", "folder.svg", "typescript.svg"]);
+    expect(readFileSync(join(out, ICON_FOLDER, "typescript.svg"), "utf8")).toBe('<svg id="typescript.clone"/>');
+    expect(readFileSync(join(out, TABLE_FILE), "utf8")).toContain('"ts": "typescript"');
   });
 
   test("replaces icons a previous release left", () => {
     const out = tempDir();
-    mkdirSync(join(out, "icons"), { recursive: true });
-    writeFileSync(join(out, "icons/gone.svg"), "<svg/>");
+    mkdirSync(join(out, ICON_FOLDER), { recursive: true });
+    writeFileSync(join(out, ICON_FOLDER, "gone.svg"), "<svg/>");
     writeIcons(fakePackage(), out);
-    expect(existsSync(join(out, "icons/gone.svg"))).toBe(false);
+    expect(existsSync(join(out, ICON_FOLDER, "gone.svg"))).toBe(false);
   });
 
   test("refuses another release", () => {
