@@ -1329,7 +1329,8 @@ export function port(id, { state = "idle", shape = "text", onMouseDown, onMouseU
     .child(shown);
 }
 
-export function nodeField(content, t, { z = 1, rows = 3, focused = false, mono = null } = {}) {
+export function nodeField(content, t, { z = 1, rows = 3, focused = false, mono = null, bare = false } = {}) {
+  if (bare) return div().size_full().overflow_hidden().child(content);
   return v_flex()
     .w_full()
     .h((rows * 18 + 16) * z)

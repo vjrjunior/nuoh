@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byKey, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
+import { byKey, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts, walk } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Canvas } = await import("../mods/canvas/main.js");
@@ -277,6 +277,8 @@ describe("drawing", () => {
     key(view, cx, "t");
     view.pressBoard(at(400, 100), cx);
     view.released(at(400, 100), cx);
+    const editor = walk(byKey(draw(), "canvas-card-n2")).slice(1);
+    expect(editor.some((node) => own(node, "border_1").length || own(node, "text_size").length || own(node, "p").length)).toBe(false);
     view.finishEditing(cx);
     key(view, cx, "r");
     key(view, cx, "r");

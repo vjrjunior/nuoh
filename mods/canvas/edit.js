@@ -184,9 +184,7 @@ export const withEdit = (Base) =>
     }
 
     textEditor(_node, scene, t) {
-      const z = scene.camera.z;
-      const box = scene.boxes[this.editing.id];
-      return textareaField(this.textState, t, { z, rows: Math.max(1, Math.floor((box.h - 40) / 18)), focused: true });
+      return textareaField(this.textState, t, { z: scene.camera.z, bare: true });
     }
 
     groupEditor(t, z) {
