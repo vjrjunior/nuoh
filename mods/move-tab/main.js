@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, notify, panes, props, setShared, shared, spaces, terminals, theme } from "herdr";
-import { CONTROL, RADIUS, TEXT, heading, icon } from "../../kit/kit.js";
+import { TEXT, heading, menuItem } from "../../kit/kit.js";
 import { appIo } from "./io.js";
 import { parseWorktrees, placeOf } from "../../lib/checkouts.js";
 import { CUT, LABEL, REASONS, REFUSED, cutNotice, parseSchedule, scheduleStep, targetsFor } from "./logic.js";
@@ -196,26 +196,8 @@ export default class MoveTab extends View {
   }
 
   row(target, index, t) {
-    return h_flex()
-      .id(`target-${index}`)
-      .flex_none()
-      .min_h(CONTROL.large)
-      .px(8)
-      .py(4)
-      .gap(8)
-      .items_center()
-      .rounded(RADIUS.control)
-      .when(index === this.at, (el) => el.bg(t.selected))
-      .hover((s) => s.bg(t.hover))
-      .on_click(() => this.pick(index))
-      .child(icon("git-branch", { color: t.muted }))
-      .child(
-        v_flex()
-          .flex_1()
-          .min_w(0)
-          .child(div().truncate().text_color(t.foreground).child(target.label))
-          .when(target.detail !== target.label, (el) => el.child(div().truncate().text_size(TEXT.sm).text_color(t.muted).child(target.detail))),
-      );
+    const description = target.detail !== target.label ? target.detail : undefined;
+    return menuItem(`target-${index}`, { icon: "git-branch", label: target.label, description, selected: index === this.at, onClick: () => this.pick(index) }, t);
   }
 
   render(cx) {

@@ -97,11 +97,13 @@ describe("move-tab popup", () => {
     expect(cx.focused).toBe(1);
 
     const first = byKey(root, "target-0");
-    expect(own(first, "bg")).toEqual([["t.selected"]]);
+    expect(own(first, "min_h")).toEqual([[30]]);
+    expect(own(first, "rounded")).toEqual([[7]]);
+    expect(own(first, "bg")).toEqual([["t.foreground0D"]]);
     expect(own(byKey(root, "target-1"), "bg")).toEqual([]);
     expect(find(first, (node) => own(node, "svg").some(([path]) => path === "mods/kit/icons/git-branch.svg"))).not.toBeNull();
     const detail = find(first, (node) => node.texts.includes("feat/live · open"));
-    expect(own(detail, "text_color")).toEqual([["t.muted"]]);
+    expect(own(detail, "text_color")).toEqual([["t.unknown"]]);
   });
 
   test("the popup grows with its rows and scrolls past a fixed height", async () => {
@@ -155,14 +157,14 @@ describe("move-tab popup", () => {
     press(view, cx, "down");
     press(view, cx, "down");
     press(view, cx, "up");
-    expect(own(byKey(view.render(cx), "target-1"), "bg")).toEqual([["t.selected"]]);
+    expect(own(byKey(view.render(cx), "target-1"), "bg")).toEqual([["t.foreground0D"]]);
     press(view, cx, "enter");
     expect(app.shared[KEY]).toMatchObject({ tab: "tb1", space: "s1", to: "/r/wt/alpha", toSpace: null });
     expect(app.closed).toEqual(["o7"]);
 
     const other = await popup();
     press(other.view, other.cx, "up");
-    expect(own(byKey(other.view.render(other.cx), "target-2"), "bg")).toEqual([["t.selected"]]);
+    expect(own(byKey(other.view.render(other.cx), "target-2"), "bg")).toEqual([["t.foreground0D"]]);
     press(other.view, other.cx, "escape");
     expect(app.closed).toEqual(["o7", "o7"]);
     expect(app.sets).toBe(1);

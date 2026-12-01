@@ -126,18 +126,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Move Move tab's popup onto the kit's menuItem
-
-**What:** Draw the rows of Move tab's popup with `menuItem` from `kit/kit.js`, and drop its own row code.
-
-**Why:** The kit holds every component the design system has, and the popup draws the design system's Menu item by hand.
-
-**Context:** `row` in `mods/move-tab/main.js` uses the kit's tokens (`CONTROL.large`, `RADIUS.control`, `TEXT.sm`) and marks the selected row with `selected`, which is `menuItem`'s `selected` (a `foreground + "0D"` fill); its detail line would be `menuItem`'s `description`. The popup's height follows its rows, now `MENU_ITEM` (30px). The popup has view tests that look the rows up by id.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Share what Comeback and Move tab both work out about a Claude
 
 **What:** Move into `lib/claude.js` the two things both mods compute by themselves: whether Claude is the program in front of a terminal, and where a session's file and transcript are.
