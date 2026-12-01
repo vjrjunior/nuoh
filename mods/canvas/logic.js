@@ -490,7 +490,7 @@ export function marqueeIds(board, rect, boxes = boxesOf(board)) {
   return board.nodes.filter((node) => (node.type === "group" ? insideBox(rect, boxes[node.id]) : hits(boxes[node.id]))).map((node) => node.id);
 }
 
-export const ASK = { width: 380, row: 48, head: 30, max: 6, foot: 52 };
+export const ASK = { width: 380, row: 56, head: 32, max: 6, foot: 76 };
 
 function quoted(text) {
   const line = String(text ?? "")

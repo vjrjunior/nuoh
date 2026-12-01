@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   addNode,
   arrowHead,
+  askHeight,
   askMessage,
   repoAgents,
   connect,
@@ -258,6 +259,14 @@ describe("asking an agent", () => {
       { id: "e4", fromNode: "n5", toNode: "f" },
     ],
   };
+
+  test("the agent popup is tall enough for its head, a row with a second line per agent up to six, the divider and New Claude", () => {
+    const row = 6 + 13 * 1.62 + 2 + 11.5 * 1.62 + 6;
+    const fixed = 6 + 22 + 2 + 2 + 9 + 2 + row + 6;
+    for (const agents of [1, 2, 6]) expect(askHeight(agents)).toBeGreaterThanOrEqual(fixed + agents * (row + 1));
+    expect(askHeight(0)).toBe(askHeight(1));
+    expect(askHeight(9)).toBe(askHeight(6));
+  });
 
   test("the question names the board and each element by its id and the start of its text, ready for the person to finish", () => {
     expect(askMessage(".nuoh/canvas/auth.canvas", BOARD, ["n3", "n5"], ["e2"])).toBe(`About .nuoh/canvas/auth.canvas: n3 "Auth", n5 "The 'Sessions' store, which keeps every…" (arrow e2 "calls"). `);
