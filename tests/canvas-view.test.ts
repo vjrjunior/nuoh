@@ -312,6 +312,21 @@ describe("drawing", () => {
     expect([x("g1"), x("n1"), x("n2"), x("n3")]).toEqual([8, 48, 472, 0]);
   });
 
+  test("a press on a card, whose event carries the card's bounds, still drags by the pointer's move", async () => {
+    const { view, cx } = await board();
+    view.moved(at(400, 400, { pressed_button: undefined }), cx);
+    view.pressNode("g1", at(100, 60, { bounds: { x: 60, y: 20, width: 800, height: 400 } }), cx);
+    view.moved(at(150, 60), cx);
+    view.released(at(150, 60), cx);
+    const file = await saved(cx);
+    expect(file.nodes.find((node: { id: string }) => node.id === "g1").x).toBe(8);
+    view.pressCorner("n1", "se", at(300, 160, { bounds: { x: 295, y: 155, width: 10, height: 10 } }), cx);
+    view.moved(at(340, 160), cx);
+    view.released(at(340, 160), cx);
+    const resized = await saved(cx);
+    expect(Math.abs(resized.nodes.find((node: { id: string }) => node.id === "n1").width - 300)).toBeLessThanOrEqual(8);
+  });
+
   test("the marquee selects what it touches, and a frame only when it is inside", async () => {
     const { view, cx } = await board();
     view.pressBoard(at(-10, -10), cx);

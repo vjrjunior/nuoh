@@ -38,6 +38,7 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 - A right-click also fires `on_click`, whose event has no button. When the click would undo what the menu is for (opening a file), note the right press's time and ignore a click right after it (`RIGHT_CLICK_MS` in `mods/files/main.js`).
 - A drag is `on_mouse_down` on the source and `on_mouse_move` and `on_mouse_up("left")` on each target. Reset it in the list's own `on_mouse_up`, which runs after the target's, and forget it in `on_mouse_down_out`, which runs in the capture phase, before or after a new press sets a drag; the Spaces tree keeps a 300 ms grace for that.
 - From one block to another (the tab bar to the Spaces tree), the release reaches the row's `on_mouse_up("left")` and the row gets `on_hover` and `on_mouse_move` while the button is held. Light the row from those events, not from `.hover(...)`. A release over a terminal reaches neither block, so the Spaces tree drops such a drag after 30 s (`DRAG_TTL`).
+- An event's `bounds` and `local_position` are those of the element whose handler runs. On a board, take the origin only from the board's own press and window moves, and place a press on a card by its `position`, as the Canvas view's `boardPoint` does: a card's bounds as the origin make the next move jump by the card's offset.
 - Register each event once per element: the kit doesn't promise that a second registration adds to the first. A cursor style applies over the mod's own elements only.
 
 ## Agents

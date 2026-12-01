@@ -9,7 +9,10 @@ export const withBoardPointer = (Base) =>
       return el
         .when(this.tool === "hand" || this.spaceHeld || this.pan != null, (el) => (this.pan ? el.cursor_grabbing() : el.cursor_grab()))
         .when(this.tool !== "select" && this.tool !== "hand" && !this.spaceHeld, (el) => el.cursor_crosshair())
-        .on_mouse_down("left", (event, cx) => this.pressBoard(event, cx))
+        .on_mouse_down("left", (event, cx) => {
+          if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
+          this.pressBoard(event, cx);
+        })
         .on_mouse_down("middle", (event, cx) => this.pressPan(event, cx))
         .on_window_mouse_move((event, cx) => this.moved(event, cx))
         .on_window_mouse_up("left", (event, cx) => this.released(event, cx))
@@ -40,16 +43,19 @@ export const withBoardPointer = (Base) =>
       return this.tool === "shape" ? this.shapeKind : DRAW_KIND[this.tool] ?? null;
     }
 
+    boardPoint(event) {
+      return this.local({ position: event.position });
+    }
+
     world(point) {
       return toWorld(point, this.camera ?? this.lastScene.camera);
     }
 
     pressBoard(event, cx) {
-      if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
       this.handle?.focus();
       if (!this.lastScene) return;
       this.finishEditing(cx);
-      const point = this.local(event);
+      const point = this.boardPoint(event);
       const world = this.world(point);
       if (this.tool === "hand" || this.spaceHeld) {
         this.select();
@@ -79,9 +85,8 @@ export const withBoardPointer = (Base) =>
     }
 
     pressNode(id, event, cx) {
-      if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
       this.handle?.focus();
-      const point = this.local(event);
+      const point = this.boardPoint(event);
       const editing = this.editing?.id === id;
       if (!editing) this.finishEditing(cx);
       if (this.tool === "hand" || this.spaceHeld) {
@@ -133,16 +138,14 @@ export const withBoardPointer = (Base) =>
     }
 
     pressHandle(id, side, event, cx) {
-      if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
       this.handle?.focus();
-      if (this.canEdit()) this.startPull(id, side, this.local(event), cx);
+      if (this.canEdit()) this.startPull(id, side, this.boardPoint(event), cx);
     }
 
     pressCorner(id, corner, event, cx) {
-      if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
       this.handle?.focus();
       if (!this.canEdit()) return;
-      this.resize = { id, corner, from: this.lastScene.boxes[id], pointer: this.local(event), box: this.lastScene.boxes[id] };
+      this.resize = { id, corner, from: this.lastScene.boxes[id], pointer: this.boardPoint(event), box: this.lastScene.boxes[id] };
       cx.notify();
     }
 

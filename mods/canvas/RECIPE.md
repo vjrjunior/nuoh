@@ -54,6 +54,7 @@ The view fills the views area from the window's top: a 46px band over the board,
 - Only local spaces count: `writeTextFile` and `watchFolder` work here only. A popup starts no git read: its boards come in its props.
 - A text field is made once, in `init`, and reused: the body has one `TextareaState` for a card's Markdown and one `InputState` for a label or an address. Herdr's global `cmd-d` and `cmd-a` never reach `on_key_down`, hence `modKeys`.
 - `hc send` always presses Enter, and `hc keys` refuses punctuation, so Ask agent pastes from the clipboard into the focused terminal. The popup only posts `canvas.view.ask`: a closed popup's timers stop, so the band's copy, which stays, pastes and later gives the clipboard back. A clipboard that held an image isn't put back.
+- A press on a card, a corner or a dot carries that element's `bounds`. The board's origin comes only from the board's own press and window moves (`boardPoint`); taking the card's would make a frame or a card jump away on the first move.
 - `fs/promises` writes only under `~/.config/herdr-app`: New canvas makes `.nuoh/canvas/` with `mkdir -p` and a rename is `mv -n`; the board itself is written with `writeTextFile`.
 - The band and the board are two copies: the board shares its selection as `canvas.view.selection`, written at the end of a click or a marquee, never on each move.
 - There is no free stroke: JSON Canvas has no paths, and a node type of our own would break the file in other editors ([`TODOS.md`](../../TODOS.md) › Canvas).
