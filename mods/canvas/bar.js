@@ -1,7 +1,6 @@
-import * as fs from "fs/promises";
 import { div } from "gpui-kit";
 import { InputState, h_flex } from "gpui-base";
-import { notify, readTextFile, writeTextFile } from "herdr";
+import { exec, notify, readTextFile } from "herdr";
 import { button, input, pill, viewTile } from "../../kit/kit.js";
 import { folderOf } from "../../lib/paths.js";
 import { boardName, slug } from "./logic.js";
@@ -68,11 +67,9 @@ export const withBar = (Base) =>
       if (next === file) return;
       cx.spawn(async (cx) => {
         try {
-          if (await fs.exists(next)) throw new Error(`${slug(title)}.canvas is already there`);
-          const text = await readTextFile(file);
-          if (text == null) throw new Error("the file is not there");
-          await writeTextFile(next, text, null);
-          await fs.unlink(file);
+          if ((await readTextFile(next).catch(() => null)) != null) throw new Error(`${slug(title)}.canvas is already there`);
+          const moved = await exec("mv", ["-n", file, next]);
+          if (moved.code !== 0) throw new Error(moved.stderr.trim() || `mv exited ${moved.code}`);
           showBoard(next, { recent: (viewState().recent ?? []).includes(file) });
         } catch (error) {
           notify({ title: "Canvas", body: `Could not rename it: ${error?.message ?? error}`, level: "error" });

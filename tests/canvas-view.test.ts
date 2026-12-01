@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byKey, click, flush, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
+import { byKey, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Canvas } = await import("../mods/canvas/main.js");
@@ -36,6 +36,7 @@ function writeBoard(value: unknown, name = "flow") {
 }
 
 beforeEach(() => {
+  fsRules.writes = false;
   root = tempDir();
   sharedState = {};
   overlays = [];
@@ -74,6 +75,14 @@ beforeEach(() => {
   herdr.closeOverlay = ((id: string) => closed.push(id)) as never;
   herdr.notify = ((notice: Record<string, unknown>) => notices.push(notice)) as never;
   herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => {
+    if (command === "mkdir") {
+      mkdirSync(args[1], { recursive: true });
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    if (command === "mv") {
+      renameSync(args[1], args[2]);
+      return { code: 0, stdout: "", stderr: "" };
+    }
     expect(command).toBe("git");
     gitCalls.push(args);
     if (args[0] === "rev-parse") return options.cwd === root ? { code: 0, stdout: `${root}\n${root}/.git\n`, stderr: "" } : { code: 128, stdout: "", stderr: "not a repo" };
@@ -82,7 +91,10 @@ beforeEach(() => {
   }) as never;
 });
 
-afterEach(removeTempDirs);
+afterEach(() => {
+  fsRules.writes = true;
+  removeTempDirs();
+});
 
 async function open(role = "body", extra: Record<string, unknown> = {}) {
   const view = new Canvas();

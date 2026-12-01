@@ -22,7 +22,7 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 - `cx.spawn` calls its body at once, up to the first `await`: don't reach state that `init` hasn't built yet.
 - `pane.split` takes no folder: focus the pane, then `terminal.open {place, folder}`.
 - `space.new` without `folder` starts where the focused terminal is, so from a worktree it opens a second space on the same checkout. Pass `folder` (and the machine), and look for other spaces on a checkout before `git worktree remove`.
-- `fs/promises` has `readdir`, `exists`, `readFile`, `writeFile`, `mkdir`, `unlink` and `rmdir`, but no `stat`; inside a `try`, a `stat` call looks like a missing file.
+- `fs/promises` has `readdir`, `exists`, `readFile`, `writeFile`, `mkdir`, `unlink` and `rmdir`, but no `stat`; inside a `try`, a `stat` call looks like a missing file. It writes only under `~/.config/herdr-app`: in a repo, write with `writeTextFile`, and make a folder or move a file with `exec("mkdir", ["-p", …])` and `exec("mv", …)`, as the Canvas view does. `tests/app-mocks.ts` refuses those writes while `fsRules.writes` is false.
 - The runtime has no `TextEncoder` (`encodeURIComponent` gives UTF-8 bytes), and `toLocaleDateString` ignores its options.
 - Writing a mod's own `mod.json` reloads the mod.
 

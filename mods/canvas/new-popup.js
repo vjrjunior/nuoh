@@ -1,7 +1,6 @@
-import * as fs from "fs/promises";
 import { div } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, focused, openOverlay, writeTextFile } from "herdr";
+import { closeOverlay, exec, focused, openOverlay, writeTextFile } from "herdr";
 import { button, input, menuHead, menuItem, TEXT } from "../../kit/kit.js";
 import { folderOf } from "../../lib/paths.js";
 import { EMPTY_BOARD, NEW_POPUP, newBoardFile, newPopupHeight, reposFirst } from "./logic.js";
@@ -34,7 +33,8 @@ export const withNewPopup = (Base) =>
       cx.notify();
       cx.spawn(async (cx) => {
         try {
-          await fs.mkdir(folderOf(file), { recursive: true });
+          const made = await exec("mkdir", ["-p", folderOf(file)]);
+          if (made.code !== 0) throw new Error(made.stderr.trim() || `mkdir exited ${made.code}`);
           await writeTextFile(file, EMPTY_BOARD, null);
           showBoard(file);
           closeOverlay(this.overlay);

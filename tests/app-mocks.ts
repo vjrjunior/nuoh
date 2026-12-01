@@ -293,15 +293,20 @@ mock.module("gpui-base", () => ({
   Editor: { new: (state: { options: { value?: string } }) => make().child(state.options.value ?? "") },
 }));
 mock.module("herdr", () => Object.fromEntries(HERDR.map((name) => [name, (...args: never[]) => herdr[name]?.(...args)])));
+export const fsRules = { writes: true };
+function writing(path: string) {
+  if (!fsRules.writes) throw new Error(`fs/promises writes only under the app folder: ${path}`);
+}
 mock.module("fs/promises", () => ({
   readFile: async (path: string, encoding?: unknown) => (encoding ? readFileSync(path, "utf8") : new Uint8Array(readFileSync(path))),
-  writeFile: async (path: string, contents: string | Uint8Array) => writeFileSync(path, contents),
+  writeFile: async (path: string, contents: string | Uint8Array) => (writing(path), writeFileSync(path, contents)),
   readdir: async (path: string, options?: { withFileTypes?: boolean }) =>
     options?.withFileTypes ? readdirSync(path, { withFileTypes: true }).map((entry) => ({ name: entry.name, isDirectory: () => entry.isDirectory() })) : readdirSync(path),
   exists: async (path: string) => existsSync(path),
-  unlink: async (path: string) => unlinkSync(path),
-  rmdir: async (path: string) => rmdirSync(path),
+  unlink: async (path: string) => (writing(path), unlinkSync(path)),
+  rmdir: async (path: string) => (writing(path), rmdirSync(path)),
   mkdir: async (path: string, options?: { recursive?: boolean }) => {
+    writing(path);
     mkdirSync(path, options);
   },
 }));
