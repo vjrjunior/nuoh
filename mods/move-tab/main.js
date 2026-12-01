@@ -1,5 +1,5 @@
 import { View, div } from "gpui-kit";
-import { v_flex } from "gpui-base";
+import { ScrollHandle, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, notify, panes, props, setShared, shared, spaces, terminals, theme } from "herdr";
 import { TEXT, heading, menuItem } from "../../kit/kit.js";
 import { appIo } from "./io.js";
@@ -38,6 +38,7 @@ export default class MoveTab extends View {
     if (this.role === "worker" || !this.tab) return;
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.scroll = ScrollHandle.new();
     cx.spawn(async (cx) => {
       try {
         this.targets = await this.load(cx);
@@ -86,9 +87,10 @@ export default class MoveTab extends View {
 
   key(name) {
     const count = this.targets?.length ?? 0;
-    if (name === "down" && count > 0) this.at = (this.at + 1) % count;
-    else if (name === "up" && count > 0) this.at = (this.at + count - 1) % count;
-    else if (name === "enter") this.pick(this.at);
+    if ((name === "down" || name === "up") && count > 0) {
+      this.at = (this.at + (name === "down" ? 1 : count - 1)) % count;
+      this.scroll?.scroll_to_item(this.at);
+    } else if (name === "enter") this.pick(this.at);
     else if (name === "escape") {
       if (this.overlay) closeOverlay(this.overlay);
     } else return false;
@@ -228,6 +230,7 @@ export default class MoveTab extends View {
         .max_h(LIST_HEIGHT)
         .gap(2)
         .overflow_y_scrollbar()
+        .when(this.scroll != null, (el) => el.track_scroll(this.scroll))
         .children(this.targets.map((target, index) => this.row(target, index, t))),
     );
   }

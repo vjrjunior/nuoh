@@ -114,18 +114,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Scroll the selected row into view in the Move to popup
-
-**What:** Make the arrow keys in the `Move to…` popup scroll the selected row into view when the list is longer than the popup.
-
-**Why:** The selection moves past the bottom edge and the person can't see which row Enter will pick.
-
-**Context:** `mods/move-tab/main.js` keeps the selection in `this.at` and draws the rows in an `overflow_y_scrollbar()` list. `ScrollHandle` from `gpui-base` does it: `ScrollHandle.new()` in `init`, `.track_scroll(handle)` on the list and `handle.scroll_to_item(this.at)` when the selection moves.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Share what Comeback and Move tab both work out about a Claude
 
 **What:** Move into `lib/claude.js` the two things both mods compute by themselves: whether Claude is the program in front of a terminal, and where a session's file and transcript are.

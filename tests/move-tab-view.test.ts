@@ -115,6 +115,17 @@ describe("move-tab popup", () => {
     expect(own(list, "max_h")).toEqual([[260]]);
     expect(own(list, "flex_1")).toEqual([]);
     expect(own(list, "overflow_y_scrollbar")).toEqual([[]]);
+    expect(own(list, "track_scroll")).toEqual([[view.scroll]]);
+  });
+
+  test("the arrows keep the selected row in view, wrapping both ways", async () => {
+    const { view, cx } = await popup();
+    press(view, cx, "down");
+    press(view, cx, "down");
+    press(view, cx, "down");
+    press(view, cx, "up");
+    press(view, cx, "enter");
+    expect(view.scroll.shown).toEqual([1, 2, 0, 2]);
   });
 
   test("the popup lists only this machine's spaces", async () => {
