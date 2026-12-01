@@ -249,7 +249,7 @@ describe("the active space", () => {
     expect(style(rail(rowOf(idle, "kid-k")), "top")).toEqual([17]);
   });
 
-  test("the active worktree gets no box, only a ring around its node", () => {
+  test("the active worktree gets no box, only a ring around its node, with the center drawn in the ring's own box", () => {
     const view = treeWith("o");
     const color = colorOf(rowOf(view, `head-${common}`));
     const row = rowOf(view, "kid-o");
@@ -261,8 +261,8 @@ describe("the active space", () => {
     const ring = row.kids.find((kid) => style(kid, "size")?.[0] === 14) as Node;
     expect([style(ring, "left"), style(ring, "top"), style(ring, "border"), style(ring, "border_color"), style(ring, "bg")]).toEqual([[24], [10], [1.5], [color], ["#raised"]]);
     expect(ring.kids).toEqual([]);
-    const dot = row.kids.find((kid) => style(kid, "size")?.[0] === 6) as Node;
-    expect([style(dot, "left"), style(dot, "top")]).toEqual([[28], [14]]);
+    const dot = row.kids.find((kid) => svgs(kid).includes("mods/kit/icons/center-dot.svg")) as Node;
+    expect([style(dot, "size"), style(dot, "left"), style(dot, "top")]).toEqual([[14], [24], [10]]);
     expect(row.kids.indexOf(dot)).toBe(row.kids.indexOf(ring) + 1);
     expect(style(rowOf(view, "kid-k"), "pl")).toEqual([40]);
     expect(marks(rowOf(view, "kid-k"))).toEqual([]);
@@ -272,11 +272,11 @@ describe("the active space", () => {
   test("the ring's center takes the space's color while idle and the status color otherwise", () => {
     const view = treeWith("o");
     const color = colorOf(rowOf(view, `head-${common}`));
-    const center = () => rowOf(view, "kid-o").kids.find((kid) => style(kid, "size")?.[0] === 6) as Node;
-    expect(style(center(), "bg")).toEqual([color]);
+    const center = () => rowOf(view, "kid-o").kids.find((kid) => svgs(kid).includes("mods/kit/icons/center-dot.svg")) as Node;
+    expect(style(center(), "text_color")).toEqual([color]);
     for (const status of ["idle", "working", "blocked", "done"]) {
       app.spaces = app.spaces.map((one) => (one.id === "o" ? { ...one, status } : one));
-      expect(style(center(), "bg")).toEqual([status === "idle" ? color : `#${status}`]);
+      expect(style(center(), "text_color")).toEqual([status === "idle" ? color : `#${status}`]);
     }
   });
 

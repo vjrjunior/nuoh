@@ -42,12 +42,15 @@ test("a done step is a filled node with a heavy check", () => {
   expect(svgs(node)).toEqual(["mods/kit/icons/check-heavy.svg"]);
 });
 
-test("the current step is an accent ring with a dot", () => {
+test("the current step is an accent ring with a dot drawn in the ring's own box, so it stays centered at any zoom", () => {
   const node = stepNode("current", t);
-  expect(own(node, "border_color")).toContainEqual(["t.accent"]);
-  expect(node.kids).toHaveLength(1);
-  expect(own(node.kids[0], "bg")).toContainEqual(["t.accent"]);
-  expect(svgs(node)).toEqual([]);
+  expect(own(node, "border")).toEqual([]);
+  expect(node.kids).toHaveLength(2);
+  const [ring, dot] = node.kids;
+  expect(own(ring, "border_color")).toContainEqual(["t.accent"]);
+  expect(svgs(dot)).toEqual(["mods/kit/icons/center-dot.svg"]);
+  expect(own(dot, "text_color")).toEqual([["t.accent"]]);
+  for (const layer of [ring, dot]) expect([own(layer, "absolute"), own(layer, "left"), own(layer, "top"), own(layer, "size")]).toEqual([[[]], [[0]], [[0]], [[18]]]);
 });
 
 test("a bad step is a blocked ring with an exclamation", () => {
@@ -916,6 +919,8 @@ describe("the sidebar's rows and the rail, at the design system's sizes", () => 
     expect(own(node(open), "bg")).toEqual([["#8b7cf6AA"]]);
     const active = worktreeRow("w", { name: "a", node: "active", color: "#8b7cf6", status: "working", lane: { text: "Task", why: "next" } }, t) as Node;
     expect([own(node(active), "size"), own(node(active), "left"), own(node(active), "top")]).toEqual([[[14]], [[24]], [[10]]]);
+    const dot = active.kids.find((kid) => svgs(kid).includes("mods/kit/icons/center-dot.svg")) as Node;
+    expect([own(dot, "size"), own(dot, "left"), own(dot, "top"), own(dot, "text_color")]).toEqual([[[14]], [[24]], [[10]], [["t.working"]]]);
     expect(own(active, "h")).toEqual([[WORKTREE_ROW.lane]]);
     expect(own(byKid(active, (one) => one.texts.includes("a")), "text_color")).toEqual([["t.foreground"]]);
     expect(own(closed, "pl")).toEqual([[40]]);

@@ -36,6 +36,7 @@ The `nuoh` layout's Spaces card, in place of Herdr's list. Each repository's mai
 
 ## Watch out
 
+- The active node's center is the kit's `center-dot` icon in the ring's own 14px box, not a 6px dot of its own: at an app zoom like 1.1 every size is fractional, layout rounds each box's edges to whole pixels, and two boxes of different sizes round apart, so the dot sat a pixel off the ring's center.
 - A folder's member is the tree's entry: a repository by its git common dir, so its worktrees go with it, and a loose space by its id. A space git hasn't answered for yet shows as a loose row, so right after the window opens a repository can sit outside its folder for a moment. A loose space that closes leaves its id behind, and a folder holding only such ids shows empty until deleted.
 - A folder's card and a repository are one child each of the list, so scrolling brings the card or the repository into view, not the row inside it; only the folded sidebar has one child per space.
 - `Move to folder…` shows only when the tree opens the menu, since only the tree knows the row's repository; the popup's height is worked out then, from the number of folders. `Pin to top` lives in `nuoh-menu`, which can't read the tree's logic, so the tree hands it the pins as they would be after the click.

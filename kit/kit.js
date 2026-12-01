@@ -30,6 +30,7 @@ export const ICONS = [
   "building-2",
   "calendar",
   "calendar-clock",
+  "center-dot",
   "check",
   "check-heavy",
   "chevron-down",
@@ -145,10 +146,19 @@ export function mark(kind, color, { size = ICON_SIZE.sm } = {}) {
 
 export const toneColor = (tone, t) => ({ blocked: t.blocked, working: t.working, done: t.done, accent: t.accent }[tone] ?? t.unknown);
 
+const STEP_NODE = 18;
+
 export function stepNode(state, t) {
-  const box = h_flex().size(18).flex_none().items_center().justify_center().rounded(RADIUS.round);
+  const box = h_flex().size(STEP_NODE).flex_none().items_center().justify_center().rounded(RADIUS.round);
   if (state === "done") return box.bg(t.done).child(icon("check-heavy", { size: 11, color: t.accent_foreground }));
-  if (state === "current") return box.border(1.5).border_color(t.accent).child(statusDot(t.accent, { size: 8 }));
+  if (state === "current") {
+    return div()
+      .relative()
+      .size(STEP_NODE)
+      .flex_none()
+      .child(div().absolute().left(0).top(0).size(STEP_NODE).rounded(RADIUS.round).border(1.5).border_color(t.accent))
+      .child(icon("center-dot", { size: STEP_NODE, color: t.accent }).absolute().left(0).top(0));
+  }
   if (state === "bad") return box.border(1.5).border_color(t.blocked).child(icon("exclamation", { size: 11, color: t.blocked }));
   return box.border(1.5).border_color(t.input);
 }
@@ -1176,7 +1186,7 @@ export function worktreeRow(id, { name, node = "closed", color, status = null, g
   const marker = active
     ? [
         div().absolute().left(24).top(tie - 7).size(14).rounded(7).border(1.5).border_color(color).bg(ground ?? t.raised),
-        div().absolute().left(28).top(tie - 3).size(6).rounded(3).bg(live ?? color),
+        icon("center-dot", { size: 14, color: live ?? color }).absolute().left(24).top(tie - 7),
       ]
     : node === "open"
       ? [div().absolute().left(27).top(tie - 4).size(8).rounded(4).bg(live ?? withAlpha(color, NODE_FADED))]
