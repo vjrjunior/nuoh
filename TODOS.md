@@ -112,18 +112,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Hide system clutter in the Files tree
-
-**What:** Leave `.DS_Store` and similar files the system writes out of the Files tree and its filter.
-
-**Why:** They show up in every folder Finder has opened, with no use in the panel.
-
-**Context:** `LIST` in `mods/files/logic.js` prints every entry but `.git`; a short list of names to skip there (and in `ALL_FILES`' `find` outside a repository) is enough. A repository's `.gitignore` usually ignores them already, so they show dimmed.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Pick Files' icon by the language of a file
 
 **What:** Give a file the icon of the language an editor would detect for it where the name alone picks another, as a workflow YAML in `.github/workflows` gets the GitHub Actions icon.

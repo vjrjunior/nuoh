@@ -15,9 +15,26 @@ const LANGUAGES = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "
 const SEVERITY = { added: 1, deleted: 2, modified: 3, conflict: 4 };
 const LETTER = { added: "A", deleted: "D", modified: "M", conflict: "C" };
 
+const SYSTEM_NAMES = [".DS_Store", ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100", ".apdisk", ".localized", "Icon\r"];
+const SYSTEM_PREFIX = "._";
+const SYSTEM_ANY_CASE = ["thumbs.db", "desktop.ini"];
+
+const anyCase = (name) => name.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+const SKIP_CASE = [".git", ...SYSTEM_NAMES.map((name) => `"${name}"`), `${SYSTEM_PREFIX}*`, ...SYSTEM_ANY_CASE.map(anyCase)].join("|");
+const SKIP_FIND = [".git", "node_modules", ...SYSTEM_NAMES.map((name) => `"${name}"`), `"${SYSTEM_PREFIX}*"`]
+  .map((name) => `-name ${name}`)
+  .concat(SYSTEM_ANY_CASE.map((name) => `-iname "${name}"`))
+  .join(" -o ");
+
+export function isSystemFile(name) {
+  return SYSTEM_NAMES.includes(name) || name.startsWith(SYSTEM_PREFIX) || SYSTEM_ANY_CASE.includes(name.toLowerCase());
+}
+
+const inSystemFile = (path) => path.split("/").some(isSystemFile);
+
 export const LIST =
   'cd "$1" 2>/dev/null || exit 1; for f in .[!.]* ..?* *; do ' +
-  '{ [ -e "$f" ] || [ -L "$f" ]; } || continue; [ "$f" = .git ] && continue; ' +
+  `{ [ -e "$f" ] || [ -L "$f" ]; } || continue; case "$f" in ${SKIP_CASE}) continue;; esac; ` +
   'if [ -d "$f" ]; then printf "d\\0%s\\0" "$f"; else printf "f\\0%s\\0" "$f"; fi; done; :';
 
 export const GIT_STATE =
@@ -29,7 +46,7 @@ export const GIT_STATE =
 export const ALL_FILES =
   'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\n" "$top"; ' +
   "git --no-optional-locks ls-files --cached --others --exclude-standard; " +
-  'else pwd; find . -maxdepth 6 -type f -not -path "*/.git/*" -not -path "*/node_modules/*" 2>/dev/null | sed "s#^\\./##" | head -n 20000; fi';
+  `else pwd; find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print 2>/dev/null | sed "s#^\\./##" | head -n 20000; fi`;
 
 export function join(root, relative) {
   return relative ? `${root.replace(/\/+$/, "")}/${relative}` : root;
@@ -67,7 +84,7 @@ export function parseGitState(stdout) {
       continue;
     }
     if (inIgnored) ignored.add(field.replace(/\/+$/, ""));
-    else if (field.length > 3) marks.set(field.slice(3), kindOfStatus(field.slice(0, 2)));
+    else if (field.length > 3 && !inSystemFile(field.slice(3))) marks.set(field.slice(3), kindOfStatus(field.slice(0, 2)));
   }
   return { top, marks, ignored, folders: rollUp(marks) };
 }
@@ -168,7 +185,7 @@ export function changedRows(git) {
 
 export function parseAllFiles(stdout) {
   const [root, ...rest] = String(stdout ?? "").split("\n");
-  return { root: root || null, files: rest.filter(Boolean) };
+  return { root: root || null, files: rest.filter((path) => path && !inSystemFile(path)) };
 }
 
 export function matches(files, query, limit = MATCHES) {

@@ -9,6 +9,7 @@ import {
   fileIcon,
   GIT_STATE,
   isIgnored,
+  isSystemFile,
   kindOfFile,
   LIST,
   languageOf,
@@ -64,6 +65,26 @@ describe("listing a folder", () => {
     const entries = parseEntries(sh(LIST, [top]));
     expect(entries.find((entry) => entry.name === "linked")?.dir).toBe(true);
     expect(entries.find((entry) => entry.name === "broken")?.dir).toBe(false);
+  });
+
+  test("files the system writes are left out of the folder and the filter", () => {
+    const folder = tempDir();
+    mkdirSync(join(folder, ".Trashes/501"), { recursive: true });
+    mkdirSync(join(folder, "docs"), { recursive: true });
+    for (const name of [".DS_Store", "._notes.md", "Thumbs.DB", "Desktop.ini", "Icon\r", ".Trashes/501/old.txt", "docs/.DS_Store", "docs/._plan.md", "notes.md", ".env", "docs/plan.md"]) writeFileSync(join(folder, name), "");
+    expect(parseEntries(sh(LIST, [folder])).map((entry) => entry.name)).toEqual(["docs", ".env", "notes.md"]);
+    expect(parseAllFiles(sh(ALL_FILES, [], folder)).files.sort()).toEqual([".env", "docs/plan.md", "notes.md"]);
+    expect(["Thumbs.db", "._x", ".DS_Store", "Icon\r", "Icon", ".env", "DS_Store"].map(isSystemFile)).toEqual([true, true, true, true, false, false, false]);
+  });
+
+  test("in a repository that doesn't ignore them, they still mark nothing and match nothing", () => {
+    const top = repo();
+    writeFileSync(join(top, "src/.DS_Store"), "");
+    writeFileSync(join(top, "._README.md"), "");
+    const state = parseGitState(sh(GIT_STATE, [], top));
+    expect(state.marks.size).toBe(0);
+    expect(state.folders.size).toBe(0);
+    expect(parseAllFiles(sh(ALL_FILES, [], top)).files.sort()).toEqual([".gitignore", "README.md", "gone.txt", "src/a.ts", "src/deep/b.ts"]);
   });
 
   test("a folder that is gone fails", () => {
