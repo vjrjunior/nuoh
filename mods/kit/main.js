@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, edgeLabel, fileCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -138,6 +138,13 @@ export default class Kit extends View {
         ),
       )
       .child(div().relative().child(groupBox("kit-group-box", { title: "Review loop", w: 260, h: 120 }, t)))
+      .child(div().relative().child(groupBox("kit-group-box-color", { title: "Login", w: 260, h: 120, color: t.ansi6 }, t)))
+      .child(boardCard("kit-board-card", { body: "Checks the session token and refreshes it.", color: "4", w: 220, h: 104 }, t))
+      .child(boardCard("kit-board-card-selected", { body: "Sessions", w: 160, h: 80, selected: true, center: true }, t))
+      .child(boardCard("kit-board-text", { body: "Notes from the review", w: 200, h: 40, bare: true }, t))
+      .child(fileCard("kit-file-card", { name: "README.md", folder: "docs", w: 260, h: 64 }, t))
+      .child(linkCard("kit-link-card", { host: "jsoncanvas.org", rest: "/spec/1.0/", color: "6", w: 260, h: 64 }, t))
+      .child(edgeLabel("kit-edge-label", { text: "calls" }, t))
       .child(
         minimap(
           "kit-minimap",

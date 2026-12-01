@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { byKey, click, flush, herdr, makeCx, type Node, painted, texts } from "./app-mocks";
+import { removeTempDirs, tempDir } from "./helpers";
+
+const { default: Canvas } = await import("../mods/canvas/main.js");
+
+const BOARD = {
+  nodes: [
+    { id: "g1", type: "group", label: "Login", x: -40, y: -60, width: 760, height: 360 },
+    { id: "n1", type: "text", text: "Auth", x: 0, y: 0, width: 260, height: 140, color: "4" },
+    { id: "n2", type: "text", text: "Sessions", x: 420, y: 20, width: 200, height: 100, styleAttributes: { shape: "circle" } },
+    { id: "n3", type: "file", file: "README.md", x: 0, y: 400, width: 300, height: 70 },
+    { id: "n4", type: "link", url: "https://jsoncanvas.org/spec/1.0/", x: 0, y: 520, width: 300, height: 70 },
+  ],
+  edges: [{ id: "e1", fromNode: "n1", fromSide: "right", toNode: "n2", toSide: "left", label: "calls" }],
+};
+
+let root = "";
+let sharedState: Record<string, any> = {};
+let overlays: Record<string, any>[] = [];
+let closed: string[] = [];
+let notices: Record<string, unknown>[] = [];
+let gitCalls: string[][] = [];
+let watches: { folder: string; resolve: (paths: string[]) => void }[] = [];
+
+function boardFile(name = "flow") {
+  return join(root, ".nuoh/canvas", `${name}.canvas`);
+}
+
+function writeBoard(value: unknown, name = "flow") {
+  mkdirSync(join(root, ".nuoh/canvas"), { recursive: true });
+  writeFileSync(boardFile(name), typeof value === "string" ? value : JSON.stringify(value, null, 2));
+}
+
+beforeEach(() => {
+  root = tempDir();
+  sharedState = {};
+  overlays = [];
+  closed = [];
+  notices = [];
+  gitCalls = [];
+  watches = [];
+  painted.length = 0;
+  herdr.theme = () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? `t.${prop}` : undefined) });
+  herdr.checking = () => false;
+  herdr.props = () => null;
+  herdr.settings = () => ({ zoom: 1 }) as never;
+  herdr.window = () => ({ visible: true });
+  herdr.shared = ((key: string) => sharedState[key]) as never;
+  herdr.setShared = ((key: string, value: unknown) => {
+    sharedState[key] = JSON.parse(JSON.stringify(value));
+  }) as never;
+  herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: root, tabs: [{ id: "tb1" }] }, { id: "s2", name: "vps", machine: "vps", folder: "/srv", tabs: [] }] as never;
+  herdr.panes = () => [] as never;
+  herdr.focused = () => ({ space: "s1" }) as never;
+  herdr.nextCommand = () => new Promise(() => {});
+  herdr.watchFolder = ((folder: string) => {
+    let resolve: (paths: string[]) => void = () => {};
+    const watch = new Promise<string[]>((done) => (resolve = done));
+    watches.push({ folder, resolve });
+    return Object.assign(watch, { cancel() {} });
+  }) as never;
+  herdr.readTextFile = (async (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : null)) as never;
+  herdr.writeTextFile = (async (path: string, text: string, expected: string | null) => {
+    const now = existsSync(path) ? readFileSync(path, "utf8") : null;
+    if (now !== expected) throw new Error("the file changed");
+    writeFileSync(path, text);
+    return null;
+  }) as never;
+  herdr.openOverlay = ((spec: Record<string, any>) => overlays.push(spec)) as never;
+  herdr.closeOverlay = ((id: string) => closed.push(id)) as never;
+  herdr.notify = ((notice: Record<string, unknown>) => notices.push(notice)) as never;
+  herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => {
+    expect(command).toBe("git");
+    gitCalls.push(args);
+    if (args[0] === "rev-parse") return options.cwd === root ? { code: 0, stdout: `${root}\n${root}/.git\n`, stderr: "" } : { code: 128, stdout: "", stderr: "not a repo" };
+    if (args[0] === "ls-files") return { code: 0, stdout: existsSync(join(root, "top.canvas")) ? "top.canvas\0" : "", stderr: "" };
+    return { code: 1, stdout: "", stderr: "" };
+  }) as never;
+});
+
+afterEach(removeTempDirs);
+
+async function open(role = "body", extra: Record<string, unknown> = {}) {
+  const view = new Canvas();
+  const cx = makeCx();
+  view.init({ role, ...extra }, cx);
+  await flush();
+  const draw = () => view.render(cx);
+  if (role === "body") {
+    draw();
+    await flush();
+    view.resized({ width: 1200, height: 800 }, cx);
+    if (view.doc) view.camera = { x: 0, y: 0, z: 1 };
+  }
+  return { view, cx, draw };
+}
+
+const ids = (node: Node) => {
+  const out: string[] = [];
+  const walk = (one: Node) => {
+    if (one.key) out.push(one.key);
+    one.kids.forEach(walk);
+  };
+  walk(node);
+  return out;
+};
+
+describe("the board", () => {
+  test("without a canvas in the spaces' repositories it offers New canvas", async () => {
+    const { draw, cx } = await open();
+    expect(texts(draw())).toContain("No canvases yet");
+    click(byKey(draw(), "canvas-empty-new"), cx);
+    expect(overlays.at(-1)).toMatchObject({ mod: "canvas", kind: "popup", props: { role: "new", repos: [{ root, label: expect.stringContaining("repository") }] } });
+  });
+
+  test("it draws the first canvas: the frame, the note, the ellipse, the file and link cards, the arrow and its label", async () => {
+    writeBoard(BOARD);
+    const { draw } = await open();
+    const shown = draw();
+    expect(texts(shown)).toEqual(expect.arrayContaining(["Login", "Auth", "Sessions", "README.md", "jsoncanvas.org", "/spec/1.0/", "calls"]));
+    expect(ids(shown)).toEqual(expect.arrayContaining(["canvas-node-g1", "canvas-node-n1", "canvas-node-n2", "canvas-node-n3", "canvas-node-n4", "canvas-edge-label-e1"]));
+    const fills = painted.filter((one) => one.path.ops[0]?.[0] === "fill");
+    expect(fills.some((one) => one.path.ops.filter(([op]) => op === "add_polygon").length === 1 && (one.path.ops[1]?.[1][0] as unknown[]).length === 48)).toBe(true);
+    expect(fills.some((one) => (one.path.ops[1]?.[1][0] as unknown[]).length === 3)).toBe(true);
+    expect(painted.some((one) => one.path.ops.some(([op]) => op === "cubic_bezier_to"))).toBe(true);
+    expect(gitCalls.some((args) => args[0] === "ls-files" && args.includes("*.canvas"))).toBe(true);
+  });
+
+  test("the frame goes under the edges and the cards over them", async () => {
+    writeBoard(BOARD);
+    const { draw } = await open();
+    const order = ids(draw());
+    expect(order.indexOf("canvas-node-g1")).toBeLessThan(order.indexOf("canvas-node-n1"));
+  });
+
+  test("a file that isn't JSON Canvas says it can't be drawn and why", async () => {
+    writeBoard({ nodes: [{ id: "a", type: "sticker", x: 0, y: 0, width: 1, height: 1 }] });
+    const { draw } = await open();
+    expect(texts(draw())).toEqual(expect.arrayContaining(["flow.canvas can't be drawn", 'node "a" has an unknown type "sticker"']));
+  });
+
+  test("an agent's write reloads the board and keeps the camera the person moved", async () => {
+    writeBoard(BOARD);
+    const { view, cx, draw } = await open();
+    view.setCamera({ x: 120, y: -40, z: 1.5 }, cx);
+    writeBoard({ ...BOARD, nodes: [...BOARD.nodes, { id: "n9", type: "text", text: "From the agent", x: 100, y: 200, width: 200, height: 80 }] });
+    watches.at(-1)!.resolve([boardFile()]);
+    await flush();
+    expect(view.doc.model.nodes.map((node: { id: string }) => node.id)).toContain("n9");
+    expect(view.camera).toEqual({ x: 120, y: -40, z: 1.5 });
+    expect(view.glide).toBeFalsy();
+    expect(texts(draw())).toContain("From the agent");
+  });
+
+  test("until the person moves the camera, an agent's write frames the board again", async () => {
+    writeBoard(BOARD);
+    const { view, draw } = await open();
+    draw();
+    view.touched = false;
+    writeBoard({ ...BOARD, nodes: [...BOARD.nodes, { id: "far", type: "text", text: "far", x: 4000, y: 0, width: 200, height: 80 }] });
+    watches.at(-1)!.resolve([boardFile()]);
+    await flush();
+    expect(view.glide).toBeTruthy();
+    expect(view.camera.z).toBeLessThan(1);
+  });
+
+  test("a board of 300 nodes and 300 edges makes its scene in under 20 ms", async () => {
+    const nodes = Array.from({ length: 300 }, (_, i) => ({ id: `n${i}`, type: "text", text: `Node ${i}`, x: (i % 20) * 300, y: Math.floor(i / 20) * 200, width: 240, height: 120 }));
+    const edges = Array.from({ length: 300 }, (_, i) => ({ id: `e${i}`, fromNode: `n${i}`, toNode: `n${(i * 7 + 1) % 300}`, label: i % 3 ? undefined : "next" }));
+    writeBoard({ nodes, edges });
+    const { view, draw } = await open();
+    draw();
+    const runs = 20;
+    const start = performance.now();
+    for (let i = 0; i < runs; i += 1) view.scene(view.doc.file);
+    expect((performance.now() - start) / runs).toBeLessThan(20);
+  });
+});
+
+describe("the band and the list", () => {
+  test("the band names the board, counts the canvases and opens the list with each repository as a group", async () => {
+    writeBoard(BOARD);
+    writeBoard(BOARD, "other");
+    const { draw, cx } = await open("bar");
+    const band = draw();
+    expect(texts(band)).toEqual(expect.arrayContaining(["All canvases · 2", "flow"]));
+    click(byKey(band, "canvas-switch"), cx);
+    const popup = overlays.at(-1)!;
+    expect(popup).toMatchObject({ mod: "canvas", kind: "popup", props: { role: "list" } });
+    const list = await open("list", popup.props);
+    const rows = list.draw();
+    expect(texts(rows)).toEqual(expect.arrayContaining(["flow", "other", ".nuoh/canvas/flow.canvas", "New canvas"]));
+    click(byKey(rows, `canvas-pick-${boardFile("other")}`), list.cx);
+    expect(sharedState["canvas.view"].file).toBe(boardFile("other"));
+  });
+
+  test("New canvas writes an empty board in .nuoh/canvas of the picked repository and shows it", async () => {
+    const popup = await open("new", { repos: [{ root, label: "app · repository" }], taken: [] });
+    popup.view.nameState.text = "Auth flow";
+    click(byKey(popup.draw(), "canvas-new-create"), popup.cx);
+    await flush();
+    const file = join(root, ".nuoh/canvas/auth-flow.canvas");
+    expect(readFileSync(file, "utf8")).toBe('{\n  "nodes": [],\n  "edges": []\n}\n');
+    expect(sharedState["canvas.view"].file).toBe(file);
+  });
+
+  test("clicking the title renames the file", async () => {
+    writeBoard(BOARD);
+    const { view, cx, draw } = await open("bar");
+    click(byKey(draw(), "canvas-title"), cx);
+    view.titleState.text = "Login flow";
+    view.titleState.emit("submit", cx);
+    await flush();
+    expect(existsSync(boardFile())).toBe(false);
+    expect(existsSync(boardFile("login-flow"))).toBe(true);
+    expect(sharedState["canvas.view"].file).toBe(boardFile("login-flow"));
+  });
+
+  test("the list takes the canvases git knows and those in .nuoh/canvas, even when git ignores that folder", async () => {
+    writeFileSync(join(root, "top.canvas"), "{}");
+    writeBoard(BOARD);
+    const { view } = await open("bar");
+    expect(view.boards.map((board: { relative: string }) => board.relative)).toEqual([".nuoh/canvas/flow.canvas", "top.canvas"]);
+  });
+});

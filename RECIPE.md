@@ -1,6 +1,6 @@
 # nuoh
 
-Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws triggers, agents, commands, conditions, approvals and outputs as a graph on a canvas and runs it, and an extra can add whole views to the rail.
+Herdr's own window, its spaces, agents, tabs and panels, behind a rail of views on the window's left edge, every block a card on a dark gradient, in the VJR palette: near-black cards, a gray ladder and a peach accent. Spaces shows each repository with all its worktrees as a tree, the side panel adds a git Graph beside Files and Changes, Workflows draws triggers, agents, commands, conditions, approvals and outputs as a graph on a canvas and runs it, Canvas draws the repositories' JSON Canvas boards, and an extra can add whole views to the rail.
 
 ![nuoh](layouts/nuoh.svg)
 
@@ -15,6 +15,7 @@ Left to right, at zoom 1. Every block sits 8px from the next and from the window
   - **The side panel,** 368px (280 to 900), hidden at start: a card like the panes holding Files, Changes or Graph 6px inside it.
   - Between the sidebar and the work column, and between the two sidebar cards, a 1px line shows only under the pointer, in `accent` `#FFC799`.
 - **Workflows,** the second view, fills the views area from the window's top: a 46px band with the workflow's name and its run, then one card with the workflow as a canvas of nodes and connections ([`workflows`](mods/workflows/RECIPE.md)).
+- **Canvas,** the third view, fills it the same way: a 46px band with the board's name, then one card with the board's notes, shapes, arrows, frames, files and links ([`canvas`](mods/canvas/RECIPE.md)).
 - A view an extra adds fills the views area with its own mod, from the window's top.
 - **Terminals:** text `#DBDBDB` on `#101010`, cursor `#FFC799`, selection `#332B24`, `terminal_padding` `[14, 12]` as Herdr's. Fonts are the person's settings, else Herdr's (JetBrains Mono 14, Geist).
 - **Theme:** `vjr` in dark mode and Herdr's `paper` in light. Other colors: `raised` `#1C1C1C`, `selected` `#232323`, `hover` `#282828`, `input` `#343434`, `foreground` `#FFFFFF`, `muted` `#A0A0A0`, `unknown` `#707070`, `dim` `#505050`.
@@ -53,7 +54,7 @@ root                row, gradient, padding 8, gap 8
 
 The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`.
 
-The recipes run in the order `recipes/order.ts` gives: this repo's own (`palette`, `kit`, `git-graph-panel`, `spaces-tree`, `comeback`, `markdown`, `move-tab`, `files`), `rail`, `workflows-view`, the extras, `rail-keys`, `nuoh-frame` and `nuoh-cards`. [`recipes/AGENTS.md`](recipes/AGENTS.md) says what each one sees and leaves, and each mod's recipe what its own does. The `layout:nuoh` section of `keys.json` takes the key `global` binds to `app.palette` (as `mod.open:nuoh-palette`), `cmd-shift-o` (`mod.open:nuoh-markdown`), `cmd-shift-m` (`mod.open:nuoh-move-tab`), `cmd-shift-j` (`nuoh-rail.waiting`), and `ctrl-cmd-<n>` as `{ "command": "layout.select", "args": { "stack": "views", "child": <view> } }`.
+The recipes run in the order `recipes/order.ts` gives: this repo's own (`palette`, `kit`, `git-graph-panel`, `spaces-tree`, `comeback`, `markdown`, `move-tab`, `files`), `rail`, `workflows-view`, `canvas-view`, the extras, `rail-keys`, `nuoh-frame` and `nuoh-cards`. [`recipes/AGENTS.md`](recipes/AGENTS.md) says what each one sees and leaves, and each mod's recipe what its own does. The `layout:nuoh` section of `keys.json` takes the key `global` binds to `app.palette` (as `mod.open:nuoh-palette`), `cmd-shift-o` (`mod.open:nuoh-markdown`), `cmd-shift-m` (`mod.open:nuoh-move-tab`), `cmd-shift-j` (`nuoh-rail.waiting`), and `ctrl-cmd-<n>` as `{ "command": "layout.select", "args": { "stack": "views", "child": <view> } }`.
 
 `nuoh-sync`, from `mods/sync/`, is the `sync` block, with `{ built, repo, bun }` in its props. When it starts and `updates().app.version` differs from `built`, it runs `<bun> scripts/layout.ts apply --herdr-version <version>` in `repo` with a 120 s timeout, and on a failure posts `nuoh stayed on <built>` with the first line of the error.
 
@@ -77,7 +78,7 @@ The art is `layouts/nuoh.svg`; the theme is `themes/vjr.json`, generated from `p
 - `bun run apply-layout` prints `applied`, and running it again prints `unchanged`.
 - `herdr-app do layout.switch '{"name":"nuoh"}'` shows the layout, and `herdr-app status` lists no errors.
 - `~/.config/herdr-app/layouts/nuoh.json` has `rail-column` and `views` as the root's children, `views` shows `workspace` and holds `workflows` after it, and it has no `brand`, `sidebar-footer` or `status` node.
-- The `layout:nuoh` section of `keys.json` binds `ctrl-cmd-1` to `layout.select` of `workspace`, `ctrl-cmd-2` to `layout.select` of `workflows`, `cmd-shift-o` to `mod.open:nuoh-markdown`, `cmd-shift-m` to `mod.open:nuoh-move-tab` and `cmd-shift-j` to `nuoh-rail.waiting`; a `mod:nuoh-workflows` section binds `cmd-d`, `cmd-a`, `cmd-g`, `cmd-shift-g`, `cmd-=`, `cmd-+` and `cmd--` to the canvas's own commands.
+- The `layout:nuoh` section of `keys.json` binds `ctrl-cmd-1` to `layout.select` of `workspace`, `ctrl-cmd-2` to `layout.select` of `workflows`, `ctrl-cmd-3` to `layout.select` of `canvas`, `cmd-shift-o` to `mod.open:nuoh-markdown`, `cmd-shift-m` to `mod.open:nuoh-move-tab` and `cmd-shift-j` to `nuoh-rail.waiting`; a `mod:nuoh-workflows` section binds `cmd-d`, `cmd-a`, `cmd-g`, `cmd-shift-g`, `cmd-=`, `cmd-+` and `cmd--` to the canvas's own commands, and a `mod:nuoh-canvas` section binds `cmd-=`, `cmd-+` and `cmd--` to the board's zoom.
 - `herdr-app shot` shows the gradient, the rail card, the band with the window buttons, the Spaces and Agents cards, and the panes as cards with their header, the focused one lined in `#FFC799B3`.
 - `herdr-app do layout.select '{"stack":"panel-body","child":"graph"}'` and then `herdr-app do layout.show '{"id":"panel"}'` show the focused repository's history in a card beside the panes.
 - Changing `built` in the `sync` block's props to an older version brings it back to the installed version within seconds, with a line for it in `~/.local/state/vjr-herdr/layout.log`.

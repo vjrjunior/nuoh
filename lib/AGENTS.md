@@ -23,13 +23,13 @@ What more than one mod needs. Every module is pure (no `herdr` import) and draws
 
 ## The board engine: `canvas/`
 
-What a view needs to draw and change a board, the Workflows view's first: `geometry.js` and `history.js` are pure; `paint.js` draws with `gpui-kit`, and the three mixins read `herdr`.
+What the Workflows view and the Canvas view share to draw and change a board: `geometry.js` and `history.js` are pure; `paint.js` draws with `gpui-kit`, and the three mixins read `herdr`.
 
 | Module | Holds |
 |---|---|
-| `geometry.js` | the camera (`toScreen`, `toWorld`, `zoomAt` between `ZOOM.min` and `ZOOM.max`, `fit` with `FIT_MARGIN`, `centerBox`), where a menu fits (`menuSpot`), connections as segments (`screenSegments`, `samples`, `distanceTo`, `midpoint`, `nearestRoute` within `EDGE_HIT`), the marquee (`rectOf`, `touching`), `boxAround`, the alignment guides (`guides` within `GUIDE_PX`), the glide (`ease`, `lerpCamera`), the dot grid (`gridLines` on `GRID`) and the minimap (`minimapOf`, `fromMinimap`, `MAP`) |
+| `geometry.js` | the camera (`toScreen`, `toWorld`, `zoomAt` between `ZOOM.min` and `ZOOM.max`, `fit` with `FIT_MARGIN`, `centerBox`), where a menu fits (`menuSpot`), connections as segments (`screenSegments`, `samples`, `distanceTo`, `midpoint`, `nearestRoute` within `EDGE_HIT`), the marquee (`rectOf`, `touching`), `boxAround`, the alignment guides (`guides` within `GUIDE_PX`), the glide (`ease`, `lerpCamera`), the dot grid (`gridLines` on `GRID`), the minimap (`minimapOf`, `fromMinimap`, `MAP`), and what the view shows (`visibleRect`, `overlapping`) |
 | `history.js` | the undo stack: `history`, `record` (one step per `key`, so typing in one field is one step), `undo` and `redo`, the last `HISTORY` |
-| `paint.js` | `paintPaths` (segments grouped by look, painted with `window.paint_path`; the `running` group pulses), `gridLayer` and `overLayer` (the marquee and the guides, with ids under a prefix) |
+| `paint.js` | `paintPaths` (segments grouped by look, painted with `window.paint_path`; the `running` group pulses), `paintPolygons` (closed polygons in one fill or line), `gridLayer` and `overLayer` (the marquee and the guides, with ids under a prefix) |
 | `camera.js` | `withCamera`: `initCamera(mapKey)`, the camera per document, `local` (window pixels to the board's), wheel, pinch, `zoomBy`, `fitView`, `glideTo` and `shownCamera` (280 ms), the minimap toggle kept in `localStorage`, `setTool`, and `animate`, which redraws every `frameMs()` only while something moves |
 | `pointer.js` | `withPointer`: `select` and `selected` (`sel = { node, edge, nodes, notes }`), pans (`pressPan`, `startPan`, `movePan`), the marquee (`startMarquee`, `moveMarquee`), drags that start after `MOVE_PX` and snap to the guides (`startDrag`, `moveDrag`, `dragging`). The view orders them in its own `moved` and answers `marqueeHits(rect, scene)` and `dragBoxes(scene)` |
 | `document.js` | `newDoc` and `withDocument`: the open file as `doc.model`, `commit` (one undo step, saved `SAVE_MS` later with `writeTextFile(path, text, base)`), `save`, a change from outside taken as an undoable change or held as `doc.conflict` while one of yours waits (`takeText`, `keepMine`, `takeFile`), `undo` and `redo`. The view answers `textOf`, `modelOf`, `placed`, `pathOf` and `fileLabel`, and may answer `refuses`, `afterChange`, `outsideTaken`, `wrote` and `pruneSelection` |
@@ -48,4 +48,4 @@ The mixins take `this.lastScene` as the view's last scene, with `name`, `box`, `
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts`, `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) and `tests/canvas-engine.test.ts` (with `canvas/geometry.js`) test these modules; `canvas/history.js` is tested in `tests/workflows-editor.test.ts`, and the mixins through the Workflows view's tests.
+`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts`, `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) and `tests/canvas-engine.test.ts` (with `canvas/geometry.js`) test these modules; `canvas/history.js` is tested in `tests/workflows-editor.test.ts`, and the mixins through the Workflows and Canvas views' tests.

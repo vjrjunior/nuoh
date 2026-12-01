@@ -1,4 +1,5 @@
 import { agentActions } from "./agent-actions";
+import { canvasView } from "./canvas";
 import { nuohCards } from "./cards";
 import { comeback } from "./comeback";
 import { files } from "./files";
@@ -14,7 +15,7 @@ import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 
 const OWN: Recipe[] = [palette, kit, gitGraphPanel, spacesTree, comeback, markdown, moveTab, files, agentActions];
-const VIEWS: Recipe[] = [workflowsView];
+const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {
   const taken = [...OWN, rail, ...VIEWS, railKeys, nuohFrame, nuohCards].map((recipe) => recipe.name);

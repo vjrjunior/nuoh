@@ -1,0 +1,108 @@
+import * as fs from "fs/promises";
+import { exec, panes, spaces, window } from "herdr";
+import { folderOf } from "../../lib/paths.js";
+import { BOARD_FOLDER, boardsOf, CANVAS_FILE, parseFileList, repoLabel, withRecent } from "./logic.js";
+import { viewState } from "./state.js";
+
+const REPOS_MS = 60 * 1000;
+const GIT_MS = 10 * 1000;
+
+async function git(args, cwd) {
+  const result = await exec("git", args, { cwd, timeout: GIT_MS }).catch(() => null);
+  return result && result.code === 0 ? result.stdout : null;
+}
+
+async function boardFolder(root) {
+  try {
+    return (await fs.readdir(`${root}/${BOARD_FOLDER}`)).filter((name) => CANVAS_FILE.test(name)).map((name) => `${BOARD_FOLDER}/${name}`);
+  } catch {
+    return [];
+  }
+}
+
+export const withData = (Base) =>
+  class extends Base {
+    initData() {
+      this.repos = [];
+      this.boards = [];
+      this.spaceRepos = {};
+      this.folderRepos = {};
+      this.loaded = false;
+      this.listedAt = viewState().listed ?? null;
+    }
+
+    async findRepos() {
+      const local = (spaces() ?? []).filter((space) => !space.machine);
+      const tabs = new Map(local.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, space.id])));
+      const folders = new Map(local.map((space) => [space.id, space.folder ? [space.folder] : []]));
+      for (const pane of panes() ?? []) if (pane.cwd && tabs.has(pane.tab)) folders.get(tabs.get(pane.tab)).push(pane.cwd);
+      const folderRepos = {};
+      const spaceRepos = {};
+      const roots = new Map();
+      for (const space of local) {
+        for (const folder of new Set(folders.get(space.id))) {
+          if (!(folder in folderRepos)) {
+            const out = await git(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], folder);
+            const [root, common] = (out ?? "").trim().split("\n");
+            folderRepos[folder] = root ? { root, main: common?.endsWith("/.git") ? folderOf(common) : root } : null;
+          }
+          const repo = folderRepos[folder];
+          if (!repo) continue;
+          spaceRepos[space.id] ??= repo;
+          if (!roots.has(repo.root)) roots.set(repo.root, repo.main);
+        }
+      }
+      const repos = [];
+      for (const [root, main] of roots) {
+        const listed = parseFileList(await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.canvas"], root));
+        repos.push({ root, main, label: repoLabel(root, main), files: [...listed, ...(await boardFolder(root))] });
+      }
+      return { repos, spaceRepos, folderRepos };
+    }
+
+    async refreshBoards() {
+      const { repos, spaceRepos, folderRepos } = await this.findRepos();
+      this.repos = repos;
+      this.spaceRepos = spaceRepos;
+      this.folderRepos = folderRepos;
+      this.boards = withRecent(boardsOf(repos), viewState().recent);
+      this.loaded = true;
+    }
+
+    watchBoards(cx) {
+      cx.timer.every(REPOS_MS, (cx) => {
+        if (window()?.visible === false) return;
+        cx.spawn(async (cx) => {
+          await this.refreshBoards();
+          cx.notify();
+        });
+      });
+    }
+
+    followList(cx) {
+      const listed = viewState().listed ?? null;
+      if (listed === this.listedAt || !this.loaded) return;
+      this.listedAt = listed;
+      cx.spawn(async (cx) => {
+        await this.refreshBoards();
+        cx.notify();
+      });
+    }
+
+    shownFile() {
+      const want = viewState().file;
+      if (want) return want;
+      return this.boards[0]?.file ?? null;
+    }
+
+    boardEntry(file) {
+      return this.boards.find((one) => one.file === file) ?? null;
+    }
+
+    repoOfFile(file) {
+      const entry = this.boardEntry(file);
+      if (entry?.root) return { root: entry.root, main: entry.main };
+      const repo = this.repos.find((one) => file.startsWith(`${one.root}/`));
+      return repo ? { root: repo.root, main: repo.main } : null;
+    }
+  };

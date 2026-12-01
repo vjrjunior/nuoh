@@ -156,6 +156,7 @@ describe("nuoh", () => {
     expect(Object.keys(generated.mods).sort()).toEqual([
       "nuoh-agent-actions",
       "nuoh-agent-list",
+      "nuoh-canvas",
       "nuoh-comeback",
       "nuoh-files",
       "nuoh-git-graph",
@@ -204,6 +205,7 @@ describe("nuoh", () => {
           views: [
             { id: "workspace", label: "Workspace", icon: "terminal", key: "ctrl-cmd-1" },
             { id: "workflows", label: "Workflows", icon: "route", key: "ctrl-cmd-2" },
+            { id: "canvas", label: "Canvas", icon: "shapes", key: "ctrl-cmd-3" },
           ],
         },
       },
@@ -214,7 +216,7 @@ describe("nuoh", () => {
     const views = findNode(nuohLayout(), "views");
     expect(views?.type).toBe("stack");
     expect(views?.active).toBe("workspace");
-    expect(ids(views)).toEqual(["workspace", "workflows"]);
+    expect(ids(views)).toEqual(["workspace", "workflows", "canvas"]);
   });
 
   test("the Workflows view comes after the Workspace: a band that drags the window over the view's body", () => {
@@ -224,6 +226,15 @@ describe("nuoh", () => {
     expect(view?.children).toEqual([
       { id: "workflows-bar", type: "block", size: { px: 46 }, window_drag: true, content: props("bar") },
       { id: "workflows-body", type: "block", content: props("body") },
+    ]);
+  });
+
+  test("the Canvas view comes after the Workflows view, with its band and its board", () => {
+    const view = findNode(nuohLayout(), "canvas");
+    expect(view).toMatchObject({ type: "column", gap: 8, resizable: false });
+    expect(view?.children).toEqual([
+      { id: "canvas-bar", type: "block", size: { px: 46 }, window_drag: true, content: { mod: "nuoh-canvas", props: { role: "bar" } } },
+      { id: "canvas-body", type: "block", content: { mod: "nuoh-canvas", props: { role: "body" } } },
     ]);
   });
 
@@ -517,9 +528,10 @@ describe("nuoh", () => {
     expect(findNode(layout, "rail")?.content.props.views.map((view: { id: string; key: string }) => [view.id, view.key])).toEqual([
       ["workspace", "ctrl-cmd-1"],
       ["workflows", "ctrl-cmd-2"],
-      ["board", "ctrl-cmd-3"],
+      ["canvas", "ctrl-cmd-3"],
+      ["board", "ctrl-cmd-4"],
     ]);
-    expect(generated.keys["ctrl-cmd-3"]).toEqual({ command: "layout.select", args: { stack: "views", child: "board" } });
+    expect(generated.keys["ctrl-cmd-4"]).toEqual({ command: "layout.select", args: { stack: "views", child: "board" } });
     expect(findNode(layout, "board")?.content.mod).toBe("nuoh-files");
   });
 

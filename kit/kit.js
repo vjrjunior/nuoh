@@ -71,6 +71,7 @@ export const ICONS = [
   "history",
   "image",
   "layers",
+  "link",
   "list",
   "list-checks",
   "list-filter",
@@ -101,6 +102,7 @@ export const ICONS = [
   "search",
   "server",
   "settings",
+  "shapes",
   "square",
   "square-kanban",
   "sticky-note",
@@ -1993,7 +1995,7 @@ export function zoomBar(id, { percent, minimap = false, locked = null, onOut, on
     .child(barButton(`${id}-in`, { icon: "plus", tooltip: "Zoom in  ⌘=", onClick: onIn }, t))
     .child(barRule(t))
     .child(barButton(`${id}-fit`, { icon: "maximize", tooltip: "Fit  ⇧1", onClick: onFit }, t))
-    .child(barButton(`${id}-tidy`, { icon: "network", tooltip: "Tidy up  ⇧T", onClick: onTidy }, t))
+    .when(onTidy != null, (el) => el.child(barButton(`${id}-tidy`, { icon: "network", tooltip: "Tidy up  ⇧T", onClick: onTidy }, t)))
     .child(barButton(`${id}-map`, { icon: "map", selected: minimap, tooltip: "Minimap", onClick: onMinimap }, t))
     .when(locked != null, (el) => el.child(barRule(t)).child(barButton(`${id}-lock`, { icon: locked ? "lock" : "lock-open", selected: locked, tooltip: locked ? "Unlock" : "Lock", onClick: onLock }, t)));
 }
@@ -2034,15 +2036,15 @@ export function selectionToolbar(id, { count, grouped = false, aligning = false,
     );
 }
 
-export function groupBox(id, { title, w, h, selected = false, onTitleDown }, t, z = 1) {
+export function groupBox(id, { title, w, h, selected = false, color = null, onTitleDown }, t, z = 1) {
   return div()
     .id(id)
     .w(w)
     .h(h)
     .rounded(14 * z)
-    .bg(t.foreground + "0A")
+    .bg(color ? color + "14" : t.foreground + "0A")
     .border_1()
-    .border_color(selected ? t.accent + "66" : t.foreground + "1A")
+    .border_color(selected ? t.accent + "66" : color ? color + "66" : t.foreground + "1A")
     .child(
       h_flex()
         .id(`${id}-title`)
@@ -2060,6 +2062,103 @@ export function groupBox(id, { title, w, h, selected = false, onTitleDown }, t, 
         .child(icon("grip-vertical", { size: 12 * z, color: t.dim }))
         .child(typeof title === "string" ? div().text_size(TEXT.md * z).font_medium().text_color(t.muted).child(title) : title),
     );
+}
+
+const PRESET = { 1: "ansi1", 3: "ansi3", 4: "ansi2", 5: "ansi6", 6: "ansi5" };
+const RGB = /^#[0-9a-fA-F]{6}/;
+
+function mixColors(a, b) {
+  if (!RGB.test(a ?? "") || !RGB.test(b ?? "")) return a;
+  const parts = (color) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+  const [x, y] = [parts(a), parts(b)];
+  return `#${x.map((one, index) => Math.round((one + y[index]) / 2).toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function boardColor(color, t) {
+  if (color == null) return null;
+  const base = color === "2" ? mixColors(t.ansi1, t.ansi3) : PRESET[color] ? t[PRESET[color]] : RGB.test(color) ? color.slice(0, 7) : null;
+  return base ? { color: base, fill: base + "1F", line: base + "99" } : null;
+}
+
+export const BOARD_COLORS = ["1", "2", "3", "4", "5", "6"];
+
+export function boardCard(id, { body, color = null, w, h, selected = false, bare = false, center = false, shaped = false }, t, z = 1) {
+  const look = boardColor(color, t);
+  return v_flex()
+    .id(id)
+    .w(w)
+    .h(h)
+    .overflow_hidden()
+    .when(center, (el) => el.items_center().justify_center().text_center())
+    .p(12 * z)
+    .text_size(TEXT.xl * z)
+    .line_height(`${19 * z}px`)
+    .text_color(t.foreground)
+    .when(!bare && !shaped, (el) =>
+      el
+        .rounded(8 * z)
+        .bg(look ? look.fill : t.surface)
+        .border_1()
+        .border_color(selected ? t.accent : look ? look.line : t.foreground + "1F")
+        .when(selected, (box) => box.border_2()),
+    )
+    .when(bare && selected, (el) => el.rounded(4 * z).border_1().border_color(t.accent))
+    .child(body);
+}
+
+export function shapeLook(color, selected, t) {
+  const look = boardColor(color, t);
+  return { fill: look ? look.fill : t.surface, stroke: selected ? t.accent : look ? look.line : t.foreground + "33", width: selected ? 2 : 1 };
+}
+
+function boardTile(id, { glyph, title, detail, color = null, w, h, selected = false }, t, z) {
+  const look = boardColor(color, t);
+  return h_flex()
+    .id(id)
+    .w(w)
+    .h(h)
+    .px(12 * z)
+    .gap(10 * z)
+    .items_center()
+    .overflow_hidden()
+    .rounded(8 * z)
+    .bg(look ? look.fill : t.surface)
+    .border_1()
+    .border_color(selected ? t.accent : look ? look.line : t.foreground + "1F")
+    .when(selected, (el) => el.border_2())
+    .child(h_flex().size(28 * z).flex_none().items_center().justify_center().rounded(7 * z).bg(t.foreground + "0D").child(glyph))
+    .child(
+      v_flex()
+        .min_w(0)
+        .flex_1()
+        .gap(2 * z)
+        .child(div().min_w(0).truncate().text_size(TEXT.xl * z).font_medium().text_color(t.foreground).child(title))
+        .when(Boolean(detail), (el) => el.child(div().min_w(0).truncate().text_size(TEXT.sm * z).text_color(t.muted).child(detail))),
+    );
+}
+
+export function fileCard(id, { name, folder = "", picture = null, color = null, w, h, selected = false, missing = false }, t, z = 1) {
+  const glyph = picture ? image(picture).size(18 * z) : icon("file", { size: 16 * z, color: t.muted });
+  return boardTile(id, { glyph, title: name, detail: missing ? "Not found" : folder, color, w, h, selected }, t, z);
+}
+
+export function linkCard(id, { host, rest = "", color = null, w, h, selected = false }, t, z = 1) {
+  return boardTile(id, { glyph: icon("link", { size: 15 * z, color: t.muted }), title: host, detail: rest, color, w, h, selected }, t, z);
+}
+
+export function edgeLabel(id, { text, selected = false }, t, z = 1) {
+  return div()
+    .id(id)
+    .flex_none()
+    .px(6 * z)
+    .py(2 * z)
+    .rounded(5 * z)
+    .bg(t.surface)
+    .border_1()
+    .border_color(selected ? t.accent : t.foreground + "1F")
+    .text_size(TEXT.md * z)
+    .text_color(selected ? t.foreground : t.muted)
+    .child(text);
 }
 
 export function lockNotice(id, { onUnlock }, t) {

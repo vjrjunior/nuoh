@@ -65,6 +65,7 @@ describe("apply", () => {
     expect(readdirSync(join(home, "mods")).filter((name) => name.startsWith("nuoh-")).sort()).toEqual([
       "nuoh-agent-actions",
       "nuoh-agent-list",
+      "nuoh-canvas",
       "nuoh-comeback",
       "nuoh-files",
       "nuoh-git-graph",
@@ -98,6 +99,7 @@ describe("apply", () => {
       "cmd-shift-j": "nuoh-rail.waiting",
       "ctrl-cmd-1": { command: "layout.select", args: { stack: "views", child: "workspace" } },
       "ctrl-cmd-2": { command: "layout.select", args: { stack: "views", child: "workflows" } },
+      "ctrl-cmd-3": { command: "layout.select", args: { stack: "views", child: "canvas" } },
     });
   });
 
@@ -116,6 +118,14 @@ describe("apply", () => {
       "cmd--": "nuoh-workflows.zoom-out",
     });
     expect(keys().global).toBeDefined();
+  });
+
+  test("the Canvas board takes the zoom keys while it has the keyboard", () => {
+    const { apply, keys } = setup();
+
+    apply();
+
+    expect(keys()["mod:nuoh-canvas"]).toEqual({ "cmd-=": "nuoh-canvas.zoom-in", "cmd-+": "nuoh-canvas.zoom-in", "cmd--": "nuoh-canvas.zoom-out" });
   });
 
   test("apply installs the kit's icons once", () => {
@@ -163,7 +173,7 @@ describe("apply", () => {
 
     expect(apply().code).toBe(0);
 
-    expect(Object.keys(keys())).toEqual(["layout:nuoh", "mod:nuoh-workflows"]);
+    expect(Object.keys(keys())).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });
 
   test("never touches shipped files or layout state", () => {
@@ -199,7 +209,7 @@ describe("apply", () => {
 
     apply();
 
-    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(18);
+    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(19);
   });
 
   test("checks the mods side by side", () => {
@@ -207,7 +217,7 @@ describe("apply", () => {
     apply([], { FAKE_HERDR_CHECK_SLEEP: "0.1" });
 
     const lines = log();
-    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(18);
+    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(19);
     const firstDone = lines.findIndex((line) => line.startsWith("checked "));
     expect(lines.slice(0, firstDone).filter((line) => line.startsWith("check ")).length).toBeGreaterThan(1);
   });
@@ -218,9 +228,9 @@ describe("apply", () => {
     apply();
 
     expect(record().version).toBe("0.1.10");
-    expect(record().mods).toHaveLength(18);
+    expect(record().mods).toHaveLength(19);
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
-    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows"]);
+    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });
 
   test("names the workflow runner in programs.json and keeps the person's entries", () => {
@@ -349,7 +359,7 @@ describe("apply", () => {
     expect(Object.keys(keys())).not.toContain("layout:retired");
     expect(keys()["layout:nuoh"]).toBeDefined();
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
-    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows"]);
+    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
     expect(log()).toContain('do layout.switch {"name":"nuoh"}');
   });
 

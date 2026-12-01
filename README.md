@@ -22,7 +22,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 
 ## What you get
 
-- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, an extra's views and Settings, with a dot for the most urgent agent.
+- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, Canvas, an extra's views and Settings, with a dot for the most urgent agent.
 - **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the window buttons, the sidebar's fold, the shown space and branch, the tabs, the panel buttons and the space's machine.
 - **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
@@ -33,6 +33,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.
 - A Claude stopped by its usage limit or a provider error gets a toast that types `continue` there when the limit resets ([recipe](mods/comeback/RECIPE.md)).
 - **Workflows** ([recipe](mods/workflows/RECIPE.md)) draws and runs graphs of agent, command, condition, approval and output steps, started by hand or by a trigger.
+- **Canvas** ([recipe](mods/canvas/RECIPE.md)) draws the repositories' `.canvas` files, JSON Canvas boards of notes, shapes, arrows, frames, files and links that agents read and write too.
 
 ## Keys
 

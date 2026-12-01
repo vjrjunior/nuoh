@@ -180,6 +180,9 @@ export class FakePath {
   dash_array(...args: unknown[]) {
     return this.record("dash_array", args);
   }
+  add_polygon(...args: unknown[]) {
+    return this.record("add_polygon", args);
+  }
   build() {
     return { ops: this.ops };
   }

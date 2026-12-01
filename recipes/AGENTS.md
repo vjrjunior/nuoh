@@ -8,7 +8,7 @@ A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: 
 
 - `OWN` sees Herdr's tree as shipped: `spaces`, `agents`, `tabs`, `main`, `panel-body`, `files`.
 - `rail` moves the root's `children`, `divider`, `gap`, `padding` and `resizable` into `workspace`, the first child of the `views` stack, beside the `rail` block. Every id inside keeps its name.
-- `VIEWS` (`workflows-view`) puts this repo's views after `workspace` in the stack and after its tile on the rail. Its recipes get `repo` and `bun` in the context, for mods that run this repo's scripts.
+- `VIEWS` (`workflows-view`, `canvas-view`) puts this repo's views after `workspace` in the stack and after its tile on the rail. Its recipes get `repo` and `bun` in the context, for mods that run this repo's scripts.
 - The extras find Herdr's blocks inside `workspace`. A view, this repo's or an extra's, goes in with `addView(layout, { id, label, icon, props }, place)` from `rail.ts`: a column of a 46px bar and a body, each the `id` mod with its `role`, in the `views` stack, and its tile (`icon` is a kit icon's name) on the rail, both at `place`: `"last"` (the default), `"first"`, which makes it the first view, or `{ after: "<id>" }`.
 - `rail-keys` gives each view `ctrl-cmd-<n>` in the rail's order, bound to `layout.select` on `views`. It fails on a view the stack doesn't have and on more than 9 views.
 - `nuoh-frame` (`frame.ts`) removes `brand`, `sidebar-footer` and `status`, wraps `rail` in `rail-column` under a 46px band, opens the sidebar with `space-title`, moves `tabs` into `work-top` beside `machine`, and draws the pane frame's corners and lines. A missing id fails it.

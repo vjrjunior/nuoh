@@ -1,0 +1,172 @@
+import { describe, expect, test } from "bun:test";
+import {
+  arrowHead,
+  boardsOf,
+  checkCanvas,
+  EMPTY_BOARD,
+  edgeRoute,
+  facingSides,
+  groupMembers,
+  isBareText,
+  isShape,
+  linkParts,
+  listGroups,
+  nearestSide,
+  newBoardFile,
+  nodeAt,
+  parseCanvas,
+  parseFileList,
+  repoLabel,
+  sceneOf,
+  serializeCanvas,
+  shapeOf,
+  slug,
+  withRecent,
+} from "../mods/canvas/logic.js";
+
+const ELSEWHERE = `{
+\t"nodes":[
+\t\t{"id":"6f0ad84f44ce9c17","type":"text","text":"# Auth\\nChecks the token","styleAttributes":{"shape":"diamond"},"x":-180,"y":-40,"width":250,"height":140,"color":"4"},
+\t\t{"id":"a1c2","type":"file","file":"docs/plan.md","subpath":"#Goal","x":200,"y":-40,"width":400,"height":300},
+\t\t{"id":"b3d4","type":"link","url":"https://jsoncanvas.org","x":200,"y":300,"width":400,"height":80,"pluginData":{"pinned":true}},
+\t\t{"id":"c5e6","type":"group","label":"Login","background":"img.png","backgroundStyle":"cover","x":-220,"y":-120,"width":880,"height":560}
+\t],
+\t"edges":[
+\t\t{"id":"0123","fromNode":"6f0ad84f44ce9c17","fromSide":"right","toNode":"a1c2","toSide":"left","toEnd":"arrow","color":"#ff8800","label":"reads"}
+\t],
+\t"metadata":{"version":"1.0-1.0","frontmatter":{}}
+}`;
+
+describe("JSON Canvas", () => {
+  test("a file another editor wrote comes back the same after a save, unknown keys and key order included", () => {
+    const { board, problems } = parseCanvas(ELSEWHERE);
+    expect(problems).toEqual([]);
+    const again = parseCanvas(serializeCanvas(board));
+    expect(again.board).toEqual(JSON.parse(ELSEWHERE));
+    expect(Object.keys(again.board.nodes[0])).toEqual(["id", "type", "text", "styleAttributes", "x", "y", "width", "height", "color"]);
+    expect(Object.keys(again.board)).toEqual(["nodes", "edges", "metadata"]);
+  });
+
+  test("it is written with two spaces, the nodes first, then the edges", () => {
+    const text = serializeCanvas({ edges: [], extra: 1, nodes: [{ id: "n1", type: "text", text: "a", x: 0, y: 0, width: 10, height: 10 }] });
+    expect(text.startsWith('{\n  "nodes": [\n    {\n      "id": "n1"')).toBe(true);
+    expect(text.indexOf('"edges"')).toBeLessThan(text.indexOf('"extra"'));
+    expect(text.endsWith("}\n")).toBe(true);
+    expect(EMPTY_BOARD).toBe('{\n  "nodes": [],\n  "edges": []\n}\n');
+  });
+
+  test("an empty file is an empty board, and a board without lists gets them", () => {
+    expect(parseCanvas("").board).toEqual({ nodes: [], edges: [] });
+    expect(parseCanvas("{}").board).toEqual({ nodes: [], edges: [] });
+  });
+
+  test("a file it can't draw says why, first problem first", () => {
+    expect(parseCanvas("{ nope").problems[0]).toStartWith("not valid JSON");
+    expect(parseCanvas("[]").problems).toEqual(["the file is not a JSON object"]);
+    const node = (extra: Record<string, unknown>) => ({ id: "a", type: "text", text: "", x: 0, y: 0, width: 10, height: 10, ...extra });
+    expect(checkCanvas({ nodes: [node({ type: "sticker" })] })).toEqual(['node "a" has an unknown type "sticker"']);
+    expect(checkCanvas({ nodes: [node({ x: "1" })] })).toEqual(['node "a" has no x']);
+    expect(checkCanvas({ nodes: [node({ color: "red" })] })).toEqual(['node "a" has a color it can\'t draw: "red"']);
+    expect(checkCanvas({ nodes: [node({ type: "file" })] })).toEqual(['node "a" has no file']);
+    expect(checkCanvas({ nodes: [node({}), node({})] })).toEqual(['two nodes or edges are named "a"']);
+    expect(checkCanvas({ nodes: [node({})], edges: [{ id: "e", fromNode: "a", toNode: "b" }] })).toEqual(['edge "e" goes to "b", which is not a node']);
+    expect(checkCanvas({ nodes: [node({})], edges: [{ id: "e", fromNode: "a", toNode: "a", toSide: "up" }] })).toEqual(['edge "e" has an unknown toSide "up"']);
+  });
+});
+
+describe("drawing a board", () => {
+  const box = (x: number, y: number, w = 100, h = 50) => ({ x, y, w, h });
+
+  test("an edge without sides leaves and enters by the sides that face each other", () => {
+    expect(facingSides(box(0, 0), box(300, 20))).toEqual({ from: "right", to: "left" });
+    expect(facingSides(box(0, 0), box(10, -300))).toEqual({ from: "top", to: "bottom" });
+    const route = edgeRoute({ fromNode: "a", toNode: "b" }, { a: box(0, 0), b: box(300, 0) });
+    expect(route.from).toEqual({ x: 100, y: 25 });
+    expect(route.to).toEqual({ x: 300, y: 25 });
+    const sided = edgeRoute({ fromNode: "a", toNode: "b", fromSide: "bottom", toSide: "top" }, { a: box(0, 0), b: box(300, 0) });
+    expect(sided.from).toEqual({ x: 50, y: 50 });
+    expect(sided.segments[0].c1.y).toBeGreaterThan(50);
+    expect(edgeRoute({ fromNode: "a", toNode: "gone" }, { a: box(0, 0) })).toBeNull();
+  });
+
+  test("an arrow's tip touches the node and its base sits outside it", () => {
+    const [tip, left, right] = arrowHead({ x: 300, y: 25 }, "left", 10);
+    expect(tip).toEqual([300, 25]);
+    expect(left[0]).toBe(290);
+    expect(right[0]).toBe(290);
+    expect(Math.abs(left[1] - right[1])).toBe(10);
+  });
+
+  test("only the nodes near the view are drawn, and an edge between two far ones still is when it crosses the view", () => {
+    const board = {
+      nodes: [
+        { id: "in", type: "text", x: 0, y: 0, width: 100, height: 100 },
+        { id: "left", type: "text", x: -5000, y: 0, width: 100, height: 100 },
+        { id: "right", type: "text", x: 5000, y: 0, width: 100, height: 100 },
+      ],
+      edges: [{ id: "e", fromNode: "left", toNode: "right" }],
+    };
+    const scene = sceneOf(board, { viewport: { width: 800, height: 600 }, camera: { x: 0, y: 0, z: 1 } });
+    expect([...scene.shown]).toEqual(["in"]);
+    expect(scene.routes[0].shown).toBe(true);
+    expect(scene.box).toEqual({ x: -5000, y: 0, w: 10100, h: 100 });
+  });
+
+  test("a group holds the nodes inside its box, and a point picks the card on top before the group", () => {
+    const board = {
+      nodes: [
+        { id: "g", type: "group", x: 0, y: 0, width: 500, height: 300 },
+        { id: "a", type: "text", x: 20, y: 20, width: 100, height: 50 },
+        { id: "out", type: "text", x: 450, y: 250, width: 100, height: 100 },
+      ],
+      edges: [],
+    };
+    expect(groupMembers(board, "g")).toEqual(["a"]);
+    expect(nodeAt(board, { x: 30, y: 30 })).toBe("a");
+    expect(nodeAt(board, { x: 300, y: 30 })).toBe("g");
+    expect(nodeAt(board, { x: 900, y: 900 })).toBeNull();
+    expect(nearestSide({ x: 0, y: 0, w: 100, h: 100 }, { x: 95, y: 50 })).toBe("right");
+  });
+
+  test("a text node is a note, a shape or bare text by its style attributes", () => {
+    const text = (styleAttributes?: Record<string, string>) => ({ id: "t", type: "text", styleAttributes });
+    expect([shapeOf(text()), isShape(text()), isBareText(text())]).toEqual(["rectangle", false, false]);
+    expect([shapeOf(text({ shape: "circle" })), isShape(text({ shape: "circle" }))]).toEqual(["circle", true]);
+    expect(isShape(text({ textAlign: "center" }))).toBe(true);
+    expect(shapeOf(text({ shape: "pill" }))).toBe("rectangle");
+    expect(isBareText(text({ border: "invisible" }))).toBe(true);
+  });
+
+  test("a link card shows its host and the rest of its path", () => {
+    expect(linkParts("https://jsoncanvas.org/spec/1.0/")).toEqual({ host: "jsoncanvas.org", rest: "/spec/1.0/" });
+    expect(linkParts("https://example.com/")).toEqual({ host: "example.com", rest: "" });
+    expect(linkParts("not a url")).toEqual({ host: "not a url", rest: "" });
+  });
+});
+
+describe("the list", () => {
+  test("git's list keeps the canvases, and each repository is a group named after its main checkout", () => {
+    expect(parseFileList("a.canvas\0docs/b.canvas\0README.md\0")).toEqual(["a.canvas", "docs/b.canvas"]);
+    expect(repoLabel("/r/nuoh", "/r/nuoh")).toBe("nuoh · repository");
+    expect(repoLabel("/w/feat-x", "/r/nuoh")).toBe("nuoh · feat-x");
+    const boards = boardsOf([{ root: "/r/nuoh", main: "/r/nuoh", label: "nuoh · repository", files: ["z.canvas", ".nuoh/canvas/a.canvas", "z.canvas"] }]);
+    expect(boards.map((board: { relative: string }) => board.relative)).toEqual([".nuoh/canvas/a.canvas", "z.canvas"]);
+    expect(boards[0]).toMatchObject({ file: "/r/nuoh/.nuoh/canvas/a.canvas", name: "a", group: "nuoh · repository" });
+  });
+
+  test("a canvas opened from elsewhere joins the list as recent, last", () => {
+    const boards = withRecent(boardsOf([{ root: "/r", main: "/r", label: "r · repository", files: ["a.canvas"] }]), ["/r/docs/x.canvas", "/r/a.canvas", "/r/notes.md"]);
+    expect(boards.map((board: { file: string }) => board.file)).toEqual(["/r/a.canvas", "/r/docs/x.canvas"]);
+    expect(listGroups(boards).map((group: { label: string; items: unknown[] }) => [group.label, group.items.length])).toEqual([
+      ["r · repository", 1],
+      ["recent", 1],
+    ]);
+  });
+
+  test("a new canvas goes in .nuoh/canvas under a name made from what was typed, never over another", () => {
+    expect(slug("  Auth flow: v2! ")).toBe("auth-flow-v2");
+    expect(slug("")).toBe("canvas");
+    expect(newBoardFile("/r", "Auth flow", new Set())).toBe("/r/.nuoh/canvas/auth-flow.canvas");
+    expect(newBoardFile("/r", "Auth flow", new Set(["/r/.nuoh/canvas/auth-flow.canvas"]))).toBe("/r/.nuoh/canvas/auth-flow-2.canvas");
+  });
+});
