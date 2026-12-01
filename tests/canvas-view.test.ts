@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { byKey, click, flush, herdr, makeCx, type Node, painted, texts } from "./app-mocks";
+import { byKey, click, flush, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Canvas } = await import("../mods/canvas/main.js");
@@ -451,5 +451,75 @@ describe("drawing", () => {
     click(byKey(draw(), "canvas-take-file"), cx);
     expect(view.doc.model.nodes.map((node: { id: string }) => node.id)).toContain("x");
     expect(view.doc.model.nodes.map((node: { id: string }) => node.id)).toContain("n2");
+  });
+});
+
+describe("Ask agent", () => {
+  const AGENTS = [
+    { address: "t7", pane: "p7", space: "s1", space_name: "app", tab: "tb1", tab_name: "1", status: "idle", app: "claude-code", program: { name: "Claude Code" }, title: "Claude Code" },
+    { address: "t9", pane: "p9", space: "s1", space_name: "app", tab: "tb1", tab_name: "1", status: "working", app: "codex", program: { name: "Codex" }, title: "Codex" },
+  ];
+
+  function withAgents() {
+    herdr.agents = () => AGENTS as never;
+    herdr.panes = () => [{ pane: "p7", tab: "tb1", cwd: root }, { pane: "p9", tab: "tb1", cwd: "/elsewhere" }] as never;
+  }
+
+  test("a selection on the board lights the band's Ask agent, which lists the agents working in the board's repository", async () => {
+    withAgents();
+    const body = await board();
+    const band = await open("bar");
+    expect(own(byKey(band.draw(), "canvas-ask"), "opacity").length).toBeGreaterThan(0);
+    body.view.pressNode("n1", at(10, 10), body.cx);
+    body.view.released(at(10, 10), body.cx);
+    body.view.pressNode("n2", at(500, 50, { modifiers: { ...MODS, shift: true } }), body.cx);
+    expect(sharedState["canvas.view"].selection).toEqual({ file: boardFile(), nodes: ["n1", "n2"], edges: [] });
+    click(byKey(band.draw(), "canvas-ask"), band.cx);
+    await flush();
+    const popup = overlays.at(-1)!;
+    expect(popup).toMatchObject({ mod: "canvas", kind: "popup", props: { role: "agent", space: "s1", folder: root } });
+    expect(popup.props.agents.map((agent: { address: string }) => agent.address)).toEqual(["t7"]);
+    expect(popup.props.message).toBe('About .nuoh/canvas/flow.canvas: n1 "Auth", n2 "Sessions". ');
+  });
+
+  test("picking an agent pastes the question into its terminal without Enter, takes you there and gives the clipboard back", async () => {
+    withAgents();
+    const commands: { name: string; args: unknown }[] = [];
+    herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
+    writeBoard(BOARD);
+    const band = await open("bar");
+    band.draw();
+    const clipboard = { text: "what I had copied" };
+    const cx = makeCx({ read_from_clipboard: () => clipboard.text, write_to_clipboard: (text: string) => (clipboard.text = text) });
+    const popup = await open("agent", { agents: [{ address: "t7", program: { name: "Claude Code" }, title: "Claude Code", status: "idle" }], message: "About a.canvas: n1. ", space: "s1", folder: root });
+    click(byKey(popup.draw(), "canvas-ask-t7"), popup.cx);
+    expect(closed).toHaveLength(1);
+    band.view.render(cx);
+    await flush();
+    expect(commands).toEqual([
+      { name: "layout.select", args: { stack: "views", child: "workspace" } },
+      { name: "pane.focus", args: { terminal: "t7" } },
+      { name: "terminal.paste", args: undefined },
+    ]);
+    expect(clipboard.text).toBe("About a.canvas: n1. ");
+    cx.afters.at(-1)!(cx);
+    expect(clipboard.text).toBe("what I had copied");
+  });
+
+  test("New Claude opens a tab in the repository's space with the question in the clipboard", async () => {
+    const commands: { name: string; args: unknown }[] = [];
+    herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
+    writeBoard(BOARD);
+    const band = await open("bar");
+    band.draw();
+    const popup = await open("agent", { agents: [], message: "About a.canvas: n1. ", space: "s1", folder: root });
+    expect(texts(popup.draw())).toContain("No agent works in this repository yet.");
+    click(byKey(popup.draw(), "canvas-ask-new"), popup.cx);
+    const cx = makeCx();
+    band.view.render(cx);
+    await flush();
+    expect(commands).toEqual([{ name: "tab.new", args: { space: "s1", folder: root, argv: ["claude"] } }]);
+    expect(cx.clipboard).toEqual(["About a.canvas: n1. "]);
+    expect(notices.at(-1)).toMatchObject({ title: "Canvas" });
   });
 });

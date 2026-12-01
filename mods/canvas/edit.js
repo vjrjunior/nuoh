@@ -61,6 +61,7 @@ export const withEdit = (Base) =>
       this.tool = "select";
       this.commit(made.board, cx);
       this.select([made.id]);
+      this.publishSelection?.();
       if (kind === "group") this.editLabel(made.id, cx);
       else this.editText(made.id, cx);
     }
@@ -75,6 +76,7 @@ export const withEdit = (Base) =>
         const made = addNode(this.doc.model, "file", boxAt("file", world), { file: relativeTo(root, path) });
         this.commit(made.board, cx);
         this.select([made.id]);
+        this.publishSelection?.();
         cx.notify();
       });
     }
@@ -84,6 +86,7 @@ export const withEdit = (Base) =>
       this.tool = "select";
       this.commit(made.board, cx);
       this.select([made.id]);
+      this.publishSelection?.();
       this.editUrl(made.id, cx);
     }
 
@@ -214,6 +217,7 @@ export const withEdit = (Base) =>
         if (made.id) {
           this.commit(made.board, cx);
           this.select([], made.id);
+          this.publishSelection?.();
         }
         return;
       }
@@ -226,6 +230,7 @@ export const withEdit = (Base) =>
       const linked = connect(added.board, pull.from, pull.fromSide, added.id, toSide);
       this.commit(linked.board, cx);
       this.select([added.id]);
+      this.publishSelection?.();
       this.editText(added.id, cx);
     }
 
@@ -235,6 +240,7 @@ export const withEdit = (Base) =>
       if (next === this.doc.model) return;
       this.deleteHot = false;
       this.select();
+      this.publishSelection?.();
       this.commit(next, cx);
     }
 
@@ -243,11 +249,13 @@ export const withEdit = (Base) =>
       const made = duplicateItems(this.doc.model, this.sel.nodes);
       this.commit(made.board, cx);
       this.select(made.ids);
+      this.publishSelection?.();
     }
 
     selectAll(cx) {
       if (!this.doc) return;
       this.select(this.doc.model.nodes.map((node) => node.id));
+      this.publishSelection?.();
       cx.notify();
     }
 
@@ -271,6 +279,7 @@ export const withEdit = (Base) =>
       const ids = new Set(this.doc.model.nodes.map((node) => node.id));
       const edge = this.sel.edge && this.doc.model.edges.some((one) => one.id === this.sel.edge) ? this.sel.edge : null;
       this.select(this.sel.nodes.filter((id) => ids.has(id)), edge);
+      this.publishSelection?.();
     }
 
     afterChange() {

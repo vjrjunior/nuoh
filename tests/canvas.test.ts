@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import {
   addNode,
   arrowHead,
+  askMessage,
+  repoAgents,
   connect,
   dragSet,
   duplicateItems,
@@ -240,5 +242,33 @@ describe("editing a board", () => {
     expect(dragSet(BOARD, ["g"])).toEqual(["g", "a"]);
     expect(marqueeIds(BOARD, { x: 10, y: 10, w: 50, h: 50 })).toEqual(["a"]);
     expect(marqueeIds(BOARD, { x: -10, y: -10, w: 800, h: 400 })).toEqual(["g", "a", "6f0ad84f44ce9c17"]);
+  });
+});
+
+describe("asking an agent", () => {
+  const BOARD = {
+    nodes: [
+      { id: "n3", type: "text", text: "## Auth\nChecks the token", x: 0, y: 0, width: 1, height: 1 },
+      { id: "n5", type: "text", text: 'The "Sessions" store, which keeps every session the app has ever opened', x: 0, y: 0, width: 1, height: 1 },
+      { id: "f", type: "file", file: "docs/plan.md", x: 0, y: 0, width: 1, height: 1 },
+      { id: "g", type: "group", x: 0, y: 0, width: 1, height: 1 },
+    ],
+    edges: [
+      { id: "e2", fromNode: "n3", toNode: "n5", label: "calls" },
+      { id: "e4", fromNode: "n5", toNode: "f" },
+    ],
+  };
+
+  test("the question names the board and each element by its id and the start of its text, ready for the person to finish", () => {
+    expect(askMessage(".nuoh/canvas/auth.canvas", BOARD, ["n3", "n5"], ["e2"])).toBe(`About .nuoh/canvas/auth.canvas: n3 "Auth", n5 "The 'Sessions' store, which keeps every…" (arrow e2 "calls"). `);
+    expect(askMessage("a.canvas", BOARD, ["f", "g"], [])).toBe('About a.canvas: f "plan.md", g. ');
+    expect(askMessage("a.canvas", BOARD, [], ["e4"])).toBe("About a.canvas: arrow e4 from n5 to f. ");
+  });
+
+  test("the agents offered are those whose terminal is in a checkout of the board's repository", () => {
+    const agents = [{ pane: "p1" }, { pane: "p2" }, { pane: "p3" }];
+    const panes = [{ pane: "p1", cwd: "/r/nuoh" }, { pane: "p2", cwd: "/w/feat" }, { pane: "p3", cwd: "/other" }];
+    const folders = { "/r/nuoh": { root: "/r/nuoh", main: "/r/nuoh" }, "/w/feat": { root: "/w/feat", main: "/r/nuoh" }, "/other": null };
+    expect(repoAgents(agents, panes, folders, "/r/nuoh")).toEqual([{ pane: "p1" }, { pane: "p2" }]);
   });
 });

@@ -64,6 +64,7 @@ export const withBody = (Base) =>
 
     leaveBoard() {
       this.select();
+      this.publishSelection?.();
       this.drag = null;
       this.pan = null;
       this.marquee = null;

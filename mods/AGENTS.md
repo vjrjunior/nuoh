@@ -43,7 +43,7 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 ## Agents
 
 - End a Claude with `kill -TERM <pid>`, as Move tab does, not with ctrl+c.
-- `hc send` pastes and presses Enter, waiting for a draft the person is typing: in a shell that runs a command, inside Claude it is a message. Type only into a shell in front.
+- `hc send` pastes and presses Enter, waiting for a draft the person is typing: in a shell that runs a command, inside Claude it is a message. Type only into a shell in front. To leave text in a terminal without Enter, focus its pane and run `terminal.paste` with the text in the clipboard, as the Canvas view's Ask agent does; `hc keys` refuses punctuation.
 - Claude's input box is the last line starting with `❯` under a `─` rule (`promptBox` in `mods/move-tab/logic.js`). Its folder-trust prompt uses `❯` too, and a Claude resumed in a folder it hasn't trusted stops there.
 - Work the person should watch (a clone, an install) runs in a terminal from `terminal.open`, not in a long `exec`.
 

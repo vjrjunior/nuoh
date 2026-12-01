@@ -490,3 +490,40 @@ export function marqueeIds(board, rect, boxes = boxesOf(board)) {
   const hits = (box) => box.x < rect.x + rect.w && box.x + box.w > rect.x && box.y < rect.y + rect.h && box.y + box.h > rect.y;
   return board.nodes.filter((node) => (node.type === "group" ? insideBox(rect, boxes[node.id]) : hits(boxes[node.id]))).map((node) => node.id);
 }
+
+export const ASK = { width: 380, row: 48, head: 30, max: 6, foot: 52 };
+
+function quoted(text) {
+  const line = String(text ?? "")
+    .split("\n")
+    .map((one) => one.replace(/^#+\s*/, "").trim())
+    .find(Boolean);
+  if (!line) return null;
+  const short = line.length > 40 ? `${line.slice(0, 39)}…` : line;
+  return `"${short.replace(/"/g, "'")}"`;
+}
+
+export function itemText(node) {
+  if (node.type === "file") return quoted(nameOf(node.file ?? ""));
+  if (node.type === "link") return quoted(linkParts(node.url).host);
+  if (node.type === "group") return quoted(node.label);
+  return quoted(node.text);
+}
+
+export function askMessage(relative, board, nodeIds, edgeIds) {
+  const nodes = nodeIds.map((id) => board.nodes.find((node) => node.id === id)).filter(Boolean);
+  const edges = edgeIds.map((id) => board.edges.find((edge) => edge.id === id)).filter(Boolean);
+  const parts = nodes.map((node) => [node.id, itemText(node)].filter(Boolean).join(" "));
+  const arrows = edges.map((edge) => `arrow ${edge.id} ${edge.label ? `"${edge.label.replace(/"/g, "'")}"` : `from ${edge.fromNode} to ${edge.toNode}`}`);
+  const said = [parts.join(", "), arrows.length ? (parts.length ? `(${arrows.join(", ")})` : arrows.join(", ")) : ""].filter(Boolean).join(" ");
+  return `About ${relative}: ${said}. `;
+}
+
+export function repoAgents(agents, panes, folderRepos, main) {
+  const cwd = new Map(panes.map((pane) => [pane.pane, pane.cwd]));
+  return agents.filter((agent) => folderRepos[cwd.get(agent.pane)]?.main === main);
+}
+
+export function askHeight(rows) {
+  return ASK.head + Math.min(Math.max(rows, 1), ASK.max) * ASK.row + ASK.foot;
+}
