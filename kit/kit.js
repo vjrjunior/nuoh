@@ -60,6 +60,7 @@ export const ICONS = [
   "folder",
   "folder-open",
   "folder-plus",
+  "frame",
   "git-branch",
   "git-compare",
   "git-fork",
@@ -1942,7 +1943,7 @@ export function noteToolbar(id, { tone = "accent", hot = false, onTone, onDuplic
     );
 }
 
-export function canvasBar(id, { tool = "select", onSelect, onHand, onTool, onSearch, onAdd }, t) {
+export function canvasBar(id, { tool = "select", tools = NOTE_TOOLS, search = true, add = true, onSelect, onHand, onTool, onSearch, onAdd }, t) {
   return h_flex()
     .id(id)
     .flex_none()
@@ -1957,10 +1958,9 @@ export function canvasBar(id, { tool = "select", onSelect, onHand, onTool, onSea
     .shadow_lg()
     .child(barButton(`${id}-select`, { icon: "mouse-pointer-2", selected: tool === "select", tooltip: "Select  V", onClick: onSelect, size: 34, iconSize: 16 }, t))
     .child(barButton(`${id}-hand`, { icon: "hand", selected: tool === "hand", tooltip: "Hand  H", onClick: onHand, size: 34, iconSize: 16 }, t))
-    .when(onTool != null, (el) => el.children(NOTE_TOOLS.map((one) => barButton(`${id}-${one.id}`, { icon: one.icon, selected: tool === one.id, tooltip: one.tooltip, onClick: (cx) => onTool(one.id, cx), size: 34, iconSize: 16 }, t))))
-    .child(barButton(`${id}-search`, { icon: "search", tooltip: "Search  ⌘F", onClick: onSearch, size: 34, iconSize: 16 }, t))
-    .child(barRule(t, 20))
-    .child(button(`${id}-add`, { label: "Add node", icon: "plus", variant: "primary", size: "lg", stop: true, onClick: onAdd }, t));
+    .when(onTool != null, (el) => el.children(tools.map((one) => barButton(`${id}-${one.id}`, { icon: one.icon, selected: tool === one.id, tooltip: one.tooltip, onClick: (cx) => onTool(one.id, cx), size: 34, iconSize: 16 }, t))))
+    .when(search, (el) => el.child(barButton(`${id}-search`, { icon: "search", tooltip: "Search  ⌘F", onClick: onSearch, size: 34, iconSize: 16 }, t)))
+    .when(add, (el) => el.child(barRule(t, 20)).child(button(`${id}-add`, { label: "Add node", icon: "plus", variant: "primary", size: "lg", stop: true, onClick: onAdd }, t)));
 }
 
 export function zoomBar(id, { percent, minimap = false, locked = null, onOut, onIn, onPercent, onFit, onTidy, onMinimap, onLock }, t) {
@@ -2159,6 +2159,73 @@ export function edgeLabel(id, { text, selected = false }, t, z = 1) {
     .text_size(TEXT.md * z)
     .text_color(selected ? t.foreground : t.muted)
     .child(text);
+}
+
+export function boardToolbar(id, { color = null, shape = null, hot = false, onColor, onShape, onDuplicate, onDelete, onDeleteHover }, t) {
+  const swatch = (value) => {
+    const look = boardColor(value, t);
+    return h_flex()
+      .id(`${id}-color-${value ?? "none"}`)
+      .size(22)
+      .items_center()
+      .justify_center()
+      .rounded(11)
+      .when(value === color, (el) => el.border_1().border_color(t.foreground + "66"))
+      .tooltip(value == null ? "No color" : `Color ${value}`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => onColor?.(value, cx))
+      .child(look ? div().size(14).rounded(7).bg(look.color) : div().size(14).rounded(7).border_1().border_color(t.muted));
+  };
+  const shapes = [
+    { id: "rectangle", icon: "square", tooltip: "Rectangle" },
+    { id: "circle", icon: "circle", tooltip: "Ellipse" },
+    { id: "diamond", icon: "diamond", tooltip: "Diamond" },
+  ];
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(34)
+    .px(6)
+    .gap(4)
+    .items_center()
+    .rounded(10)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.foreground + "1F")
+    .shadow_md()
+    .children([null, ...BOARD_COLORS].map(swatch))
+    .when(shape != null, (el) => el.child(barRule(t)).children(shapes.map((one) => barButton(`${id}-shape-${one.id}`, { icon: one.icon, selected: shape === one.id, tooltip: one.tooltip, onClick: (cx) => onShape?.(one.id, cx) }, t))))
+    .child(barRule(t))
+    .when(onDuplicate != null, (el) => el.child(barButton(`${id}-duplicate`, { icon: "copy-plus", tooltip: "Duplicate  ⌘D", onClick: onDuplicate }, t)))
+    .child(
+      h_flex()
+        .id(`${id}-delete`)
+        .size(26)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .rounded(7)
+        .when(hot, (el) => el.bg(t.blocked + "1F"))
+        .tooltip("Delete  ⌫")
+        .on_hover((on, cx) => onDeleteHover?.(on, cx))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => onDelete?.(cx))
+        .child(icon("trash-2", { size: 14, color: hot ? t.blocked : t.muted })),
+    );
+}
+
+export function cornerHandle(id, { onMouseDown }, t) {
+  return div()
+    .id(id)
+    .size(10)
+    .rounded(3)
+    .bg(t.raised)
+    .border_1()
+    .border_color(t.accent)
+    .on_mouse_down("left", (event, cx) => {
+      cx.stop_propagation();
+      onMouseDown?.(event, cx);
+    });
 }
 
 export function lockNotice(id, { onUnlock }, t) {

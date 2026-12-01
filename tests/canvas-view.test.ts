@@ -226,3 +226,230 @@ describe("the band and the list", () => {
     expect(view.boards.map((board: { relative: string }) => board.relative)).toEqual([".nuoh/canvas/flow.canvas", "top.canvas"]);
   });
 });
+
+const MODS = { shift: false, control: false, alt: false, platform: false, function: false };
+
+function at(x: number, y: number, extra: Record<string, unknown> = {}) {
+  return { position: { x, y }, bounds: { x: 0, y: 0, width: 1200, height: 800 }, pressed_button: "left", click_count: 1, modifiers: MODS, ...extra };
+}
+
+function key(view: any, cx: unknown, name: string, mods: Record<string, boolean> = {}) {
+  view.key({ key: name, modifiers: { ...MODS, ...mods } }, cx);
+}
+
+async function saved(cx: ReturnType<typeof makeCx>) {
+  const save = cx.afters.at(-1);
+  expect(save).toBeDefined();
+  save!(cx);
+  await flush();
+  return JSON.parse(readFileSync(boardFile(), "utf8"));
+}
+
+async function board(value: unknown = BOARD) {
+  writeBoard(value);
+  const opened = await open();
+  opened.draw();
+  return opened;
+}
+
+describe("drawing", () => {
+  test("the tools draw a note, bare text, a shape that R turns round, and a frame, each a JSON Canvas text or group node", async () => {
+    const { view, cx, draw } = await board({ nodes: [], edges: [] });
+    key(view, cx, "n");
+    view.pressBoard(at(100, 100), cx);
+    view.released(at(100, 100), cx);
+    expect(view.editing).toEqual({ kind: "text", id: "n1" });
+    view.textState.text = "First idea";
+    view.finishEditing(cx);
+    key(view, cx, "t");
+    view.pressBoard(at(400, 100), cx);
+    view.released(at(400, 100), cx);
+    view.finishEditing(cx);
+    key(view, cx, "r");
+    key(view, cx, "r");
+    expect(view.shapeKind).toBe("circle");
+    view.pressBoard(at(100, 400), cx);
+    view.moved(at(260, 520), cx);
+    view.released(at(260, 520), cx);
+    view.finishEditing(cx);
+    key(view, cx, "f");
+    view.pressBoard(at(600, 400), cx);
+    view.released(at(600, 400), cx);
+    view.lineState.text = "Ideas";
+    view.finishEditing(cx);
+    const file = await saved(cx);
+    expect(file.nodes.map((node: Record<string, unknown>) => [node.id, node.type, node.text ?? node.label, node.styleAttributes ?? null])).toEqual([
+      ["n4", "group", "Ideas", null],
+      ["n1", "text", "First idea", null],
+      ["n2", "text", "", { border: "invisible" }],
+      ["n3", "text", "", { shape: "circle" }],
+    ]);
+    expect(file.nodes.find((node: { id: string }) => node.id === "n3")).toMatchObject({ x: 104, y: 400, width: 160, height: 120 });
+    expect(view.tool).toBe("select");
+    expect(texts(draw())).toContain("First idea");
+  });
+
+  test("a drag moves the selection, snapped to 8px, and a frame takes the cards inside it along", async () => {
+    const { view, cx } = await board();
+    view.pressNode("g1", at(0, -40), cx);
+    view.moved(at(50, -40), cx);
+    view.released(at(50, -40), cx);
+    const file = await saved(cx);
+    const x = (id: string) => file.nodes.find((node: { id: string }) => node.id === id).x;
+    expect([x("g1"), x("n1"), x("n2"), x("n3")]).toEqual([8, 48, 472, 0]);
+  });
+
+  test("the marquee selects what it touches, and a frame only when it is inside", async () => {
+    const { view, cx } = await board();
+    view.pressBoard(at(-10, -10), cx);
+    view.moved(at(300, 150), cx);
+    view.released(at(300, 150), cx);
+    expect(view.sel.nodes).toEqual(["n1"]);
+    view.pressBoard(at(-100, -100), cx);
+    view.moved(at(800, 400), cx);
+    view.released(at(800, 400), cx);
+    expect(view.sel.nodes).toEqual(["g1", "n1", "n2"]);
+  });
+
+  test("a corner resizes the selected card", async () => {
+    const { view, cx, draw } = await board();
+    view.pressNode("n1", at(10, 10), cx);
+    view.released(at(10, 10), cx);
+    draw();
+    view.pressCorner("n1", "bottom-right", at(260, 140), cx);
+    view.moved(at(340, 200), cx);
+    view.released(at(340, 200), cx);
+    const file = await saved(cx);
+    expect(file.nodes.find((node: { id: string }) => node.id === "n1")).toMatchObject({ x: 0, y: 0, width: 344, height: 200 });
+  });
+
+  test("a side's handle pulls an arrow onto another card, or into the open where it makes a connected note", async () => {
+    const { view, cx } = await board();
+    view.pressHandle("n3", "right", at(300, 435), cx);
+    view.moved(at(30, 540), cx);
+    expect(view.pull.target).toBe("n4");
+    view.released(at(30, 540), cx);
+    expect(view.sel.edge).toBe("e2");
+    view.pressHandle("n4", "right", at(300, 555), cx);
+    view.moved(at(700, 600), cx);
+    view.released(at(700, 600), cx);
+    view.textState.text = "Spec";
+    view.finishEditing(cx);
+    const file = await saved(cx);
+    expect(file.edges.slice(1)).toEqual([
+      { id: "e2", fromNode: "n3", fromSide: "right", toNode: "n4", toSide: "left", toEnd: "arrow" },
+      { id: "e3", fromNode: "n4", fromSide: "right", toNode: "n5", toSide: "left", toEnd: "arrow" },
+    ]);
+    expect(file.nodes.at(-1)).toMatchObject({ id: "n5", type: "text", text: "Spec", x: 704, y: 528 });
+  });
+
+  test("the Arrow tool pulls from a card's nearest side, and a card never connects to itself", async () => {
+    const { view, cx } = await board();
+    key(view, cx, "a");
+    view.pressNode("n1", at(250, 70), cx);
+    view.moved(at(100, 70), cx);
+    expect(view.pull.target).toBeNull();
+    view.released(at(100, 70), cx);
+    expect(view.doc.model.edges).toHaveLength(1);
+    view.pressNode("n1", at(250, 70), cx);
+    view.moved(at(500, 70), cx);
+    view.released(at(500, 70), cx);
+    expect(view.doc.model.edges.at(-1)).toMatchObject({ fromNode: "n1", fromSide: "right", toNode: "n2" });
+  });
+
+  test("a double-click edits a card's Markdown, a frame's label and an arrow's label", async () => {
+    const { view, cx } = await board();
+    view.pressNode("n1", at(10, 10, { click_count: 2 }), cx);
+    expect(view.editing).toEqual({ kind: "text", id: "n1" });
+    expect(view.textState.text).toBe("Auth");
+    view.textState.text = "# Auth\nChecks the token";
+    key(view, cx, "escape");
+    view.pressGroupTitle("g1", at(-30, -50, { click_count: 2 }), cx);
+    view.lineState.text = "Sign in";
+    view.lineState.emit("submit", cx);
+    view.pressEdge("e1", at(340, 70, { click_count: 2 }), cx);
+    view.lineState.text = "asks";
+    view.lineState.emit("submit", cx);
+    const file = await saved(cx);
+    expect(file.nodes.find((node: { id: string }) => node.id === "n1").text).toBe("# Auth\nChecks the token");
+    expect(file.nodes.find((node: { id: string }) => node.id === "g1").label).toBe("Sign in");
+    expect(file.edges[0].label).toBe("asks");
+  });
+
+  test("the toolbar colors the selection, turns a card into a shape, duplicates and deletes it", async () => {
+    const { view, cx, draw } = await board();
+    view.pressNode("n1", at(10, 10), cx);
+    view.released(at(10, 10), cx);
+    click(byKey(draw(), "canvas-board-toolbar-color-1"), cx);
+    click(byKey(draw(), "canvas-board-toolbar-shape-diamond"), cx);
+    click(byKey(draw(), "canvas-board-toolbar-duplicate"), cx);
+    expect(view.sel.nodes).toEqual(["n5"]);
+    click(byKey(draw(), "canvas-board-toolbar-color-none"), cx);
+    let file = await saved(cx);
+    expect(file.nodes.find((node: { id: string }) => node.id === "n1")).toMatchObject({ color: "1", styleAttributes: { shape: "diamond" }, x: 0 });
+    expect(file.nodes.find((node: { id: string }) => node.id === "n5")).toMatchObject({ x: 32, y: 32, styleAttributes: { shape: "diamond" } });
+    expect(file.nodes.find((node: { id: string }) => node.id === "n5").color).toBeUndefined();
+    key(view, cx, "backspace");
+    view.pressNode("n2", at(500, 50), cx);
+    view.released(at(500, 50), cx);
+    click(byKey(draw(), "canvas-board-toolbar-delete"), cx);
+    file = await saved(cx);
+    expect(file.nodes.map((node: { id: string }) => node.id)).toEqual(["g1", "n1", "n3", "n4"]);
+    expect(file.edges).toEqual([]);
+  });
+
+  test("⌘Z takes back the last change and ⇧⌘Z puts it back", async () => {
+    const { view, cx } = await board();
+    view.pressNode("n2", at(500, 50), cx);
+    view.released(at(500, 50), cx);
+    key(view, cx, "backspace");
+    expect(view.doc.model.nodes.some((node: { id: string }) => node.id === "n2")).toBe(false);
+    key(view, cx, "z", { platform: true });
+    expect(view.doc.model.nodes.some((node: { id: string }) => node.id === "n2")).toBe(true);
+    key(view, cx, "z", { platform: true, shift: true });
+    expect(view.doc.model.nodes.some((node: { id: string }) => node.id === "n2")).toBe(false);
+  });
+
+  test("the File tool asks for a file and keeps its path from the repository's root; a double-click opens it", async () => {
+    const { view, cx } = await board();
+    const commands: { name: string; args: unknown }[] = [];
+    herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
+    herdr.panes = () => [] as never;
+    herdr.pickFiles = (async () => [join(root, "docs/plan.md")]) as never;
+    key(view, cx, "i");
+    view.pressBoard(at(800, 400), cx);
+    await flush();
+    const made = view.doc.model.nodes.at(-1);
+    expect(made).toMatchObject({ type: "file", file: "docs/plan.md", x: 800, y: 400 });
+    view.pressNode(made.id, at(810, 410, { click_count: 2 }), cx);
+    expect(commands[0]).toEqual({ name: "layout.select", args: { stack: "views", child: "workspace" } });
+    expect(commands[1]).toMatchObject({ name: "pane.split", args: { mod: "markdown", props: { file: join(root, "docs/plan.md") } } });
+  });
+
+  test("a double-click on a canvas file card shows that board, and the Link tool asks for its address", async () => {
+    const other = join(root, "boards/next.canvas");
+    const { view, cx } = await board({ nodes: [{ id: "f", type: "file", file: "boards/next.canvas", x: 0, y: 0, width: 300, height: 70 }], edges: [] });
+    view.pressNode("f", at(10, 10, { click_count: 2 }), cx);
+    expect(sharedState["canvas.view"]).toMatchObject({ file: other, recent: [other] });
+    key(view, cx, "l");
+    view.pressBoard(at(400, 400), cx);
+    expect(view.editing).toEqual({ kind: "url", id: "n1" });
+    view.lineState.text = "https://jsoncanvas.org";
+    view.lineState.emit("submit", cx);
+    expect(view.doc.model.nodes.at(-1)).toMatchObject({ type: "link", url: "https://jsoncanvas.org" });
+  });
+
+  test("a change from outside while one of yours waits asks Keep mine or Take the file's", async () => {
+    const { view, cx, draw } = await board();
+    view.pressNode("n2", at(500, 50), cx);
+    view.released(at(500, 50), cx);
+    key(view, cx, "backspace");
+    writeBoard({ ...BOARD, nodes: [...BOARD.nodes, { id: "x", type: "text", text: "Theirs", x: 0, y: 900, width: 100, height: 50 }] });
+    watches.at(-1)!.resolve([boardFile()]);
+    await flush();
+    expect(texts(draw())).toContain("The file changed outside while you were editing.");
+    click(byKey(draw(), "canvas-take-file"), cx);
+    expect(view.doc.model.nodes.map((node: { id: string }) => node.id)).toContain("x");
+    expect(view.doc.model.nodes.map((node: { id: string }) => node.id)).toContain("n2");
+  });
+});

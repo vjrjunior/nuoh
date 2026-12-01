@@ -60,7 +60,9 @@ function linkNode(view, node, scene, t) {
   const z = scene.camera.z;
   const box = screenBox(scene.boxes[node.id], scene.camera);
   const parts = linkParts(node.url);
-  const card = linkCard(`canvas-card-${node.id}`, { host: parts.host, rest: parts.rest, color: node.color ?? null, w: box.w, h: box.h, selected: view.isSelected(node.id) }, t, z);
+  const card = view.editingUrl?.(node.id)
+    ? boardCard(`canvas-card-${node.id}`, { body: view.urlEditor(t, z), color: node.color ?? null, w: box.w, h: box.h, selected: true, center: true }, t, z)
+    : linkCard(`canvas-card-${node.id}`, { host: parts.host || "Double-click to add a link", rest: parts.rest, color: node.color ?? null, w: box.w, h: box.h, selected: view.isSelected(node.id) }, t, z);
   return [holder(view, node, box, card)];
 }
 
@@ -69,7 +71,7 @@ function groupNode(view, node, scene, t) {
   const box = screenBox(scene.boxes[node.id], scene.camera);
   const title = view.renamingGroup?.(node.id) ? view.groupEditor(t, z) : (node.label ?? "");
   const card = groupBox(`canvas-card-${node.id}`, { title, w: box.w, h: box.h, selected: view.isSelected(node.id), color: boardColor(node.color, t)?.color ?? null, onTitleDown: view.pressGroupTitle ? (event, cx) => view.pressGroupTitle(node.id, event, cx) : null }, t, z);
-  return [div().id(`canvas-node-${node.id}`).absolute().left(box.x).top(box.y).child(card)];
+  return [holder(view, node, box, card)];
 }
 
 export function nodeLayer(view, scene, t, groups) {

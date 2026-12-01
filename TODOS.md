@@ -52,6 +52,32 @@
 **Priority:** P3
 **Depends on:** Nothing
 
+## Canvas
+
+### Draw by hand on a canvas
+
+**What:** A Pen tool (`P`) in `mods/canvas/` that draws a free stroke, kept so other editors still open the board.
+
+**Why:** A quick circle or underline is the one mark the Canvas view can't make; Workflows' notes have ink.
+
+**Context:** JSON Canvas 1.0 has no paths, and a node type of our own would break the file in other editors. Options: a stroke saved as an SVG file beside the board and shown as a file node, or a `styleAttributes`-like key on a bare text node that other editors ignore. `lib/canvas/geometry.js` has no `simplify` yet; Workflows keeps its own in `mods/workflows/canvas.js`.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** Nothing
+
+### Export a canvas as a picture, and paste an image onto it
+
+**What:** `Export PNG` and `Export SVG` in the Canvas band, and a paste of an image from the clipboard that saves it beside the board and adds it as a file node.
+
+**Why:** A board goes into a PR or a chat as a picture, and a screenshot is often what a board starts from.
+
+**Context:** `herdr-app shot` captures the whole window, not one block; an SVG export can be written from the board's own geometry (`sceneOf`, `edgeRoute`, `arrowHead`). A file node of an image needs the card to show the image (`image()` reads from `~/.config/herdr-app`, as Workflows' results do). `terminal.paste_image` shows how Herdr reads clipboard images.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** Nothing
+
 ## Files
 
 ### Show a space on another machine in Files

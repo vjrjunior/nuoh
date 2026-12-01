@@ -1,6 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
+  addNode,
   arrowHead,
+  connect,
+  dragSet,
+  duplicateItems,
+  marqueeIds,
+  moveNodes,
+  nextId,
+  removeItems,
+  resizedBox,
+  setColor,
+  setEdge,
+  setShape,
   boardsOf,
   checkCanvas,
   EMPTY_BOARD,
@@ -168,5 +180,65 @@ describe("the list", () => {
     expect(slug("")).toBe("canvas");
     expect(newBoardFile("/r", "Auth flow", new Set())).toBe("/r/.nuoh/canvas/auth-flow.canvas");
     expect(newBoardFile("/r", "Auth flow", new Set(["/r/.nuoh/canvas/auth-flow.canvas"]))).toBe("/r/.nuoh/canvas/auth-flow-2.canvas");
+  });
+});
+
+describe("editing a board", () => {
+  const BOARD = {
+    nodes: [
+      { id: "g", type: "group", label: "Frame", x: 0, y: 0, width: 500, height: 300 },
+      { id: "a", type: "text", text: "A", x: 20, y: 20, width: 100, height: 50, color: "1" },
+      { id: "6f0ad84f44ce9c17", type: "text", text: "B", x: 600, y: 20, width: 100, height: 50, styleAttributes: { textAlign: "center", border: "dashed" } },
+    ],
+    edges: [{ id: "e1", fromNode: "a", toNode: "6f0ad84f44ce9c17", label: "calls" }],
+  };
+
+  test("new nodes get short ids and the keys in the format's usual order; a frame goes under everything", () => {
+    expect(nextId(BOARD, "n")).toBe("n1");
+    const note = addNode(BOARD, "circle", { x: 101, y: 3, w: 10, h: 300 });
+    expect(note.board.nodes.at(-1)).toEqual({ id: "n1", type: "text", text: "", styleAttributes: { shape: "circle" }, x: 104, y: 0, width: 40, height: 304 });
+    expect(Object.keys(note.board.nodes.at(-1))).toEqual(["id", "type", "text", "styleAttributes", "x", "y", "width", "height"]);
+    const frame = addNode(note.board, "group", { x: 0, y: 0, w: 200, h: 200 });
+    expect(frame.board.nodes[0]).toEqual({ id: "n2", type: "group", label: "Frame", x: 0, y: 0, width: 200, height: 200 });
+    expect(addNode(BOARD, "link", { x: 0, y: 0, w: 320, h: 72 }, { url: "https://x" }).board.nodes.at(-1)).toMatchObject({ type: "link", url: "https://x" });
+  });
+
+  test("a shape keeps the other style attributes, and a color of null takes the key away", () => {
+    const round = setShape(BOARD, "6f0ad84f44ce9c17", "circle");
+    expect(round.nodes[2].styleAttributes).toEqual({ textAlign: "center", border: "dashed", shape: "circle" });
+    expect(setShape(round, "6f0ad84f44ce9c17", "rectangle").nodes[2].styleAttributes).toEqual({ textAlign: "center", border: "dashed" });
+    expect(setShape({ nodes: [{ id: "t", type: "text", styleAttributes: { border: "invisible" } }], edges: [] }, "t", "diamond").nodes[0].styleAttributes).toEqual({ shape: "diamond" });
+    const plain = setColor(BOARD, ["a"], ["e1"], null);
+    expect("color" in plain.nodes[1]).toBe(false);
+    expect(setColor(BOARD, [], ["e1"], "5").edges[0].color).toBe("5");
+    expect("label" in setEdge(BOARD, "e1", { label: "" }).edges[0]).toBe(false);
+  });
+
+  test("moving snaps to 8px unless a guide lined it up, and resizing never goes below 40 by 24", () => {
+    expect(moveNodes(BOARD, { a: { x: 13, y: 21.4 } }).nodes[1]).toMatchObject({ x: 16, y: 24 });
+    expect(moveNodes(BOARD, { a: { x: 13, y: 21.4 } }, { x: true }).nodes[1]).toMatchObject({ x: 13, y: 24 });
+    expect(resizedBox({ x: 0, y: 0, w: 100, h: 50 }, "bottom-right", -500, 10)).toEqual({ x: 0, y: 0, w: 40, h: 60 });
+    expect(resizedBox({ x: 0, y: 0, w: 100, h: 50 }, "top-left", 30, -10)).toEqual({ x: 30, y: -10, w: 70, h: 60 });
+  });
+
+  test("deleting a node takes its edges; duplicating copies the nodes and the edges between them", () => {
+    expect(removeItems(BOARD, ["a"])).toMatchObject({ nodes: [{ id: "g" }, { id: "6f0ad84f44ce9c17" }], edges: [] });
+    expect(removeItems(BOARD, [], ["e1"]).edges).toEqual([]);
+    expect(removeItems(BOARD, ["nope"])).toBe(BOARD);
+    const made = duplicateItems(BOARD, ["a", "6f0ad84f44ce9c17"]);
+    expect(made.ids).toEqual(["n1", "n2"]);
+    expect(made.board.nodes.at(-2)).toMatchObject({ id: "n1", x: 52, y: 52, color: "1" });
+    expect(made.board.edges.at(-1)).toEqual({ id: "e2", fromNode: "n1", toNode: "n2", label: "calls" });
+  });
+
+  test("an edge names its sides and ends in an arrow; a card never connects to itself", () => {
+    expect(connect(BOARD, "a", "right", "6f0ad84f44ce9c17", "left").board.edges.at(-1)).toEqual({ id: "e2", fromNode: "a", fromSide: "right", toNode: "6f0ad84f44ce9c17", toSide: "left", toEnd: "arrow" });
+    expect(connect(BOARD, "a", "right", "a", "left")).toMatchObject({ id: null, problem: "A node cannot connect to itself", board: BOARD });
+  });
+
+  test("a dragged frame takes what is inside it, and the marquee takes a frame only when it holds all of it", () => {
+    expect(dragSet(BOARD, ["g"])).toEqual(["g", "a"]);
+    expect(marqueeIds(BOARD, { x: 10, y: 10, w: 50, h: 50 })).toEqual(["a"]);
+    expect(marqueeIds(BOARD, { x: -10, y: -10, w: 800, h: 400 })).toEqual(["g", "a", "6f0ad84f44ce9c17"]);
   });
 });

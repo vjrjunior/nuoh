@@ -322,3 +322,171 @@ export function newBoardFile(root, name, taken) {
   for (let n = 2; taken.has(file); n += 1) file = `${base}-${n}.canvas`;
   return file;
 }
+
+export const SNAP = 8;
+export const DUPLICATE_OFFSET = 32;
+export const MIN_SIZE = { w: 40, h: 24 };
+export const SIZES = {
+  note: { w: 260, h: 140 },
+  text: { w: 240, h: 48 },
+  rectangle: { w: 200, h: 120 },
+  circle: { w: 200, h: 120 },
+  diamond: { w: 200, h: 140 },
+  group: { w: 480, h: 320 },
+  file: { w: 320, h: 72 },
+  link: { w: 320, h: 72 },
+};
+export const DRAWN = ["note", "text", "rectangle", "circle", "diamond", "group"];
+
+export function snap(value) {
+  return Math.round(value / SNAP) * SNAP;
+}
+
+export function nextId(board, prefix) {
+  const taken = new Set([...board.nodes.map((node) => node.id), ...board.edges.map((edge) => edge.id)]);
+  let n = 1;
+  while (taken.has(`${prefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
+}
+
+function styled(kind) {
+  if (kind === "text") return { border: "invisible" };
+  if (kind === "rectangle") return { textAlign: "center" };
+  if (kind === "circle" || kind === "diamond") return { shape: kind };
+  return null;
+}
+
+export function nodeFor(kind, id, box, { file = "", url = "", label = "Frame" } = {}) {
+  const place = { x: snap(box.x), y: snap(box.y), width: Math.max(MIN_SIZE.w, snap(box.w)), height: Math.max(MIN_SIZE.h, snap(box.h)) };
+  if (kind === "group") return { id, type: "group", label, ...place };
+  if (kind === "file") return { id, type: "file", file, ...place };
+  if (kind === "link") return { id, type: "link", url, ...place };
+  const style = styled(kind);
+  return { id, type: "text", text: "", ...(style ? { styleAttributes: style } : {}), ...place };
+}
+
+export function addNode(board, kind, box, extra = {}) {
+  const id = nextId(board, "n");
+  const node = nodeFor(kind, id, box, extra);
+  const nodes = kind === "group" ? [node, ...board.nodes] : [...board.nodes, node];
+  return { board: { ...board, nodes }, id };
+}
+
+export function boxAt(kind, point, drawn = null) {
+  if (drawn && drawn.w >= SNAP && drawn.h >= SNAP) return drawn;
+  const size = SIZES[kind];
+  return { x: point.x, y: point.y, w: size.w, h: size.h };
+}
+
+export function setNode(board, id, patch) {
+  return {
+    ...board,
+    nodes: board.nodes.map((node) => {
+      if (node.id !== id) return node;
+      const next = { ...node, ...patch };
+      for (const [key, value] of Object.entries(patch)) if (value === null || value === undefined) delete next[key];
+      return next;
+    }),
+  };
+}
+
+export function setEdge(board, id, patch) {
+  return {
+    ...board,
+    edges: board.edges.map((edge) => {
+      if (edge.id !== id) return edge;
+      const next = { ...edge, ...patch };
+      for (const [key, value] of Object.entries(patch)) if (value === null || value === undefined || value === "") delete next[key];
+      return next;
+    }),
+  };
+}
+
+export function setColor(board, nodeIds, edgeIds, color) {
+  let next = board;
+  for (const id of nodeIds) next = setNode(next, id, { color });
+  for (const id of edgeIds) next = setEdge(next, id, { color });
+  return next;
+}
+
+export function setShape(board, id, shape) {
+  const node = board.nodes.find((one) => one.id === id);
+  if (!node || node.type !== "text") return board;
+  const rest = { ...(node.styleAttributes ?? {}) };
+  delete rest.shape;
+  if (rest.border === "invisible") delete rest.border;
+  const style = shape === "rectangle" ? { ...rest, textAlign: "center" } : { ...rest, shape };
+  return setNode(board, id, { styleAttributes: style });
+}
+
+export function moveNodes(board, places, exact = {}) {
+  const x = (value) => (exact.x ? Math.round(value) : snap(value));
+  const y = (value) => (exact.y ? Math.round(value) : snap(value));
+  return { ...board, nodes: board.nodes.map((node) => (places[node.id] ? { ...node, x: x(places[node.id].x), y: y(places[node.id].y) } : node)) };
+}
+
+export function resizedBox(from, corner, dx, dy) {
+  let { x, y, w, h } = from;
+  if (corner.includes("left")) {
+    x = Math.min(from.x + dx, from.x + from.w - MIN_SIZE.w);
+    w = from.w - (x - from.x);
+  } else w = Math.max(MIN_SIZE.w, from.w + dx);
+  if (corner.includes("top")) {
+    y = Math.min(from.y + dy, from.y + from.h - MIN_SIZE.h);
+    h = from.h - (y - from.y);
+  } else h = Math.max(MIN_SIZE.h, from.h + dy);
+  return { x, y, w, h };
+}
+
+export function resizeNode(board, id, box) {
+  return setNode(board, id, { x: snap(box.x), y: snap(box.y), width: Math.max(MIN_SIZE.w, snap(box.w)), height: Math.max(MIN_SIZE.h, snap(box.h)) });
+}
+
+export function removeItems(board, nodeIds, edgeIds = []) {
+  const gone = new Set(nodeIds);
+  const cut = new Set(edgeIds);
+  const nodes = board.nodes.filter((node) => !gone.has(node.id));
+  const edges = board.edges.filter((edge) => !cut.has(edge.id) && !gone.has(edge.fromNode) && !gone.has(edge.toNode));
+  if (nodes.length === board.nodes.length && edges.length === board.edges.length) return board;
+  return { ...board, nodes, edges };
+}
+
+export function duplicateItems(board, nodeIds) {
+  let next = board;
+  const made = new Map();
+  for (const id of nodeIds) {
+    const node = board.nodes.find((one) => one.id === id);
+    if (!node) continue;
+    const copy = { ...JSON.parse(JSON.stringify(node)), id: nextId(next, "n"), x: node.x + DUPLICATE_OFFSET, y: node.y + DUPLICATE_OFFSET };
+    made.set(id, copy.id);
+    next = { ...next, nodes: [...next.nodes, copy] };
+  }
+  for (const edge of board.edges) {
+    if (!made.has(edge.fromNode) || !made.has(edge.toNode)) continue;
+    next = { ...next, edges: [...next.edges, { ...JSON.parse(JSON.stringify(edge)), id: nextId(next, "e"), fromNode: made.get(edge.fromNode), toNode: made.get(edge.toNode) }] };
+  }
+  return { board: next, ids: [...made.values()] };
+}
+
+export function connectProblem(from, to) {
+  if (!from || !to) return null;
+  return from === to ? "A node cannot connect to itself" : null;
+}
+
+export function connect(board, from, fromSide, to, toSide) {
+  const problem = connectProblem(from, to);
+  if (problem) return { board, id: null, problem };
+  const id = nextId(board, "e");
+  return { board: { ...board, edges: [...board.edges, { id, fromNode: from, fromSide, toNode: to, toSide, toEnd: "arrow" }] }, id, problem: null };
+}
+
+export function dragSet(board, ids, boxes = boxesOf(board)) {
+  const out = new Set(ids);
+  for (const id of ids) if (board.nodes.find((node) => node.id === id)?.type === "group") for (const member of groupMembers(board, id, boxes)) out.add(member);
+  return [...out];
+}
+
+export function marqueeIds(board, rect, boxes = boxesOf(board)) {
+  const hits = (box) => box.x < rect.x + rect.w && box.x + box.w > rect.x && box.y < rect.y + rect.h && box.y + box.h > rect.y;
+  return board.nodes.filter((node) => (node.type === "group" ? insideBox(rect, boxes[node.id]) : hits(boxes[node.id]))).map((node) => node.id);
+}

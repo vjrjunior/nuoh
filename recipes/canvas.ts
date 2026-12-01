@@ -9,6 +9,6 @@ export const canvasView: Recipe = {
   mods: [{ name: CANVAS, from: "repo" }],
   apply({ layout, modKeys }) {
     addView(layout, { id: CANVAS, label: "Canvas", icon: "shapes" }, { after: WORKFLOWS });
-    modKeys[CANVAS] = { "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
+    modKeys[CANVAS] = { "cmd-d": "duplicate", "cmd-a": "select-all", "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
   },
 };

@@ -120,12 +120,18 @@ describe("apply", () => {
     expect(keys().global).toBeDefined();
   });
 
-  test("the Canvas board takes the zoom keys while it has the keyboard", () => {
+  test("the Canvas board takes duplicate, select all and the zoom keys while it has the keyboard", () => {
     const { apply, keys } = setup();
 
     apply();
 
-    expect(keys()["mod:nuoh-canvas"]).toEqual({ "cmd-=": "nuoh-canvas.zoom-in", "cmd-+": "nuoh-canvas.zoom-in", "cmd--": "nuoh-canvas.zoom-out" });
+    expect(keys()["mod:nuoh-canvas"]).toEqual({
+      "cmd-d": "nuoh-canvas.duplicate",
+      "cmd-a": "nuoh-canvas.select-all",
+      "cmd-=": "nuoh-canvas.zoom-in",
+      "cmd-+": "nuoh-canvas.zoom-in",
+      "cmd--": "nuoh-canvas.zoom-out",
+    });
   });
 
   test("apply installs the kit's icons once", () => {

@@ -6,6 +6,7 @@ import { withPointer } from "../../lib/canvas/pointer.js";
 import { withBar } from "./bar.js";
 import { withBody } from "./body.js";
 import { withData } from "./data.js";
+import { withEdit } from "./edit.js";
 import { withKeys } from "./keys.js";
 import { withList } from "./list.js";
 import { withNewPopup } from "./new-popup.js";
@@ -13,7 +14,7 @@ import { withBoardPointer } from "./pointer.js";
 
 const ROLES = ["bar", "body", "list", "new"];
 
-export default class Canvas extends withKeys(withBoardPointer(withBody(withDocument(withCamera(withPointer(withBar(withList(withNewPopup(withData(View)))))))))) {
+export default class Canvas extends withKeys(withEdit(withBoardPointer(withBody(withDocument(withCamera(withPointer(withBar(withList(withNewPopup(withData(View))))))))))) {
   init(given, cx) {
     const own = { ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) };
     this.role = ROLES.includes(own.role) ? own.role : "body";

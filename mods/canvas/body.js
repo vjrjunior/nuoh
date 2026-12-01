@@ -23,6 +23,7 @@ export const withBody = (Base) =>
       this.touched = false;
       this.saveError = null;
       this.initCamera(MAP_KEY);
+      this.initEdit();
       this.select();
       this.drag = null;
       this.pan = null;
