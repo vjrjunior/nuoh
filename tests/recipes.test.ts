@@ -154,6 +154,7 @@ describe("nuoh", () => {
   test("has its own copies, named nuoh-", () => {
     const generated = generate();
     expect(Object.keys(generated.mods).sort()).toEqual([
+      "nuoh-agent-actions",
       "nuoh-agent-list",
       "nuoh-comeback",
       "nuoh-files",
@@ -632,10 +633,10 @@ describe("markdown viewer", () => {
 
 describe("markdown picker", () => {
   test("puts Open Markdown… on a terminal's menu, before Close pane", () => {
-    const generated = generate();
-    expect(generated.mods["nuoh-menu"]?.["main.js"]).toContain(
-      '        ...(term ? [["Open Markdown…", "markdown-picker", { terminal: term.address, pane: tg.pane }]] : []),\n        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
-    );
+    const menu = generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+    const item = menu.indexOf('        ...(term ? [["Open Markdown…", "markdown-picker", { terminal: term.address, pane: tg.pane }]] : []),\n');
+    expect(item).toBeGreaterThan(0);
+    expect(menu.indexOf('        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),')).toBeGreaterThan(item);
   });
 
   test("right-clicks a terminal into the layout's own menu", () => {
@@ -651,7 +652,7 @@ describe("markdown picker", () => {
   test("the item has a file icon and shows the picker's key", () => {
     const menu = generate().mods["nuoh-menu"]?.["main.js"] ?? "";
     expect(menu).toContain('const MARKDOWN_PICKER = { name: "nuoh-markdown" };');
-    expect(menu).toContain('function menuIcon(command, args) {\n  if (command === "markdown-picker") return "mods/workspace-chrome/file-text.svg";');
+    expect(menu).toMatch(/function menuIcon\(command, args\) \{\n(  if .*\n)*  if \(command === "markdown-picker"\) return "mods\/workspace-chrome\/file-text.svg";/);
     expect(menu).toContain('  if (name === "markdown-picker") return keys().find((b) => b.action === `mod.open:${MARKDOWN_PICKER.name}`)?.keys ?? "";');
   });
 
@@ -728,6 +729,48 @@ describe("files", () => {
     const body = findNode(layout, "panel-body") as Record<string, any>;
     body.children = body.children.filter((child: { id: string }) => child.id !== "files");
     expect(() => generate({ "layouts/main.json": JSON.stringify(layout) })).toThrow(/recipe files: layout node files not found/);
+  });
+});
+
+describe("agent-actions", () => {
+  const menu = () => generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+
+  test("puts Claude session… on a Claude's menu, after Open Markdown… and before Close pane", () => {
+    expect(menu()).toContain(
+      '        ...(term ? [["Open Markdown…", "markdown-picker", { terminal: term.address, pane: tg.pane }]] : []),\n' +
+        '        ...(term?.program?.key === "claude" && !term.address.includes("/") ? [["Claude session…", "agent-session", { terminal: term.address, pane: tg.pane }]] : []),\n' +
+        '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
+    );
+  });
+
+  test("the item opens the layout's own popup as the session's", () => {
+    expect(menu()).toContain('    else if (it[1] === "agent-session") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 184, props: { ...it[2], action: "session" } });\n    else run(it[1], it[2]);');
+  });
+
+  test("the item has Herdr's terminal icon", () => {
+    expect(menu()).toContain('function menuIcon(command, args) {\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";');
+  });
+
+  test("the popup takes the kit and the Claude helpers", () => {
+    const files = Object.keys(generate().mods["nuoh-agent-actions"] ?? {}).sort();
+    expect(files).toEqual(["claude.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "session.js"]);
+  });
+
+  test("a menu that changed fails the recipe", () => {
+    const withoutRun = [
+      'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
+      '        ["Close", "tab.close", { id: tg.id }],',
+      '        ["Close", "space.close", { id: tg.id }],',
+      "    closeOverlay(props()?.overlay);",
+      '  const name = command.endsWith(".close") ? "x" : "terminal";',
+      '    const icon = command === "worktree" ? "git-branch" : "terminal";',
+      "function menuIcon(command, args) {",
+      "function shortcut(name, args) {",
+      '    if (it[1] === "worktree") tree();',
+      "",
+    ].join("\n");
+    expect(() => generate({ "mods/menu/main.js": withoutRun })).toThrow(/recipe agent-actions:/);
   });
 });
 

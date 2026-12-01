@@ -254,6 +254,18 @@ test("a danger menu item is blocked, icon and label", () => {
   expect(calls(node, "text_color").filter(([color]) => color === "t.muted")).toEqual([]);
 });
 
+test("a disabled menu item is dim, says why on its line, and takes no click or hover", () => {
+  let clicks = 0;
+  const node = menuItem("f", { icon: "git-fork", label: "Fork into new tab", description: "Send it a message first", selected: true, disabled: true, onClick: () => clicks++ }, t);
+  expect(own(node, "text_color")).toEqual([["t.dim"]]);
+  expect(calls(node, "text_color").filter(([color]) => color === "t.muted")).toEqual([]);
+  expect(texts(node)).toEqual(["Fork into new tab", "Send it a message first"]);
+  expect(own(node, "hover")).toEqual([]);
+  expect(own(node, "bg")).toEqual([]);
+  click(node);
+  expect(clicks).toBe(0);
+});
+
 test("a menu item can show a picture in its own colors in place of its icon", () => {
   const node = menuItem("p", { image: "mods/kit/file-icons/readme.svg", icon: "file-text", label: "README.md", onClick() {} }, t);
   expect(walk(node).flatMap((one) => one.calls.filter(([name]) => name === "image").map(([, args]) => args[0]))).toEqual(["mods/kit/file-icons/readme.svg"]);

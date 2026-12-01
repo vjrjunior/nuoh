@@ -357,8 +357,9 @@ export function paneTile(content, t) {
   return h_flex().size(24).flex_none().items_center().justify_center().rounded(7).bg(t.foreground + "0D").child(content);
 }
 
-export function menuItem(id, { icon: iconName, image: picture, dot, label, description, detail, selected = false, check = false, danger = false, onClick }, t) {
-  const color = danger ? t.blocked : t.foreground;
+export function menuItem(id, { icon: iconName, image: picture, dot, label, description, detail, selected = false, check = false, danger = false, disabled = false, onClick }, t) {
+  const color = disabled ? t.dim : danger ? t.blocked : t.foreground;
+  const iconColor = disabled ? t.dim : danger ? t.blocked : t.muted;
   return h_flex()
     .id(id)
     .min_h(MENU_ITEM)
@@ -370,9 +371,8 @@ export function menuItem(id, { icon: iconName, image: picture, dot, label, descr
     .rounded(7)
     .text_size(TEXT.xl)
     .text_color(color)
-    .when(selected, (el) => el.bg(t.foreground + "0D"))
-    .hover((s) => s.bg(t.foreground + "0D"))
-    .on_click((_e, cx) => onClick?.(cx))
+    .when(selected && !disabled, (el) => el.bg(t.foreground + "0D"))
+    .when(!disabled, (el) => el.hover((s) => s.bg(t.foreground + "0D")).on_click((_e, cx) => onClick?.(cx)))
     .when(dot != null || iconName != null || picture != null, (el) =>
       el.child(
         h_flex()
@@ -383,7 +383,7 @@ export function menuItem(id, { icon: iconName, image: picture, dot, label, descr
           .justify_center()
           .when(dot != null, (box) => box.child(statusDot(dot, { size: 9 })))
           .when(dot == null && picture != null, (box) => box.child(image(picture).size(ICON_SIZE.lg).flex_none()))
-          .when(dot == null && picture == null && iconName != null, (box) => box.child(icon(iconName, { size: ICON_SIZE.lg, color: danger ? t.blocked : t.muted }))),
+          .when(dot == null && picture == null && iconName != null, (box) => box.child(icon(iconName, { size: ICON_SIZE.lg, color: iconColor }))),
       ),
     )
     .child(

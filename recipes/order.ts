@@ -1,3 +1,4 @@
+import { agentActions } from "./agent-actions";
 import { nuohCards } from "./cards";
 import { comeback } from "./comeback";
 import { files } from "./files";
@@ -12,7 +13,7 @@ import type { Recipe } from "./recipe";
 import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, spacesTree, comeback, markdown, moveTab, files];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, spacesTree, comeback, markdown, moveTab, files, agentActions];
 const VIEWS: Recipe[] = [workflowsView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {

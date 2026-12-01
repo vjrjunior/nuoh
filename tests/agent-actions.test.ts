@@ -1,0 +1,90 @@
+import { describe, expect, test } from "bun:test";
+import { NO_PROMPTS, SEND_FIRST, clip, folderTail, firstEnabled, forkArgv, keepArgs, nextEnabled, sessionItems, skipsPrompts, spaceOf, withoutName } from "../mods/agent-actions/logic.js";
+
+const ID = "152ba1e2-45b7-4fc9-83c9-33b8dfdadf6e";
+const HOME = "/Users/me";
+const found = (extra: Record<string, unknown> = {}) => ({ session: ID, cwd: `${HOME}/w/app`, args: [] as string[], sent: true, ...extra });
+
+describe("a Claude's options", () => {
+  test("keep the ones worth keeping, the prompt and unknown flags left out", () => {
+    expect(keepArgs(["claude", "--model", "opus", "fix the login", "--debug", "--name", "login", "--settings", "s.json"], "/w/app")).toEqual(["--model", "opus", "--name", "login", "--settings", "/w/app/s.json"]);
+  });
+
+  test("a fork leaves out the name, so it doesn't take the original's", () => {
+    expect(withoutName(["--model", "opus", "--name", "login", "--name=other", "--verbose"])).toEqual(["--model", "opus", "--verbose"]);
+    expect(forkArgv(found({ args: ["--name", "login", "--model", "opus"] }))).toEqual(["claude", "--resume", ID, "--fork-session", "--model", "opus"]);
+  });
+
+  test("permission prompts are off with the dangerous flag or the bypass mode", () => {
+    expect(skipsPrompts(["--dangerously-skip-permissions"])).toBe(true);
+    expect(skipsPrompts(["--permission-mode", "bypassPermissions"])).toBe(true);
+    expect(skipsPrompts(["--permission-mode=bypassPermissions"])).toBe(true);
+    expect(skipsPrompts(["--allow-dangerously-skip-permissions", "--permission-mode", "plan"])).toBe(false);
+  });
+});
+
+describe("the session's items", () => {
+  test("copy the ID, copy the resume command with its options, and fork in the session's folder", () => {
+    const items = sessionItems(found({ args: ["--model", "opus"] }), HOME);
+    expect(items.map((item) => item.label)).toEqual(["Copy session ID", "Copy resume command", "Fork into new tab"]);
+    expect(items[0]).toMatchObject({ icon: "copy", description: ID, copy: ID });
+    expect(items[1]).toMatchObject({ icon: "terminal", copy: `cd ${HOME}/w/app && claude --resume ${ID} --model opus` });
+    expect(items[1]?.description).toBe(`claude --resume ${ID.slice(0, 23)}…`);
+    expect(items[2]).toMatchObject({ icon: "git-fork", description: "In ~/w/app", fork: ["claude", "--resume", ID, "--fork-session", "--model", "opus"] });
+    expect(items.some((item) => item.disabled)).toBe(false);
+  });
+
+  test("before any message, only the ID can be copied", () => {
+    const items = sessionItems(found({ sent: false }), HOME);
+    expect(items[0]?.disabled).toBeUndefined();
+    expect(items.slice(1).map((item) => [item.disabled, item.description])).toEqual([
+      [true, SEND_FIRST],
+      [true, SEND_FIRST],
+    ]);
+    expect(SEND_FIRST).toBe("Send it a message first");
+  });
+
+  test("a Claude without permission prompts says the fork starts the same way", () => {
+    expect(sessionItems(found({ args: ["--dangerously-skip-permissions"] }), HOME)[2]?.description).toBe(NO_PROMPTS);
+  });
+
+  test("a folder a shell can't take can't be resumed by a command", () => {
+    const items = sessionItems(found({ cwd: "/w/it's" }), HOME);
+    expect(items[1]).toMatchObject({ disabled: true, description: "Its folder can't be typed in a shell" });
+    expect(items[2]?.disabled).toBeUndefined();
+  });
+
+  test("a long folder keeps its end", () => {
+    expect(sessionItems(found({ cwd: `${HOME}/.herdr/worktrees/nuoh/feat-a-very-long-branch-name` }), HOME)[2]?.description).toBe("In …/nuoh/feat-a-very-long-branch-name");
+  });
+
+  test("descriptions are clipped to one line", () => {
+    expect(clip("x".repeat(50))).toBe(`${"x".repeat(39)}…`);
+    expect(clip("short")).toBe("short");
+    expect(folderTail("~/a/b/c", 6)).toBe("…/b/c");
+    expect(folderTail("~/a", 6)).toBe("~/a");
+  });
+
+  test("the keys skip what can't run", () => {
+    const items = [{ disabled: true }, { disabled: false }, { disabled: true }, {}];
+    expect(firstEnabled(items)).toBe(1);
+    expect(nextEnabled(items, 1, 1)).toBe(3);
+    expect(nextEnabled(items, 3, 1)).toBe(1);
+    expect(nextEnabled(items, 1, -1)).toBe(3);
+    expect(firstEnabled([{ disabled: true }])).toBe(0);
+  });
+});
+
+describe("the fork's space", () => {
+  const panes = [{ pane: "p1", tab: "tb1" }];
+  const spaces = [
+    { id: "s1", tabs: [{ id: "tb0" }] },
+    { id: "s2", tabs: [{ id: "tb1" }] },
+  ];
+
+  test("is the space of the right-clicked pane, else the terminal's label", () => {
+    expect(spaceOf({ pane: "p1", labels: { "herdr.space": "s9" } }, panes, spaces)).toBe("s2");
+    expect(spaceOf({ pane: "block-1", labels: { "herdr.space": "s9" } }, panes, spaces)).toBe("s9");
+    expect(spaceOf({ pane: null, labels: {} }, panes, spaces)).toBeNull();
+  });
+});

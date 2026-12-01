@@ -140,15 +140,27 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Copy a Claude's session, or fork it, from the terminal menu
+### Find the session of a Claude with its own config folder
 
-**What:** In a Claude's right-click menu, `Copy session ID`, `Copy resume command` (`cd <folder> && claude --resume <id>` with its options) and `Fork into new tab` (`--fork-session` in a new tab, in the same folder).
+**What:** Read a Claude's session in `Claude session…` (`mods/agent-actions/`), Move tab and Comeback when it runs with `CLAUDE_CONFIG_DIR`, from that folder's `sessions/` and `projects/` instead of `~/.claude/`.
 
-**Why:** Getting a conversation's id, or resuming it elsewhere, means finding it in `~/.claude/sessions/` by hand.
+**Why:** Such a Claude keeps its session files elsewhere, so the popup says `Couldn't find this Claude's session file.` and Move tab can't resume it.
 
-**Context:** The copy of `menu` is already patched by `spaces-tree`, `markdown` and `move-tab`. `lib/claude.js` holds `parseSession`, `keepOptions` and `resumeCommand`, shared by Comeback and Move tab, and both already read `~/.claude/sessions/<pid>.json`.
+**Context:** `sessionsFolder`, `sessionFile`, `transcriptFile` and `findTranscript` in `lib/claude.js` take the home folder and add `.claude`. The variable is in the Claude's environment, which `hc get` doesn't show: `ps eww -o command= -p <pid>` on macOS, `/proc/<pid>/environ` on Linux.
 
 **Effort:** S
+**Priority:** P3
+**Depends on:** Nothing
+
+### Fork a Codex session from the terminal menu
+
+**What:** A `Codex session…` item for a terminal running Codex, with `Copy session ID`, `Copy resume command` (`codex resume <id>`) and `Fork into new tab` (`codex fork <id>`), in `mods/agent-actions/` beside `Claude session…`.
+
+**Why:** `Claude session…` covers Claude Code only, and Codex has the same commands.
+
+**Context:** Codex keeps its sessions under `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-*-<id>.jsonl`, with no file per process as Claude has, so the session is the newest rollout whose `cwd` is the terminal's folder. The menu patch in `recipes/agent-actions.ts` shows the item by `program.key`.
+
+**Effort:** M
 **Priority:** P3
 **Depends on:** Nothing
 

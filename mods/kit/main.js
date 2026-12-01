@@ -410,7 +410,8 @@ export default class Kit extends View {
       .child(menuItem("kit-mi-detail", { icon: "columns-2", label: "Split right", detail: "cmd-d", onClick: noop }, t))
       .child(menuItem("kit-mi-selected", { icon: "git-branch", label: "Selected", selected: true, onClick: noop }, t))
       .child(menuItem("kit-mi-described", { label: "Work", description: "the team's flow", check: true, onClick: noop }, t))
-      .child(menuItem("kit-mi-danger", { icon: "x", label: "Remove from folder", danger: true, onClick: noop }, t));
+      .child(menuItem("kit-mi-danger", { icon: "x", label: "Remove from folder", danger: true, onClick: noop }, t))
+      .child(menuItem("kit-mi-disabled", { icon: "git-fork", label: "Fork into new tab", description: "Send it a message first", disabled: true, onClick: noop }, t));
     const dots = v_flex()
       .gap(8)
       .child(row().children(STATUSES.map((name) => h_flex().gap(4).items_center().text_size(TEXT.sm).text_color(t.muted).child(statusDot(t[name])).child(name))))
