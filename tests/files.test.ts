@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ALL_FILES,
@@ -215,6 +215,37 @@ describe("filtering by name", () => {
     writeFileSync(join(folder, "a/node_modules/y.js"), "");
     const listed = parseAllFiles(sh(ALL_FILES, [], folder));
     expect(listed.files).toEqual(["a/x.md"]);
+  });
+
+  const ODD = ["ação.md", "日本.md", "com espaço.md", "linha\nnova.md"];
+
+  test("names with accents, other scripts, spaces and line breaks come back as written, in a repository", () => {
+    const top = repo();
+    for (const name of ODD) writeFileSync(join(top, "src", name), "");
+    git(top, "add", "src/ação.md", "src/linha\nnova.md");
+    const listed = parseAllFiles(sh(ALL_FILES, [], top));
+    expect(listed.root).toBe(top);
+    expect(listed.files.filter((path) => !path.endsWith(".ts")).sort()).toEqual([".gitignore", "README.md", "gone.txt", ...ODD.map((name) => `src/${name}`)].sort());
+    expect(listed.files.every((path) => existsSync(join(top, path)))).toBe(true);
+  });
+
+  test("names with accents, other scripts, spaces and line breaks come back as written, outside a repository", () => {
+    const folder = tempDir();
+    mkdirSync(join(folder, "docs"));
+    for (const name of ODD) writeFileSync(join(folder, "docs", name), "");
+    const listed = parseAllFiles(sh(ALL_FILES, [], folder));
+    expect(listed.root).toBe(folder);
+    expect(listed.files.sort()).toEqual(ODD.map((name) => `docs/${name}`).sort());
+    expect(listed.files.every((path) => existsSync(join(folder, path)))).toBe(true);
+  });
+
+  test("outside a repository the search stops at 20,000 files", () => {
+    const folder = tempDir();
+    for (let index = 0; index <= 20000; index++) writeFileSync(join(folder, `f${index}`), "");
+    writeFileSync(join(folder, "linha\nnova.md"), "");
+    const files = parseAllFiles(sh(ALL_FILES, [], folder)).files;
+    expect(files).toHaveLength(20000);
+    expect(files.every((path) => existsSync(join(folder, path)))).toBe(true);
   });
 });
 

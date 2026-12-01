@@ -239,15 +239,32 @@ describe("which mentions exist", () => {
   test("a bare name that isn't in the folder is looked up in the repository, two at most", () => {
     const top = repo();
     const found = new Map();
+    writeFileSync(join(top, "docs/plans/RECIPE.md"), "x");
     expect(missingNames(["RECIPE.md", "docs/gone.md", "more.md", "RECIPE.md"], found)).toEqual(["RECIPE.md", "more.md"]);
-    const byName = parseLookup(execFileSync("sh", ["-c", LOOKUP, "sh", "RECIPE.md", "more.md"], { cwd: join(top, "docs/plans") }).toString());
+    const byName = parseLookup(execFileSync("sh", ["-c", LOOKUP], { cwd: join(top, "docs/plans") }).toString(), ["RECIPE.md", "more.md"]);
     expect(byName.get("RECIPE.md")).toHaveLength(2);
     expect(byName.get("more.md")).toEqual([`${top}/docs/sub/more.md`]);
+    expect([...byName.keys()].sort()).toEqual(["RECIPE.md", "more.md"]);
+  });
+
+  test("a name with accents or in another script, printed on screen, is found in the repository", () => {
+    const top = repo();
+    writeFileSync(join(top, "docs/sub/ação.md"), "x");
+    writeFileSync(join(top, "docs/sub/日本.md"), "x");
+    execFileSync("git", ["add", "docs/sub/ação.md"], { cwd: top });
+    const cwd = join(top, "docs/plans");
+    const candidates = mentions("Salvei ação.md e 日本.md");
+    const found = parseExisting(execFileSync("sh", ["-c", EXISTING, "sh", cwd, ...candidates]).toString());
+    const names = missingNames(candidates, found);
+    expect(names).toEqual(["日本.md", "ação.md"]);
+    const byName = parseLookup(execFileSync("sh", ["-c", LOOKUP], { cwd }).toString(), names);
+    expect(onScreen(candidates, found, byName)).toEqual([`${top}/docs/sub/日本.md`, `${top}/docs/sub/ação.md`]);
   });
 
   test("outside a repository the lookup finds nothing", () => {
     const folder = tempDir();
-    expect(parseLookup(execFileSync("sh", ["-c", LOOKUP, "sh", "x.md"], { cwd: folder }).toString()).size).toBe(0);
+    writeFileSync(join(folder, "x.md"), "x");
+    expect(parseLookup(execFileSync("sh", ["-c", LOOKUP], { cwd: folder }).toString(), ["x.md"]).size).toBe(0);
   });
 
   test("the screen's order holds after the lookup, without repeats", () => {

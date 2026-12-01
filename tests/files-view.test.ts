@@ -53,7 +53,7 @@ beforeEach(() => {
       if (command !== "sh") return { code: 0, stdout: "", stderr: "" };
       const script = args[1];
       if (script.includes("status --porcelain")) return { code: 0, stdout: options?.cwd === ROOT ? gitState : "", stderr: "" };
-      if (script.includes("ls-files --cached --others --exclude-standard;")) return { code: 0, stdout: `${options?.cwd}\n${allFiles.join("\n")}\n`, stderr: "" };
+      if (script.includes("ls-files --cached --others --exclude-standard -z;")) return { code: 0, stdout: `${options?.cwd}\0${allFiles.join("\0")}\0`, stderr: "" };
       const folder = args[3];
       if (!(folder in folders)) return { code: 1, stdout: "", stderr: "" };
       return { code: 0, stdout: entries(folders[folder]), stderr: "" };

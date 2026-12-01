@@ -456,8 +456,8 @@ describe("the picker", () => {
       hc: async (args: string[]) => (readFrom.push(args[1]), { code: 0, stdout: JSON.stringify({ text: args[1] === "t7" ? read : "" }), stderr: "" }),
       exec: async (command: string, args: string[]) => {
         const script = args[1];
-        if (script.includes("ls-files --cached --others --exclude-standard -z")) return { code: 0, stdout: `${TOP}\nREADME.md\ndocs/plan.md\n`, stderr: "" };
-        if (script.includes("awk")) return { code: 0, stdout: `${TOP}\nsub/NOTES.md\n`, stderr: "" };
+        if (script.includes("xargs -0 ls -t")) return { code: 0, stdout: `${TOP}\nREADME.md\ndocs/plan.md\n`, stderr: "" };
+        if (script.includes("ls-files --cached --others --exclude-standard -z")) return { code: 0, stdout: `${TOP}\0README.md\0docs/plan.md\0sub/NOTES.md\0`, stderr: "" };
         const found = args.slice(4).filter((path) => path === "docs/plan.md");
         return { code: 0, stdout: found.map((path) => `${path}\0${TOP}/${path}\0`).join(""), stderr: "" };
       },

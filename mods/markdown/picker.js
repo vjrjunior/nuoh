@@ -44,7 +44,7 @@ export class Picker {
           if (candidates.length > 0) {
             const found = parseExisting((await exec("sh", ["-c", EXISTING, "sh", cwd ?? home(), ...candidates])).stdout);
             const names = cwd ? missingNames(candidates, found) : [];
-            const byName = names.length > 0 ? parseLookup((await exec("sh", ["-c", LOOKUP, "sh", ...names], { cwd })).stdout) : new Map();
+            const byName = names.length > 0 ? parseLookup((await exec("sh", ["-c", LOOKUP], { cwd })).stdout, names) : new Map();
             screen = onScreen(candidates, found, byName);
           }
         }

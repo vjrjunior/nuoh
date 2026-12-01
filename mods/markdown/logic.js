@@ -117,7 +117,7 @@ export function linkTarget(file, url) {
 const MENTION = /[^\s`'"<>()[\]{}|│⎿●✻*,;]+?\.(?:md|markdown|mdx)(?![\w-])/giu;
 const SCHEME = /^[a-z][\w+.-]*:\/\//i;
 const ENDED = /\.(?:md|markdown|mdx)\W*$/i;
-const BARE = /^[\w.-]+\.(?:md|markdown|mdx)$/i;
+const BARE = /^[\p{L}\p{M}\p{N}_.-]+\.(?:md|markdown|mdx)$/iu;
 const LISTED = 12;
 const PER_NAME = 2;
 const FOLDER_CHARS = 36;
@@ -177,18 +177,18 @@ export function missingNames(candidates, found) {
 }
 
 export const LOOKUP =
-  'top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; cd "$top" || exit 0; printf "%s\\n" "$top"; ' +
-  'git ls-files --cached --others --exclude-standard | awk -F/ \'BEGIN { for (i = 1; i < ARGC; i++) want[ARGV[i]] = 1; ARGC = 1 } want[$NF] && seen[$NF]++ < ' +
-  PER_NAME +
-  "' \"$@\"";
+  'top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; cd "$top" || exit 0; printf "%s\\0" "$top"; ' +
+  "git ls-files --cached --others --exclude-standard -z";
 
-export function parseLookup(stdout) {
-  const [top, ...rest] = String(stdout ?? "").split("\n");
+export function parseLookup(stdout, names) {
+  const [top, ...rest] = String(stdout ?? "").split("\0");
+  const wanted = new Set(names);
   const byName = new Map();
   if (!top) return byName;
-  for (const relative of rest.filter(Boolean)) {
+  for (const relative of rest) {
     const name = nameOf(relative);
-    byName.set(name, [...(byName.get(name) ?? []), `${top}/${relative}`]);
+    const hits = byName.get(name) ?? [];
+    if (relative && wanted.has(name) && hits.length < PER_NAME) byName.set(name, [...hits, `${top}/${relative}`]);
   }
   return byName;
 }

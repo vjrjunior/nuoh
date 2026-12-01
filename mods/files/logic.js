@@ -3,6 +3,7 @@ import { folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
 const MATCHES = 200;
+const FOUND = 20000;
 const PREVIEW_CHARS = 400000;
 
 const IGNORED_MARK = ":ignored:";
@@ -41,9 +42,10 @@ export const GIT_STATE =
   "git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>/dev/null; :";
 
 export const ALL_FILES =
-  'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\n" "$top"; ' +
-  "git --no-optional-locks ls-files --cached --others --exclude-standard; " +
-  `else pwd; find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print 2>/dev/null | sed "s#^\\./##" | head -n 20000; fi`;
+  'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\0" "$top"; ' +
+  "git --no-optional-locks ls-files --cached --others --exclude-standard -z; " +
+  `else printf "%s\\0" "$(pwd)"; find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
+  `LC_ALL=C tr "\\n\\0" "\\0\\n" | head -n ${FOUND} | LC_ALL=C tr "\\n\\0" "\\0\\n"; fi`;
 
 export function join(root, relative) {
   return relative ? `${root.replace(/\/+$/, "")}/${relative}` : root;
@@ -177,8 +179,8 @@ export function changedRows(git) {
 }
 
 export function parseAllFiles(stdout) {
-  const [root, ...rest] = String(stdout ?? "").split("\n");
-  return { root: root || null, files: rest.filter((path) => path && !inSystemFile(path)) };
+  const [root, ...rest] = String(stdout ?? "").split("\0");
+  return { root: root || null, files: rest.map((path) => path.replace(/^\.\//, "")).filter((path) => path && !inSystemFile(path)) };
 }
 
 export function matches(files, query, limit = MATCHES) {
