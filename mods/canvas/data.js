@@ -27,6 +27,7 @@ export const withData = (Base) =>
       this.boards = [];
       this.spaceRepos = {};
       this.folderRepos = {};
+      this.gone = new Set();
       this.loaded = false;
       this.listedAt = viewState().listed ?? null;
     }
@@ -65,7 +66,10 @@ export const withData = (Base) =>
       this.repos = repos;
       this.spaceRepos = spaceRepos;
       this.folderRepos = folderRepos;
-      this.boards = withRecent(boardsOf(repos), viewState().recent);
+      for (const file of [...this.gone]) if (await fs.exists(file).catch(() => false)) this.gone.delete(file);
+      const recent = [];
+      for (const file of viewState().recent ?? []) if (await fs.exists(file).catch(() => false)) recent.push(file);
+      this.boards = withRecent(boardsOf(repos), recent);
       this.signed ??= this.folderSign();
       this.loaded = true;
     }
@@ -102,8 +106,8 @@ export const withData = (Base) =>
 
     shownFile() {
       const want = viewState().file;
-      if (want) return want;
-      return this.boards[0]?.file ?? null;
+      if (want && !this.gone.has(want)) return want;
+      return this.boards.find((one) => !this.gone.has(one.file))?.file ?? null;
     }
 
     boardEntry(file) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, click, flush, herdr, makeCx, type Node, own, painted, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
@@ -576,5 +576,30 @@ describe("following the spaces", () => {
     band.draw();
     await flush();
     expect(gitCalls.filter((args) => args[0] === "ls-files")).toHaveLength(3);
+  });
+});
+
+describe("a board that goes away", () => {
+  test("deleting the shown board's file shows the next one, and a recent board that is gone leaves the list", async () => {
+    writeBoard(BOARD);
+    writeBoard(BOARD, "other");
+    const recent = join(root, "docs/gone.canvas");
+    sharedState["canvas.view"] = { recent: [recent] };
+    const { view, cx, draw } = await open();
+    expect(view.doc.file).toBe(boardFile());
+    expect(view.boards.some((one: { file: string }) => one.file === recent)).toBe(false);
+    rmSync(boardFile());
+    await view.reread(boardFile(), cx);
+    expect(view.doc).toBeNull();
+    draw();
+    await flush();
+    expect(view.doc.file).toBe(boardFile("other"));
+    writeBoard(BOARD);
+    sharedState["canvas.view"] = { ...sharedState["canvas.view"], file: boardFile(), listed: Date.now() };
+    draw();
+    await flush();
+    draw();
+    await flush();
+    expect(view.doc.file).toBe(boardFile());
   });
 });

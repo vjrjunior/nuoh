@@ -16,6 +16,7 @@ export const withList = (Base) =>
       this.listed = Array.isArray(own.boards) ? own.boards : [];
       this.boards = this.listed;
       this.listShown = own.shown ?? null;
+      this.gone = new Set();
       this.repos = Array.isArray(own.repos) ? own.repos : [];
       this.spaceRepos = own.spaceRepos && typeof own.spaceRepos === "object" ? own.spaceRepos : {};
     }

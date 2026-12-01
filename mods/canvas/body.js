@@ -59,9 +59,14 @@ export const withBody = (Base) =>
       this.opening = file;
       cx.spawn(async (cx) => {
         if (this.doc?.dirty) await this.write(this.doc).catch(() => {});
-        const text = await readTextFile(file).catch(() => null);
+        const text = await readTextFile(file).catch(() => undefined);
         if (this.opening !== file || this.closed) return;
         this.opening = null;
+        if (text === null) {
+          this.gone.add(file);
+          cx.notify();
+          return;
+        }
         this.remember();
         this.leaveBoard();
         this.openText(file, text);
@@ -83,7 +88,7 @@ export const withBody = (Base) =>
     }
 
     openText(file, text) {
-      const parsed = text == null ? { board: null, problems: ["the file is not there"] } : parseCanvas(text);
+      const parsed = text == null ? { board: null, problems: ["the file can't be read"] } : parseCanvas(text);
       this.doc = parsed.board ? newDoc({ name: file, file, base: text, model: parsed.board }) : null;
       this.broken = parsed.board ? null : { file, problem: parsed.problems[0] };
     }
@@ -108,8 +113,18 @@ export const withBody = (Base) =>
     }
 
     async reread(file, cx) {
-      const text = await readTextFile(file).catch(() => null);
-      if (text == null) return;
+      const text = await readTextFile(file).catch(() => undefined);
+      if (text === undefined) return;
+      if (text === null) {
+        if ((this.doc?.file ?? this.broken?.file) !== file) return;
+        this.gone.add(file);
+        this.watch?.cancel();
+        this.doc = null;
+        this.broken = null;
+        this.leaveBoard();
+        cx.notify();
+        return;
+      }
       if (this.broken?.file === file) {
         this.openText(file, text);
         cx.notify();
