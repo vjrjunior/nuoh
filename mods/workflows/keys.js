@@ -1,6 +1,6 @@
 import { nextCommand } from "herdr";
+import { ZOOM } from "../../lib/canvas/geometry.js";
 import { nodeKind } from "../../lib/workflow.js";
-import { ZOOM } from "./canvas.js";
 import { FIELDS } from "./editor.js";
 
 export const withKeys = (Base) =>

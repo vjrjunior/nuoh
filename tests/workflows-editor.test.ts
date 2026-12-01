@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { HISTORY, history, record, redo, undo } from "../lib/canvas/history.js";
 import { checkWorkflow } from "../lib/workflow-check.js";
 import {
   addKinds,
@@ -20,16 +21,12 @@ import {
   fileName,
   groupNodes,
   groupOf,
-  HISTORY,
-  history,
   joinArgs,
   LOOP_MAX,
   modelOf,
   moveNode,
   newId,
   parseAnswer,
-  record,
-  redo,
   removeNode,
   removeNodes,
   renameGroup,
@@ -42,7 +39,6 @@ import {
   setLocked,
   setLoopMax,
   splitArgs,
-  undo,
   ungroupNodes,
 } from "../mods/workflows/editor.js";
 
@@ -288,12 +284,12 @@ describe("history", () => {
     present = moveNode(present, "test", { x: 0, y: 0 });
     expect(state.past).toHaveLength(2);
     let back = undo(state, present)!;
-    expect(back.workflow.nodes[1].task).toBe("Do that");
-    back = undo(back.state, back.workflow)!;
-    expect(back.workflow).toBe(FLOW);
-    expect(undo(back.state, back.workflow)).toBeNull();
-    const forward = redo(back.state, back.workflow)!;
-    expect(forward.workflow.nodes[1].task).toBe("Do that");
+    expect(back.model.nodes[1].task).toBe("Do that");
+    back = undo(back.state, back.model)!;
+    expect(back.model).toBe(FLOW);
+    expect(undo(back.state, back.model)).toBeNull();
+    const forward = redo(back.state, back.model)!;
+    expect(forward.model.nodes[1].task).toBe("Do that");
   });
 
   test("keeps the last 100 steps", () => {

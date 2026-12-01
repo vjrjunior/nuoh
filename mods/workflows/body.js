@@ -1,33 +1,28 @@
 import { InputState, TextareaState, h_flex } from "gpui-base";
-import { spaces, terminals, window } from "herdr";
+import { spaces, terminals } from "herdr";
 import { button, emptyState, viewCard } from "../../kit/kit.js";
+import { ease, fit } from "../../lib/canvas/geometry.js";
+import { gridLayer, overLayer } from "../../lib/canvas/paint.js";
 import { graphOf } from "../../lib/workflow.js";
 import { runStatus } from "../../lib/workflow-run.js";
-import { barsLayer, drawerLayer, edgesLayer, gridLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, overLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
-import { bounds, COMET_MS, ease, lerpCamera, lerpPlaces, fit, placesOf } from "./canvas.js";
+import { barsLayer, drawerLayer, edgesLayer, groupLayer, menuLayer, nodeLayer, noteLayer, noticesLayer, portLayer, shapeLayer, toolbarLayer } from "./board.js";
+import { bounds, lerpPlaces, placesOf } from "./canvas.js";
 import { checked, heightsOf, historyFor, liveRuns, viewsOf } from "./logic.js";
-import { MAP_KEY, viewState, setView, stored } from "./state.js";
+import { MAP_KEY, viewState, setView } from "./state.js";
 
-const GLIDE_MS = 280;
 const TIDY_MS = 400;
-const FRAME_MS = 16;
 
 export const withBody = (Base) =>
   class extends Base {
     initBoard(cx) {
       this.handle = cx.focus_handle();
       this.doc = null;
-      this.cameras = {};
-      this.camera = null;
-      this.viewport = { width: 0, height: 0 };
-      this.origin = null;
+      this.initCamera(MAP_KEY);
       this.select();
       this.drag = null;
       this.pan = null;
       this.pull = null;
       this.menu = null;
-      this.tool = "select";
-      this.showMap = stored(MAP_KEY) === "1";
       this.fields = new Map();
       this.typing = null;
       this.renaming = null;
@@ -100,12 +95,7 @@ export const withBody = (Base) =>
       const box = bounds(workflow.nodes, places, heights);
       if (this.memo?.workflow !== workflow) this.memo = { workflow, ...checked(workflow), graph: graphOf(workflow) };
       if (!this.camera && this.viewport.width) this.camera = this.cameras[name] ?? fit(box, this.viewport);
-      let camera = this.camera ?? { x: 64, y: 64, z: 1 };
-      if (this.glide) {
-        const p = (now - this.glide.start) / GLIDE_MS;
-        if (p >= 1) this.glide = null;
-        else camera = lerpCamera(this.glide.from, camera, ease(p));
-      }
+      const camera = this.shownCamera(now);
       if (this.tidying) {
         const p = (now - this.tidying.start) / TIDY_MS;
         if (p >= 1 || this.tidying.workflow !== workflow) this.tidying = null;
@@ -156,7 +146,7 @@ export const withBody = (Base) =>
             ...noteLayer(this, scene, t),
             ...nodeLayer(this, scene, t),
             ...portLayer(this, scene, t),
-            ...overLayer(this, scene, t),
+            ...overLayer("workflows", this, scene.camera, t),
             toolbarLayer(this, scene, t),
             noticesLayer(this, scene, t),
             ...barsLayer(this, scene, t),
@@ -184,14 +174,5 @@ export const withBody = (Base) =>
 
     toggleDrawer() {
       setView({ drawer: !viewState().drawer });
-    }
-
-    animate(cx) {
-      const ms = this.glide || this.tidying ? FRAME_MS : this.comets ? COMET_MS : null;
-      if (ms === this.tickMs) return;
-      this.ticker?.cancel?.();
-      this.ticker = null;
-      this.tickMs = ms;
-      if (ms) this.ticker = cx.timer.every(ms, (cx) => window()?.visible !== false && cx.notify());
     }
   };

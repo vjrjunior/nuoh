@@ -1,12 +1,24 @@
 import { NODE_WIDTH } from "../../kit/kit.js";
+import { rectOf, toWorld, touching } from "../../lib/canvas/geometry.js";
+import { withPointer as withBoardPointer } from "../../lib/canvas/pointer.js";
 import { nodeKind } from "../../lib/workflow.js";
-import { boxesOf, noteBoxes, simplify, guides, hitEdge, LABEL, PORT_Y, pullTarget, rectOf, toWorld, touching } from "./canvas.js";
+import { boxesOf, noteBoxes, simplify, hitEdge, LABEL, PORT_Y, pullTarget } from "./canvas.js";
 import { connect, connectProblem, moveNotes, placeAll } from "./editor.js";
 
-const MOVE_PX = 4;
-
 export const withPointer = (Base) =>
-  class extends Base {
+  class extends withBoardPointer(Base) {
+    selectionChanged() {
+      if (this.history && this.history.node !== this.sel.node) this.history = null;
+    }
+
+    marqueeHits(rect, scene) {
+      return { nodes: touching(rect, boxesOf(scene.workflow.nodes, scene.places, scene.heights)), notes: touching(rect, noteBoxes(scene.workflow.notes)) };
+    }
+
+    dragBoxes(scene) {
+      return boxesOf(scene.workflow.nodes, scene.places, scene.heights);
+    }
+
     pressCanvas(event, cx) {
       if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
       this.handle?.focus();
@@ -30,7 +42,7 @@ export const withPointer = (Base) =>
       const world = toWorld(point, camera);
       if (this.tool === "hand" || this.spaceHeld) {
         this.select();
-        this.pan = { from: point, camera, button: "left" };
+        this.startPan(point);
       } else if ((this.tool === "note" || this.tool === "text") && !this.isLocked()) {
         const id = this.makeNote(this.tool, world, {}, cx);
         this.tool = "select";
@@ -44,16 +56,8 @@ export const withPointer = (Base) =>
       } else {
         const add = Boolean(event.modifiers?.shift);
         if (!add) this.select();
-        this.marquee = { from: point, to: point, base: add ? [...this.sel.nodes] : [], baseNotes: add ? [...this.sel.notes] : [] };
+        this.startMarquee(point, add);
       }
-      cx.notify();
-    }
-
-    pressPan(event, cx) {
-      if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
-      const camera = this.camera ?? this.lastScene?.camera;
-      if (!camera) return;
-      this.pan = { from: this.local(event), camera, button: "middle" };
       cx.notify();
     }
 
@@ -63,7 +67,7 @@ export const withPointer = (Base) =>
       this.menu = null;
       if (this.renaming) this.finishRename(cx);
       if (this.tool === "hand" || this.spaceHeld) {
-        this.pan = { from: point, camera: this.camera ?? this.lastScene.camera, button: "left" };
+        this.startPan(point);
         return;
       }
       if (event.modifiers?.shift) {
@@ -101,11 +105,6 @@ export const withPointer = (Base) =>
       cx.notify();
     }
 
-    startDrag(id, ids, point, notes = []) {
-      const places = this.lastScene.places;
-      this.drag = { id, ids, notes, from: Object.fromEntries(ids.filter((one) => places[one]).map((one) => [one, places[one]])), pointer: point, delta: { x: 0, y: 0 }, exact: {}, moved: false };
-    }
-
     selectEdge(index, cx) {
       this.handle?.focus();
       this.select([], index);
@@ -118,7 +117,7 @@ export const withPointer = (Base) =>
       const point = this.local(event);
       if (this.menu) this.menu = null;
       if (this.tool === "hand" || this.spaceHeld) {
-        this.pan = { from: point, camera: this.camera ?? this.lastScene.camera, button: "left" };
+        this.startPan(point);
         return;
       }
       if (event.modifiers?.shift) {
@@ -144,11 +143,6 @@ export const withPointer = (Base) =>
       }
     }
 
-    dragging(id) {
-      const from = this.drag?.moved ? this.drag.from[id] : null;
-      return from ? { x: from.x + this.drag.delta.x, y: from.y + this.drag.delta.y } : null;
-    }
-
     hoverNode(id, on, cx) {
       const next = on ? id : this.hover === id ? null : this.hover;
       if (next === this.hover) return;
@@ -165,14 +159,7 @@ export const withPointer = (Base) =>
         return;
       }
       if (this.marquee) {
-        const scene = this.lastScene;
-        const camera = this.camera ?? scene.camera;
-        this.marquee.to = point;
-        const rect = rectOf(toWorld(this.marquee.from, camera), toWorld(point, camera));
-        const hits = touching(rect, boxesOf(scene.workflow.nodes, scene.places, scene.heights));
-        const notes = touching(rect, noteBoxes(scene.workflow.notes));
-        this.select([...new Set([...this.marquee.base, ...hits])], null, [...new Set([...this.marquee.baseNotes, ...notes])]);
-        cx.notify();
+        this.moveMarquee(point, cx);
         return;
       }
       if (this.shape || this.ink) {
@@ -187,27 +174,14 @@ export const withPointer = (Base) =>
         return;
       }
       if (this.pan) {
-        const from = this.pan.camera;
-        this.setCamera({ ...from, x: from.x + point.x - this.pan.from.x, y: from.y + point.y - this.pan.from.y }, cx);
+        this.movePan(point, cx);
         return;
       }
-      const camera = this.camera ?? this.lastScene.camera;
       if (this.drag) {
-        const dx = point.x - this.drag.pointer.x;
-        const dy = point.y - this.drag.pointer.y;
-        if (!this.drag.moved && Math.hypot(dx, dy) < MOVE_PX) return;
-        this.drag.moved = true;
-        const scene = this.lastScene;
-        const start = this.drag.from[this.drag.id];
-        const others = start ? Object.entries(boxesOf(scene.workflow.nodes, scene.places, scene.heights)).filter(([one]) => !this.drag.from[one]).map(([, box]) => box) : [];
-        const guide = start ? guides({ x: start.x + dx / camera.z, y: start.y + dy / camera.z, w: NODE_WIDTH, h: scene.heights[this.drag.id] ?? 0 }, others, camera.z) : { dx: 0, dy: 0, lines: [] };
-        this.drag.delta = { x: dx / camera.z + guide.dx, y: dy / camera.z + guide.dy };
-        this.drag.exact = { x: guide.lines.some((line) => line.axis === "x"), y: guide.lines.some((line) => line.axis === "y") };
-        this.guideLines = guide.lines;
-        cx.notify();
+        this.moveDrag(point, cx);
         return;
       }
-      this.pullTo(point, camera, cx);
+      this.pullTo(point, this.camera ?? this.lastScene.camera, cx);
     }
 
     pullTo(point, camera, cx) {

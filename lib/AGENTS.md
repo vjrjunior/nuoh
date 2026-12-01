@@ -1,6 +1,6 @@
 # lib/
 
-What more than one mod needs and no window shows. Every module is pure (no `herdr` import) except `open-markdown.js`, which runs commands.
+What more than one mod needs. Every module is pure (no `herdr` import) and draws nothing, except `open-markdown.js`, which runs commands, and the board engine in `canvas/`.
 
 | Module | Holds | Used by |
 |---|---|---|
@@ -21,16 +21,31 @@ What more than one mod needs and no window shows. Every module is pure (no `herd
 | `workflow-check.js` | the format's checks: `checkWorkflow` (with `ALLOWED`, each kind's fields), `parseWorkflow`, `refProblem` and `warnings` | the runner, the Workflows view, the Workflow worker |
 | `workflow-run.js` | a run's state, pure: its records (`latest`, `current`, `epochOf`), what its templates read (`scopeOf`), the steps ready (`readyNodes`, `activeIn`), the loops' passes (`loopsTaken`, `loopsExhausted`, `takeLoop`), a step's inputs (`nodeInputs`), the results that stay fresh (`staleNodes`, `reuseFor`), what waits (`waitingAt`) and how a run reads (`runSummary`, `runStatus`, `FINAL`) | the runner, the Workflows view |
 
+## The board engine: `canvas/`
+
+What a view needs to draw and change a board, the Workflows view's first: `geometry.js` and `history.js` are pure; `paint.js` draws with `gpui-kit`, and the three mixins read `herdr`.
+
+| Module | Holds |
+|---|---|
+| `geometry.js` | the camera (`toScreen`, `toWorld`, `zoomAt` between `ZOOM.min` and `ZOOM.max`, `fit` with `FIT_MARGIN`, `centerBox`), where a menu fits (`menuSpot`), connections as segments (`screenSegments`, `samples`, `distanceTo`, `midpoint`, `nearestRoute` within `EDGE_HIT`), the marquee (`rectOf`, `touching`), `boxAround`, the alignment guides (`guides` within `GUIDE_PX`), the glide (`ease`, `lerpCamera`), the dot grid (`gridLines` on `GRID`) and the minimap (`minimapOf`, `fromMinimap`, `MAP`) |
+| `history.js` | the undo stack: `history`, `record` (one step per `key`, so typing in one field is one step), `undo` and `redo`, the last `HISTORY` |
+| `paint.js` | `paintPaths` (segments grouped by look, painted with `window.paint_path`; the `running` group pulses), `gridLayer` and `overLayer` (the marquee and the guides, with ids under a prefix) |
+| `camera.js` | `withCamera`: `initCamera(mapKey)`, the camera per document, `local` (window pixels to the board's), wheel, pinch, `zoomBy`, `fitView`, `glideTo` and `shownCamera` (280 ms), the minimap toggle kept in `localStorage`, `setTool`, and `animate`, which redraws every `frameMs()` only while something moves |
+| `pointer.js` | `withPointer`: `select` and `selected` (`sel = { node, edge, nodes, notes }`), pans (`pressPan`, `startPan`, `movePan`), the marquee (`startMarquee`, `moveMarquee`), drags that start after `MOVE_PX` and snap to the guides (`startDrag`, `moveDrag`, `dragging`). The view orders them in its own `moved` and answers `marqueeHits(rect, scene)` and `dragBoxes(scene)` |
+| `document.js` | `newDoc` and `withDocument`: the open file as `doc.model`, `commit` (one undo step, saved `SAVE_MS` later with `writeTextFile(path, text, base)`), `save`, a change from outside taken as an undoable change or held as `doc.conflict` while one of yours waits (`takeText`, `keepMine`, `takeFile`), `undo` and `redo`. The view answers `textOf`, `modelOf`, `placed`, `pathOf` and `fileLabel`, and may answer `refuses`, `afterChange`, `outsideTaken`, `wrote` and `pruneSelection` |
+
+The mixins take `this.lastScene` as the view's last scene, with `name`, `box`, `camera` and `places`.
+
 `space-colors.js` is one of the three places allowed to hold hex colors ([`kit/AGENTS.md`](../kit/AGENTS.md)).
 
 ## Importing
 
-- Herdr refuses an import from outside a mod's folder. A mod imports a module as `../../lib/<name>.js`; `installLib` in `scripts/generate-layout.ts` rewrites the import to `./<name>.js` and copies the module, and each module it imports as `./<name>.js`, next to the mod's own files.
-- A module imports a sibling only as `./<name>.js`, and nothing from `../`.
+- Herdr refuses an import from outside a mod's folder. A mod imports a module as `../../lib/<name>.js`; `installLib` in `scripts/generate-layout.ts` rewrites the import to `./<name>.js` and copies the module, and each module it imports as `./<name>.js`, next to the mod's own files. A module in a folder, `../../lib/canvas/<name>.js`, is installed as `canvas-<name>.js`, and its siblings with it.
+- A module imports a sibling only as `./<name>.js`, and nothing from `../`: the modules in `canvas/` import only each other.
 - A mod can't have a file named like a module it takes from `lib/`: the generator refuses. A module found nowhere fails with the folders it looked in.
 - Only this repo's mods and an extra's get `lib/`; copies of Herdr's mods can't.
 - An extra can have its own `lib/`. Its mods take a module from there when it has one and from this repo's otherwise, siblings included; this repo's mods only ever take from this repo's `lib/`.
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts` and `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) test these modules.
+`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts`, `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) and `tests/canvas-engine.test.ts` (with `canvas/geometry.js`) test these modules; `canvas/history.js` is tested in `tests/workflows-editor.test.ts`, and the mixins through the Workflows view's tests.

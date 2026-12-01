@@ -49,11 +49,13 @@ import {
   toneColor,
   zoomBar,
 } from "../../kit/kit.js";
+import { menuSpot, minimapOf, rectOf, samples, screenSegments, toScreen } from "../../lib/canvas/geometry.js";
+import { paintPaths } from "../../lib/canvas/paint.js";
 import { DAYS, nextSlot, slotLabel } from "../../lib/schedule.js";
 import { LETTER } from "../../lib/space-colors.js";
 import { longAgo } from "../../lib/time.js";
 import { givesOf, graphOf, isEntry, isOutput, isTrigger, LEVELS, nodeKind, takesOf } from "../../lib/workflow.js";
-import { bounds, COMET_MS, cometAt, edgeRoutes, GROUP, gridLines, groupBoxes, inPort, menuSpot, minimapOf, noteBoxes, outPort, rectOf, samples, screenSegments, selectionBox, TEXT_LINE, toScreen } from "./canvas.js";
+import { COMET_MS, cometAt, edgeRoutes, GROUP, groupBoxes, inPort, noteBoxes, outPort, selectionBox, TEXT_LINE } from "./canvas.js";
 import { addKinds, ALIGN } from "./editor.js";
 import { agentLabel, CHIP_FIELDS, edgeState, historyCount, historyDots, inShape, loopLabel, nodeMeta, pickedResult, REF_GROUPS, shownRefs, resultOf, RUN_LOOK, runLine, startedBy, stepMatches } from "./logic.js";
 
@@ -90,29 +92,6 @@ const MODES = [
   { id: "replace", label: "Replace" },
   { id: "append", label: "Append" },
 ];
-
-function paintPaths(groups) {
-  return Object.entries(groups)
-    .filter(([, group]) => group.segments.length)
-    .map(([key, group]) => {
-      let builder = PathBuilder.stroke(group.look.width * group.z);
-      if (group.look.dash) builder = builder.dash_array(group.look.dash.map((one) => one * group.z));
-      for (const seg of group.segments) {
-        builder = builder.move_to(seg.from.x, seg.from.y);
-        builder = seg.line ? builder.line_to(seg.to.x, seg.to.y) : builder.cubic_bezier_to(seg.to.x, seg.to.y, seg.c1.x, seg.c1.y, seg.c2.x, seg.c2.y);
-      }
-      const painted = window.paint_path(builder.build(), group.look.color).absolute().left(0).top(0).size_full();
-      return key === "running" ? painted.loop("opacity", { from: 0.45, to: 1, period: 1200 }) : painted;
-    });
-}
-
-export function gridLayer(viewport, camera, t) {
-  const grid = gridLines(viewport, camera);
-  if (!grid.rows.length || !viewport.width) return null;
-  let builder = PathBuilder.stroke(1.6).dash_array([1.6, grid.spacing - 1.6]);
-  for (const y of grid.rows) builder = builder.move_to(grid.startX - 0.8, y).line_to(viewport.width, y);
-  return window.paint_path(builder.build(), t.foreground + "1C").absolute().left(0).top(0).size_full();
-}
 
 export function edgesLayer(view, scene, t) {
   const { workflow, camera, run, status, places, heights } = scene;
@@ -552,20 +531,6 @@ export function noteLayer(view, scene, t) {
             .children(String(note.text ?? "").split("\n").map((line) => div().h(TEXT_LINE * z).text_size(16 * z).font_semibold().text_color(note.tone ? look.color : t.foreground).child(line)));
       return noteHolder(view, note.id, at, body);
     });
-}
-
-export function overLayer(view, scene, t) {
-  const out = [];
-  if (view.marquee) {
-    const rect = rectOf(view.marquee.from, view.marquee.to);
-    out.push(div().id("workflows-marquee").absolute().left(rect.x).top(rect.y).w(rect.w).h(rect.h).rounded(2).bg(t.accent + "1F").border_1().border_color(t.accent));
-  }
-  for (const [index, line] of (view.guideLines ?? []).entries()) {
-    const at = toScreen(line.axis === "x" ? { x: line.at, y: line.from } : { x: line.from, y: line.at }, scene.camera);
-    const length = (line.to - line.from) * scene.camera.z;
-    out.push(div().id(`workflows-guide-${index}`).absolute().left(at.x).top(at.y).w(line.axis === "x" ? 1 : length).h(line.axis === "x" ? length : 1).bg(t.accent));
-  }
-  return out;
 }
 
 export function portLayer(view, scene, t) {

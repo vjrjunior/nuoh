@@ -1,19 +1,11 @@
 import { notify } from "herdr";
+import { toWorld } from "../../lib/canvas/geometry.js";
 import { nodeKind, webhookSecret } from "../../lib/workflow.js";
-import { boxesOf, freeSpot, LABEL, PORT_Y, toWorld } from "./canvas.js";
+import { boxesOf, freeSpot, LABEL, PORT_Y } from "./canvas.js";
 import { addNode, addNote, alignNodes, answerText, disconnect, duplicateNodes, duplicateNotes, fieldsOf, groupNodes, parseAnswer, removeNodes, removeNotes, renameGroup, renameNode, setAgent, setField, setLocked, setLoopMax, setNote, setWorktree, ungroupNodes } from "./editor.js";
 
 export const withEdits = (Base) =>
   class extends Base {
-    select(nodes = [], edge = null, notes = []) {
-      this.sel = { node: nodes.length === 1 && !notes.length ? nodes[0] : null, edge, nodes, notes };
-      if (this.history && this.history.node !== this.sel.node) this.history = null;
-    }
-
-    selected() {
-      return [...this.sel.nodes, ...this.sel.notes];
-    }
-
     splitIds(ids) {
       const notes = new Set((this.doc.workflow.notes ?? []).map((note) => note.id));
       return { nodes: ids.filter((id) => !notes.has(id)), notes: ids.filter((id) => notes.has(id)) };

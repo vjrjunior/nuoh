@@ -384,6 +384,17 @@ describe("shared modules", () => {
     expect(user?.["paths.js"]).toContain("export const base");
   });
 
+  test("a module in a folder of lib is installed as folder-name, with its siblings", () => {
+    const { repo, generate } = withLib('import { draw } from "../../lib/board/draw.js";\n');
+    mkdirSync(join(repo, "lib/board"), { recursive: true });
+    writeFileSync(join(repo, "lib/board/draw.js"), 'import { size } from "./size.js";\nexport const draw = size;\n');
+    writeFileSync(join(repo, "lib/board/size.js"), "export const size = 1;\n");
+    const user = generate([withKit, userRecipe]).mods["nuoh-user"];
+    expect(user?.["main.js"]).toContain('import { draw } from "./board-draw.js"');
+    expect(user?.["board-draw.js"]).toContain('import { size } from "./board-size.js"');
+    expect(user?.["board-size.js"]).toContain("export const size = 1");
+  });
+
   test("a mod that imports nothing from lib gets none of it", () => {
     const { generate } = withLib("");
     expect(Object.keys(generate([withKit, userRecipe]).mods["nuoh-user"] ?? {}).sort()).toEqual(["kit.js", "main.js", "mod.json"]);

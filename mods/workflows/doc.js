@@ -1,13 +1,24 @@
-import { checking, notify, readTextFile, writeTextFile } from "herdr";
+import { checking, notify, readTextFile } from "herdr";
+import { newDoc, withDocument } from "../../lib/canvas/document.js";
 import { tidy } from "./canvas.js";
-import { history, placeAll, record, redo, serialize, undo } from "./editor.js";
+import { placeAll, serialize } from "./editor.js";
 import { heightsOf, itemOf } from "./logic.js";
 
-const SAVE_MS = 400;
 const VERSION_MS = 2 * 60 * 1000;
 
+function workflowDoc(doc) {
+  return Object.defineProperty(doc, "workflow", {
+    get() {
+      return this.model;
+    },
+    set(value) {
+      this.model = value;
+    },
+  });
+}
+
 export const withDoc = (Base) =>
-  class extends Base {
+  class extends withDocument(Base) {
     openDoc() {
       const item = this.item();
       const name = item?.name ?? null;
@@ -23,7 +34,7 @@ export const withDoc = (Base) =>
       this.memo = null;
       if (this.doc) this.cameras[this.doc.name] = this.camera;
       this.camera = name ? (this.cameras[name] ?? null) : null;
-      this.doc = item?.workflow ? { name, file: item.file, base: item.text, workflow: this.placed(item.workflow), history: history(), dirty: false, saving: false, conflict: null } : null;
+      this.doc = item?.workflow ? workflowDoc(newDoc({ name, file: item.file, base: item.text, model: this.placed(item.workflow) })) : null;
       this.preview = null;
       this.versions = null;
       if (this.doc) {
@@ -113,133 +124,49 @@ export const withDoc = (Base) =>
     }
 
     reconcile(item) {
-      const doc = this.doc;
-      if (!item?.workflow) {
-        if (item && item.text !== doc.base && !doc.saving) this.saveError = `The file can't be read now: ${item.problems[0]}`;
-        return;
-      }
-      if (doc.saving || item.text === doc.base) return;
-      if (serialize(doc.workflow) === item.text) {
-        doc.base = item.text;
-        doc.dirty = false;
-        return;
-      }
-      if (doc.dirty) {
-        doc.conflict = item.text;
-        return;
-      }
-      doc.history = record(doc.history, doc.workflow);
-      doc.workflow = this.placed(item.workflow);
-      doc.base = item.text;
-      this.saveError = null;
+      this.takeText(item?.text ?? null, item?.workflow ?? null, item?.problems[0]);
+    }
+
+    textOf(workflow) {
+      return serialize(workflow);
+    }
+
+    modelOf(text) {
+      return itemOf(this.doc.name, text).workflow;
+    }
+
+    pathOf(doc) {
+      return doc.file ?? this.fileOf(doc.name);
+    }
+
+    fileLabel(doc) {
+      return `${doc.name}.json`;
+    }
+
+    refuses(next, doc) {
+      return Boolean(this.preview) || Boolean(doc.workflow.locked && next.locked);
+    }
+
+    afterChange() {
+      this.syncFields();
+    }
+
+    outsideTaken() {
       this.keepVersion("outside change");
-      this.syncFields();
     }
 
-    keepMine(cx) {
-      const doc = this.doc;
-      if (!doc?.conflict) return;
-      doc.base = doc.conflict;
-      doc.conflict = null;
-      this.save(cx);
-      cx.notify();
-    }
-
-    takeFile(cx) {
-      const doc = this.doc;
-      if (!doc?.conflict) return;
-      const item = itemOf(doc.name, doc.conflict);
-      doc.conflict = null;
-      if (!item.workflow) return;
-      doc.history = record(doc.history, doc.workflow);
-      doc.workflow = this.placed(item.workflow);
-      doc.base = item.text;
-      doc.dirty = false;
-      this.syncFields();
-      cx.notify();
-    }
-
-    commit(next, cx, { key = null, structural = true } = {}) {
-      const doc = this.doc;
-      if (this.preview) return;
-      if (!doc || next === doc.workflow) return;
-      if (doc.workflow.locked && next.locked) return;
-      doc.history = record(doc.history, doc.workflow, key);
-      doc.workflow = next;
-      doc.dirty = true;
-      if (structural) this.syncFields();
-      this.schedule(cx);
-      cx.notify();
-    }
-
-    schedule(cx) {
-      this.saveTask?.cancel();
-      this.saveTask = cx.timer.after(SAVE_MS, (cx) => this.save(cx));
-    }
-
-    async write(doc) {
-      const text = serialize(doc.workflow);
-      if (text === doc.base) {
-        doc.dirty = false;
-        return;
-      }
-      doc.saving = true;
-      try {
-        await writeTextFile(doc.file ?? this.fileOf(doc.name), text, doc.base);
-        doc.base = text;
-        const item = this.workflows.find((one) => one.name === doc.name);
-        if (item?.repo && item.trusted) this.command(["trust", "--file", item.file]).catch(() => null);
-        if (Date.now() - (this.versionedAt[doc.name] ?? 0) >= VERSION_MS) {
-          this.versionedAt[doc.name] = Date.now();
-          this.keepVersion("you");
-        }
-        doc.dirty = serialize(doc.workflow) !== text;
-      } finally {
-        doc.saving = false;
+    wrote(doc) {
+      const item = this.workflows.find((one) => one.name === doc.name);
+      if (item?.repo && item.trusted) this.command(["trust", "--file", item.file]).catch(() => null);
+      if (Date.now() - (this.versionedAt[doc.name] ?? 0) >= VERSION_MS) {
+        this.versionedAt[doc.name] = Date.now();
+        this.keepVersion("you");
       }
     }
 
-    async save(cx) {
-      const doc = this.doc;
-      if (!doc?.dirty || doc.saving || doc.conflict) return;
-      this.saveTask = null;
-      try {
-        await this.write(doc);
-        this.saveError = null;
-        if (doc.dirty) this.schedule(cx);
-      } catch (error) {
-        const now = await readTextFile(doc.file ?? this.fileOf(doc.name)).catch(() => null);
-        if (now != null && now !== doc.base) doc.conflict = now;
-        else this.saveError = `Could not save ${doc.name}.json: ${error?.message ?? error}`;
-      }
-      cx.notify();
-    }
-
-    undo(cx) {
-      const doc = this.doc;
-      const back = doc && undo(doc.history, doc.workflow);
-      if (!back) return;
-      doc.history = back.state;
-      doc.workflow = back.workflow;
-      this.afterHistory(cx);
-    }
-
-    redo(cx) {
-      const doc = this.doc;
-      const next = doc && redo(doc.history, doc.workflow);
-      if (!next) return;
-      doc.history = next.state;
-      doc.workflow = next.workflow;
-      this.afterHistory(cx);
-    }
-
-    afterHistory(cx) {
+    pruneSelection() {
       const ids = new Set(this.doc.workflow.nodes.map((node) => node.id));
       const notes = new Set((this.doc.workflow.notes ?? []).map((note) => note.id));
       this.select(this.sel.nodes.filter((id) => ids.has(id)), this.sel.edge != null && this.doc.workflow.edges[this.sel.edge] ? this.sel.edge : null, this.sel.notes.filter((id) => notes.has(id)));
-      this.doc.dirty = true;
-      this.syncFields();
-      this.schedule(cx);
-      cx.notify();
     }
   };

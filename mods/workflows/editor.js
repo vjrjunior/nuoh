@@ -2,7 +2,6 @@ import { WEEKDAYS } from "../../lib/schedule.js";
 import { DEFAULT_BRANCH, graphOf, isOutput, isTrigger, nodeKind, parseType, typeProblem } from "../../lib/workflow.js";
 
 export const SNAP = 8;
-export const HISTORY = 100;
 export const DUPLICATE_OFFSET = 32;
 export const LOOP_MAX = 3;
 
@@ -549,23 +548,4 @@ export function answerText(answer) {
   return Object.entries(answer ?? {})
     .map(([name, type]) => `${name}: ${type}`)
     .join(", ");
-}
-
-export function history() {
-  return { past: [], future: [], key: null };
-}
-
-export function record(state, snapshot, key = null) {
-  if (key && state.key === key && state.past.length) return { past: state.past, future: [], key };
-  return { past: [...state.past, snapshot].slice(-HISTORY), future: [], key };
-}
-
-export function undo(state, present) {
-  if (!state.past.length) return null;
-  return { state: { past: state.past.slice(0, -1), future: [present, ...state.future], key: null }, workflow: state.past.at(-1) };
-}
-
-export function redo(state, present) {
-  if (!state.future.length) return null;
-  return { state: { past: [...state.past, present], future: state.future.slice(1), key: null }, workflow: state.future[0] };
 }

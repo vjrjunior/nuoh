@@ -56,30 +56,35 @@ function installKit(source: ModSource, options: GenerateOptions, files: Record<s
   }
 }
 
-const LIB_SPECIFIER = /(["'`])\.\.\/\.\.\/lib\/([a-z-]+\.js)\1/g;
+const LIB_SPECIFIER = /(["'`])\.\.\/\.\.\/lib\/((?:[a-z-]+\/)?[a-z-]+\.js)\1/g;
 const LIB_SIBLING = /(["'`])\.\/([a-z-]+\.js)\1/g;
+
+const installedName = (path: string): string => path.replace("/", "-");
 
 function installLib(source: ModSource, options: GenerateOptions, files: Record<string, string>): void {
   const wanted: string[] = [];
   for (const [file, text] of Object.entries(files)) {
-    files[file] = text.replace(LIB_SPECIFIER, (_whole, quote: string, name: string) => {
-      wanted.push(name);
-      return `${quote}./${name}${quote}`;
+    files[file] = text.replace(LIB_SPECIFIER, (_whole, quote: string, path: string) => {
+      wanted.push(path);
+      return `${quote}./${installedName(path)}${quote}`;
     });
   }
   const own = new Set(Object.keys(files));
   const added = new Set<string>();
   const folders = [...(source.root ? [join(source.root, "lib")] : []), join(options.repo, "lib")];
   while (wanted.length > 0) {
-    const name = wanted.pop() as string;
+    const path = wanted.pop() as string;
+    const name = installedName(path);
     if (added.has(name)) continue;
     if (own.has(name)) throw new RecipeError(`${source.name}/${name} has the name of a module in lib/`);
-    const folder = folders.find((path) => existsSync(join(path, name)));
-    if (!folder) throw new RecipeError(`${source.name}: lib/${name} not found in ${folders.join(" or ")}`);
-    const text = readFileSync(join(folder, name), "utf8");
+    const folder = folders.find((root) => existsSync(join(root, path)));
+    if (!folder) throw new RecipeError(`${source.name}: lib/${path} not found in ${folders.join(" or ")}`);
+    const inside = path.includes("/") ? path.slice(0, path.indexOf("/")) : null;
+    let text = readFileSync(join(folder, path), "utf8");
+    for (const match of text.matchAll(LIB_SIBLING)) wanted.push(inside ? `${inside}/${match[2]}` : (match[2] as string));
+    if (inside) text = text.replace(LIB_SIBLING, (_whole, quote: string, sibling: string) => `${quote}./${inside}-${sibling}${quote}`);
     added.add(name);
     files[name] = text;
-    for (const match of text.matchAll(LIB_SIBLING)) wanted.push(match[2] as string);
   }
 }
 
