@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, openOverlay, panes, props, readTextFile, settings, spaces, theme, watchFolder } from "herdr";
+import { checking, exec, focused, home, nextCommand, openOverlay, panes, props, readTextFile, settings, spaces, theme, watchFolder } from "herdr";
 import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input } from "../../kit/kit.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
@@ -33,6 +33,8 @@ const INDENT = 14;
 const CHANGED_KEY = "files.changed";
 const RIGHT_CLICK_MS = 600;
 const IGNORED_OPACITY = 0.5;
+const PAGE_ROWS = 10;
+const TREE_KEYS = new Set(["up", "down", "pageup", "pagedown", "home", "end", "enter", "right", "left"]);
 
 export function locate(now, list, active) {
   let pane = now?.pane ? list.find((candidate) => candidate.pane === now.pane) : null;
@@ -78,7 +80,9 @@ export default class Files extends View {
     this.at = 0;
     this.typing = false;
     this.changedOnly = remembered();
+    this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
+    this.treeScroll = ScrollHandle.new();
     this.input = InputState.new({ placeholder: "Filter files…" });
     this.input.on("change", (_event, cx) => this.filter(this.input.value(), cx));
     this.input.on("submit", (_event, cx) => {
@@ -93,7 +97,24 @@ export default class Files extends View {
       this.typing = false;
       cx.notify();
     });
-    if (!checking()) cx.timer.every(REFRESH_MS, (cx) => this.reload(cx));
+    if (checking()) return;
+    cx.timer.every(REFRESH_MS, (cx) => this.reload(cx));
+    cx.spawn(async (cx) => this.listen(cx));
+  }
+
+  async listen(cx) {
+    for (;;) {
+      const next = nextCommand();
+      if (typeof next?.then !== "function") return;
+      if ((await next) === "focus") this.takeKeys(cx);
+    }
+  }
+
+  takeKeys(cx) {
+    this.handle.focus();
+    const rows = this.rows();
+    if (this.query || this.preview || rows.length === 0 || rows.some((row) => row.path === this.selected)) return;
+    this.pick(rows, 0, cx);
   }
 
   follow(cx) {
@@ -230,10 +251,10 @@ export default class Files extends View {
   }
 
   activate(row, cx) {
+    this.selected = row.path;
     if (row.dir) return this.toggle(row.path, cx);
     const path = join(this.root, row.path);
     const kind = kindOfFile(row.name);
-    this.selected = row.path;
     if (kind === "markdown") openMarkdown(path, { pane: this.pane });
     else if (kind === "image" || kind === "document") openWithApp(path);
     else this.show(row.path, cx);
@@ -317,6 +338,72 @@ export default class Files extends View {
     this.filter("", cx);
   }
 
+  rows() {
+    return this.changedOnly ? changedRows(this.git) : treeRows(this.entries, this.open).rows;
+  }
+
+  pick(rows, index, cx) {
+    const at = Math.max(0, Math.min(rows.length - 1, index));
+    this.selected = rows[at].path;
+    this.treeScroll.scroll_to_item(at);
+    cx.notify();
+  }
+
+  filterKey(event, cx) {
+    if (event.key === "escape") {
+      this.clearFilter(cx);
+      this.handle.focus();
+    } else if (event.key === "down") this.move(1, cx);
+    else if (event.key === "up") this.move(-1, cx);
+  }
+
+  treeKey(event, cx) {
+    const mods = event.modifiers ?? {};
+    if (mods.platform || mods.control || mods.alt) return;
+    if (this.typing) {
+      if (event.key === "escape") this.handle.focus();
+      return;
+    }
+    if (this.preview || this.machine || !this.root) return;
+    if (typeof this.handle.is_focused === "function" && !this.handle.is_focused()) return;
+    if (this.treeMove(event.key, cx)) cx.stop_propagation();
+  }
+
+  treeMove(key, cx) {
+    if (key === "/") {
+      this.input.focus();
+      return true;
+    }
+    if (!TREE_KEYS.has(key)) return false;
+    const rows = this.rows();
+    if (rows.length === 0) return true;
+    const at = rows.findIndex((row) => row.path === this.selected);
+    const row = rows[at];
+    const step = { down: 1, up: -1, pagedown: PAGE_ROWS, pageup: -PAGE_ROWS }[key];
+    if (step) this.pick(rows, at === -1 ? 0 : at + step, cx);
+    else if (key === "home") this.pick(rows, 0, cx);
+    else if (key === "end") this.pick(rows, rows.length - 1, cx);
+    else if (!row) return true;
+    else if (key === "enter") this.activate(row, cx);
+    else if (key === "right") this.openOrEnter(rows, at, cx);
+    else this.closeOrLeave(rows, at, cx);
+    return true;
+  }
+
+  openOrEnter(rows, at, cx) {
+    const row = rows[at];
+    if (!row.dir) return;
+    if (!row.open) this.toggle(row.path, cx);
+    else if (rows[at + 1]?.depth > row.depth) this.pick(rows, at + 1, cx);
+  }
+
+  closeOrLeave(rows, at, cx) {
+    const row = rows[at];
+    if (row.dir && row.open && !this.changedOnly) return this.toggle(row.path, cx);
+    const parent = rows.findIndex((one) => one.path === folderOf(row.path));
+    if (parent !== -1) this.pick(rows, parent, cx);
+  }
+
   render(cx) {
     if (this.menu) return this.menu.render(cx);
     this.follow(cx);
@@ -333,12 +420,8 @@ export default class Files extends View {
       .border_color(t.border)
       .text_color(t.foreground)
       .text_size(TEXT.lg)
-      .on_key_down((event, cx) => {
-        if (!this.query) return;
-        if (event.key === "escape") this.clearFilter(cx);
-        else if (event.key === "down") this.move(1, cx);
-        else if (event.key === "up") this.move(-1, cx);
-      })
+      .track_focus(this.handle)
+      .on_key_down((event, cx) => (this.query ? this.filterKey(event, cx) : this.treeKey(event, cx)))
       .child(this.header(t))
       .when(!this.preview && !this.machine && Boolean(this.root), (el) =>
         el.child(div().flex_none().px(8).py(6).border_b_1().border_color(t.border).child(input(this.input, t, { kind: "search", height: CONTROL.row, focused: this.typing }))),
@@ -420,8 +503,8 @@ export default class Files extends View {
         );
     }
     if (this.query.trim()) return this.results(t);
-    const rows = this.changedOnly ? changedRows(this.git) : treeRows(this.entries, this.open).rows;
-    const list = v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().py(4).children(rows.map((row) => this.row(row, t)));
+    const rows = this.rows();
+    const list = v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).py(4).children(rows.map((row) => this.row(row, t)));
     if (rows.length === 0) return list.child(this.message(this.changedOnly ? (this.git ? "No changes" : "Not a git repository") : this.loading ? "Loading files…" : "No files", t));
     if (this.limited && !this.changedOnly) list.child(div().px(12).py(8).text_size(TEXT.sm).text_color(t.dim).child(`Showing the first ${TOTAL.toLocaleString()} files`));
     return list;

@@ -66,6 +66,7 @@ beforeEach(() => {
       return "o1";
     },
     closeOverlay: (id: string) => closed.push(id),
+    nextCommand: () => undefined,
     setShared: (key: string, value: unknown) => {
       shared[key] = value;
     },
@@ -223,6 +224,118 @@ describe("opening a file", () => {
     await flush();
     expect(shown()).toContain("This file is gone");
     expect(shown()).toContain("Open with default app");
+  });
+});
+
+describe("the keyboard", () => {
+  const NONE = { shift: false, alt: false, control: false, platform: false };
+  const keys = (view: { render(cx: unknown): Node }, cx: ReturnType<typeof makeCx>) => (key: string, modifiers = NONE) => {
+    const press = view.render(cx).calls.find(([name]) => name === "on_key_down")?.[1][0] as (event: { key: string; modifiers: typeof NONE }, cx: unknown) => void;
+    press({ key, modifiers }, cx);
+  };
+
+  test("the panel tracks its own focus, and pane.go's focus takes the keyboard and selects the first row", async () => {
+    let give: (command: string) => void = () => {};
+    herdr.nextCommand = (() => new Promise((resolve) => (give = resolve))) as never;
+    const { view, cx } = await open();
+    give("focus");
+    await flush();
+    expect(calls(view.render(cx), "track_focus")).toHaveLength(1);
+    expect(cx.focused).toBe(1);
+    expect(view.selected).toBe("node_modules");
+    expect(view.treeScroll.shown).toEqual([0]);
+  });
+
+  test("↑ and ↓ move the selection and keep it in view, Home, End and the page keys jump", async () => {
+    const { view, cx } = await open();
+    const press = keys(view, cx);
+    press("down");
+    expect(view.selected).toBe("node_modules");
+    press("down");
+    press("down");
+    expect(view.selected).toBe("logo.png");
+    press("up");
+    expect(view.selected).toBe("src");
+    press("end");
+    expect(view.selected).toBe("README.md");
+    press("home");
+    expect(view.selected).toBe("node_modules");
+    press("pagedown");
+    expect(view.selected).toBe("README.md");
+    press("pageup");
+    expect(view.selected).toBe("node_modules");
+    expect(view.treeScroll.shown).toEqual([0, 1, 2, 1, 4, 0, 4, 0]);
+    expect(byKey(view.render(cx), "file-node_modules").calls).toContainEqual(["bg", ["t.selected"]]);
+    expect(cx.stopped).toBe(8);
+  });
+
+  test("→ opens a folder, then steps into it; ← goes back to the folder, then closes it", async () => {
+    const { view, cx, shown } = await open();
+    const press = keys(view, cx);
+    press("down");
+    press("down");
+    press("right");
+    await flush();
+    expect(shown()).toContain("a.ts");
+    expect(view.selected).toBe("src");
+    press("right");
+    expect(view.selected).toBe("src/a.ts");
+    press("right");
+    expect(view.selected).toBe("src/a.ts");
+    press("left");
+    expect(view.selected).toBe("src");
+    press("left");
+    expect(shown()).not.toContain("a.ts");
+  });
+
+  test("Enter does what a click does", async () => {
+    const { view, cx } = await open();
+    const press = keys(view, cx);
+    press("end");
+    press("enter");
+    expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: `${ROOT}/README.md` } }]]);
+  });
+
+  test("a click selects the row, folders too, so the arrows go on from there", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "file-src");
+    await flush();
+    expect(view.selected).toBe("src");
+    keys(view, cx)("down");
+    expect(view.selected).toBe("src/a.ts");
+  });
+
+  test("/ goes to the filter, and Escape there gives the keyboard back to the tree", async () => {
+    const { view, cx } = await open();
+    const press = keys(view, cx);
+    press("/");
+    expect(view.input.focused).toBe(1);
+    view.input.emit("focus", cx);
+    press("down");
+    expect(view.selected).toBeNull();
+    press("escape");
+    expect(cx.focused).toBe(1);
+  });
+
+  test("keys with Cmd, Ctrl or Alt, and keys the tree doesn't use, go on to Herdr", async () => {
+    const { view, cx } = await open();
+    const press = keys(view, cx);
+    press("down", { ...NONE, platform: true });
+    press("down", { ...NONE, control: true });
+    press("down", { ...NONE, alt: true });
+    press("a");
+    press("escape");
+    expect(view.selected).toBeNull();
+    expect(cx.stopped).toBe(0);
+  });
+
+  test("with a file shown as code, the tree takes no keys", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "file-notes.txt");
+    await flush();
+    keys(view, cx)("down");
+    expect(view.selected).toBe("notes.txt");
+    expect(cx.stopped).toBe(0);
   });
 });
 

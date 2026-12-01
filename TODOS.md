@@ -100,18 +100,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Move through the Files tree with the keyboard
-
-**What:** ↑ ↓ to move a selection in the tree, → and ← to open and close folders, Enter to open a file, with `"focusable": true` so `pane.go` reaches the panel.
-
-**Why:** The tree only takes clicks; only the filter's results take keys.
-
-**Context:** `mods/files/main.js` keeps `selected` for the last clicked row. The guide's `focusable` mods get `"focus"` from `nextCommand()`; scrolling the selection into view needs a `ScrollHandle` on the tree.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Pick Files' icon by the language of a file
 
 **What:** Give a file the icon of the language an editor would detect for it where the name alone picks another, as a workflow YAML in `.github/workflows` gets the GitHub Actions icon.
