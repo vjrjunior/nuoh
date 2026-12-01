@@ -28,7 +28,7 @@ Left to right, at zoom 1. Every block sits 8px from the next and from the window
 - **Back to the Workspace:** when the focused space, tab or pane changes while another view shows (a notification clicked, `agent.next`, the palette), the rail selects `workspace`. A pane that closes on its own, or a click on the rail's own tile, doesn't.
 - **Panels:** the Files, Changes and Graph buttons show their panel, or hide it when it shows, and each space remembers its panels, as in Herdr's layout. Once opened, the Graph keeps running while its panel is closed, but its 15-second re-read (a folder of repositories, a space on another machine) waits until it shows again.
 - **The window** moves by dragging either band or the tab bar's free space, and a double-click maximizes it. The fold button folds the sidebar to 44px and opens it again; below 160px the sidebar cards draw their narrow rails.
-- `cmd-shift-o` opens the Markdown picker, `cmd-shift-m` the Move to… popup and `cmd-shift-j` the next agent waiting (blocked, then done, the longest waiting first); a Cmd-click on a `.md` path in a terminal opens it in the Markdown viewer. After a restart, Comeback resumes the Claude Code conversations the terminals lost.
+- `cmd-shift-o` opens the Markdown picker, `cmd-shift-m` the Move to… popup and `cmd-shift-j` the next agent waiting (blocked, then done, the longest waiting first); a Cmd-click on a `.md` path in a terminal opens it in the Markdown viewer, and on a `.canvas` path in the Canvas view. After a restart, Comeback resumes the Claude Code conversations the terminals lost.
 - **After a Herdr update**, the layout builds itself again within seconds, or keeps the previous copies and shows a warning toast that says why.
 
 ## Built from
@@ -52,7 +52,7 @@ root                row, gradient, padding 8, gap 8
    └─ workflows     column, gap 8: workflows-bar 46px, window_drag → workflows { role: "bar" }, workflows-body → workflows { role: "body" }
 ```
 
-The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`.
+The root also keeps Herdr's `titlebar: "none"` and `terminal_padding`, gets `terminal_menu: "nuoh-menu"`, `link_handlers: ["nuoh-markdown", "nuoh-canvas"]`, `theme: { light: "paper", dark: "vjr" }`, `preview: "layouts/nuoh.svg"`, `cloned_from` and four floating blocks that draw nothing: `comeback`, `move-tab` (the worker), `workflow-worker` and `sync`.
 
 The recipes run in the order `recipes/order.ts` gives: this repo's own (`palette`, `kit`, `git-graph-panel`, `spaces-tree`, `comeback`, `markdown`, `move-tab`, `files`), `rail`, `workflows-view`, `canvas-view`, the extras, `rail-keys`, `nuoh-frame` and `nuoh-cards`. [`recipes/AGENTS.md`](recipes/AGENTS.md) says what each one sees and leaves, and each mod's recipe what its own does. The `layout:nuoh` section of `keys.json` takes the key `global` binds to `app.palette` (as `mod.open:nuoh-palette`), `cmd-shift-o` (`mod.open:nuoh-markdown`), `cmd-shift-m` (`mod.open:nuoh-move-tab`), `cmd-shift-j` (`nuoh-rail.waiting`), and `ctrl-cmd-<n>` as `{ "command": "layout.select", "args": { "stack": "views", "child": <view> } }`.
 

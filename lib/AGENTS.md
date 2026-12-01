@@ -1,6 +1,6 @@
 # lib/
 
-What more than one mod needs. Every module is pure (no `herdr` import) and draws nothing, except `open-markdown.js`, which runs commands, and the board engine in `canvas/`.
+What more than one mod needs. Every module is pure (no `herdr` import) and draws nothing, except `open-markdown.js` and `open-canvas.js`, which run commands, and the board engine in `canvas/`.
 
 | Module | Holds | Used by |
 |---|---|---|
@@ -12,7 +12,8 @@ What more than one mod needs. Every module is pure (no `herdr` import) and draws
 | `move-keys.js` | `MOVE_DRAG` and `MOVE_REQUEST`, the shared keys a tab drag and a move request travel in | Move tab, Spaces tree, `recipes/move-tab.ts` |
 | `layout-tree.js` | `findNode`, `sidebarPx`, `isNarrow` (the sidebar under 160px) | Agents list, rail, Spaces tree, top bar |
 | `open-markdown.js` | `openMarkdown(file, { pane, line, anchor })`: normalizes the path, writes `markdown.request` and runs `nuoh-markdown.show` when the focused tab shows a viewer and no other pane of it is zoomed, else splits a viewer right of the pane | Files, Markdown viewer and picker, Workflows |
-| `paths.js` | `nameOf` (a path's last part), `folderOf`, `normalPath` (an absolute path without `.`, `..` or doubled slashes), `shortFolder` and `expandHome` (`~` for the home folder, both ways), `MARKDOWN_FILE` | Files, Markdown viewer, pane header, Spaces tree, Move tab, Comeback, Agent actions, Workflows, the Workflow worker, `claude.js`, `workflow.js`, `scripts/` |
+| `open-canvas.js` | `openCanvas(file)`: normalizes the path, writes `canvas.request` and selects the Canvas view, which shows the board and keeps it in its list as recent | Files, the Canvas view's link handler |
+| `paths.js` | `nameOf` (a path's last part), `folderOf`, `normalPath` (an absolute path without `.`, `..` or doubled slashes), `shortFolder` and `expandHome` (`~` for the home folder, both ways), `MARKDOWN_FILE`, `CANVAS_FILE` | Files, Markdown viewer, pane header, Spaces tree, Move tab, Comeback, Agent actions, Workflows, the Workflow worker, `claude.js`, `workflow.js`, `scripts/` |
 | `time.js` | `shortAgo` ("now", "5m", "3h", "2d") and `longAgo` ("just now", "5m ago") | Agents list, Workflows |
 | `urgency.js` | `URGENCY` (blocked, done, working, idle), `RANK`, `mostUrgent` | Agents list, rail, Spaces tree |
 | `space-colors.js` | the six avatar colors, `LETTER`, `paint`, `spaceColor`, `avatarLook` | Spaces tree, Agents list, top bar, Workflows |
@@ -48,4 +49,4 @@ The mixins take `this.lastScene` as the view's last scene, with `name`, `box`, `
 
 ## Tests
 
-`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/schedule.test.ts`, `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) and `tests/canvas-engine.test.ts` (with `canvas/geometry.js`) test these modules; `canvas/history.js` is tested in `tests/workflows-editor.test.ts`, and the mixins through the Workflows and Canvas views' tests.
+`tests/lib.test.ts` (with `agent-since.js`, `checkouts.js`, `claude.js`, `paths.js`, `time.js` and `urgency.js`), `tests/agent-title.test.ts`, `tests/claude-stop.test.ts`, `tests/open-markdown.test.ts`, `tests/open-canvas.test.ts`, `tests/schedule.test.ts`, `tests/workflow.test.ts` (with `workflow-check.js` and `workflow-run.js`) and `tests/canvas-engine.test.ts` (with `canvas/geometry.js`) test these modules; `canvas/history.js` is tested in `tests/workflows-editor.test.ts`, and the mixins through the Workflows and Canvas views' tests.

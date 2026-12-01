@@ -5,6 +5,7 @@ import { byKey, click, flush, herdr, makeCx, type Node, own, painted, texts } fr
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Canvas } = await import("../mods/canvas/main.js");
+const { handleLink } = await import("../mods/canvas/link.js");
 
 const BOARD = {
   nodes: [
@@ -521,5 +522,37 @@ describe("Ask agent", () => {
     expect(commands).toEqual([{ name: "tab.new", args: { space: "s1", folder: root, argv: ["claude"] } }]);
     expect(cx.clipboard).toEqual(["About a.canvas: n1. "]);
     expect(notices.at(-1)).toMatchObject({ title: "Canvas" });
+  });
+});
+
+describe("opening a canvas from elsewhere", () => {
+  test("a Cmd-click on a .canvas path asks the Canvas view to show it", () => {
+    const commands: { name: string; args: unknown }[] = [];
+    herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
+    expect(handleLink({ link: { kind: "url", raw: "https://x.canvas" }, source: {} })).toBe("pass");
+    expect(handleLink({ link: { kind: "file", path: "/r/docs/../flow.canvas" }, source: { pane: "p1" } })).toBe("handled");
+    expect(sharedState["canvas.request"]).toMatchObject({ file: "/r/flow.canvas" });
+    expect(commands).toEqual([{ name: "layout.select", args: { stack: "views", child: "canvas" } }]);
+  });
+
+  test("the board takes a fresh request, shows that file and keeps it in the list as recent", async () => {
+    writeBoard(BOARD);
+    const ignored = join(root, "docs/plan.canvas");
+    mkdirSync(join(root, "docs"), { recursive: true });
+    writeFileSync(ignored, JSON.stringify({ nodes: [{ id: "x", type: "text", text: "From docs", x: 0, y: 0, width: 200, height: 80 }], edges: [] }));
+    sharedState["canvas.request"] = { file: join(root, "old.canvas"), at: Date.now() - 60 * 1000 };
+    const { view, cx, draw } = await open();
+    expect(view.doc.file).toBe(boardFile());
+    sharedState["canvas.request"] = { file: ignored, at: Date.now() };
+    draw();
+    await flush();
+    draw();
+    await flush();
+    expect(sharedState["canvas.view"]).toMatchObject({ file: ignored, recent: [ignored] });
+    expect(view.doc.file).toBe(ignored);
+    expect(texts(draw())).toContain("From docs");
+    await view.refreshBoards();
+    expect(view.boards.find((one: { file: string }) => one.file === ignored)).toMatchObject({ recent: true, name: "plan" });
+    void cx;
   });
 });

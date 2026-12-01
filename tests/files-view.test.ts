@@ -199,6 +199,14 @@ describe("opening a file", () => {
     expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: `${ROOT}/README.md` } }]]);
   });
 
+  test("a .canvas file opens in the Canvas view, not the viewer or the editor", async () => {
+    folders[ROOT].push(["flow.canvas", false]);
+    const { view, cx } = await open();
+    fire(view, cx, "file-flow.canvas");
+    expect(ran).toEqual([["layout.select", { stack: "views", child: "canvas" }]]);
+    expect(shared["canvas.request"]).toMatchObject({ file: `${ROOT}/flow.canvas` });
+  });
+
   test("a picture opens in its own app", async () => {
     const { view, cx } = await open();
     fire(view, cx, "file-logo.png");
@@ -466,6 +474,14 @@ describe("the row menu", () => {
       ["open", ["-R", `${ROOT}/src/a.ts`]],
       ["open", [`${ROOT}/src/a.ts`]],
     ]);
+  });
+
+  test("a .canvas file's menu opens it in the Canvas view", async () => {
+    const board = await menu({ path: `${ROOT}/flow.canvas`, relative: "flow.canvas", dir: false });
+    expect(texts(board.view.render(board.cx))).toContain("Open in Canvas");
+    fire(board.view, board.cx, "files-menu-canvas");
+    expect(ran).toEqual([["layout.select", { stack: "views", child: "canvas" }]]);
+    expect(shared["canvas.request"]).toMatchObject({ file: `${ROOT}/flow.canvas` });
   });
 
   test("a folder starts a terminal there, and a Markdown file opens beside", async () => {

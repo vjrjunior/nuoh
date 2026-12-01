@@ -637,7 +637,7 @@ describe("markdown viewer", () => {
 
   test("a Cmd-click on a Markdown path goes to the layout's own viewer", () => {
     const generated = generate();
-    expect(JSON.parse(generated.layoutText).link_handlers).toEqual(["nuoh-markdown"]);
+    expect(JSON.parse(generated.layoutText).link_handlers).toEqual(["nuoh-markdown", "nuoh-canvas"]);
     expect(meta(generated, "markdown").link_handlers).toEqual([{ kind: "file", pattern: "(?i)\\.(md|markdown|mdx)$" }]);
     expect(generated.mods["nuoh-markdown"]?.["link.js"]).toContain('import { openMarkdown } from "./open-markdown.js";');
   });
@@ -693,12 +693,21 @@ describe("markdown picker", () => {
   });
 });
 
+describe("canvas view", () => {
+  test("a Cmd-click on a .canvas path, after Markdown's, opens it in the Canvas view", () => {
+    const generated = generate();
+    expect(meta(generated, "canvas").link_handlers).toEqual([{ kind: "file", pattern: "(?i)\\.canvas$" }]);
+    expect(generated.mods["nuoh-canvas"]?.["link.js"]).toContain('import { openCanvas } from "./open-canvas.js";');
+    expect(generated.mods["nuoh-canvas"]?.["canvas-camera.js"]).toContain("export const withCamera");
+  });
+});
+
 describe("files", () => {
   test("shows our Files in the panel", () => {
     const generated = generate();
     expect(findNode(JSON.parse(generated.layoutText), "files")?.content).toEqual({ mod: "nuoh-files" });
     const names = Object.keys(generated.mods["nuoh-files"] ?? {});
-    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "open-markdown.js", "paths.js"]);
+    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "open-canvas.js", "open-markdown.js", "paths.js"]);
   });
 
   test("the kit carries the type icons unchanged, once, where Files and Markdown read them", () => {

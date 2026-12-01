@@ -3,6 +3,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, settings, theme } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.js";
+import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { editorName, newTerminal, openInEditor, reveal } from "./actions.js";
 import { nameOf } from "../../lib/paths.js";
@@ -16,7 +17,7 @@ const ROW = MENU_ITEM;
 export const menuHeight = (count) => PAD * 2 + TITLE + count * ROW;
 
 export function itemsFor(path, dir) {
-  return menuItems({ dir, markdown: !dir && kindOfFile(path) === "markdown", editor: editorName() });
+  return menuItems({ dir, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
 }
 
 export class FileMenu {
@@ -32,6 +33,7 @@ export class FileMenu {
     const { path, relative, pane, overlay } = this.given;
     closeOverlay(overlay);
     if (item.id === "open") openMarkdown(path, { pane });
+    else if (item.id === "canvas") openCanvas(path);
     else if (item.id === "editor") openInEditor(path);
     else if (item.id === "terminal") newTerminal(path);
     else if (item.id === "reveal") reveal(path);

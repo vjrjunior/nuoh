@@ -1,16 +1,18 @@
 import { h_flex, v_flex } from "gpui-base";
 import { div } from "gpui-kit";
-import { readTextFile, watchFolder, window } from "herdr";
+import { readTextFile, shared, watchFolder, window } from "herdr";
 import { button, emptyState, icon, TEXT, viewCard } from "../../kit/kit.js";
 import { newDoc } from "../../lib/canvas/document.js";
+import { CANVAS_REQUEST } from "../../lib/open-canvas.js";
 import { boxAround, fit } from "../../lib/canvas/geometry.js";
 import { gridLayer, overLayer } from "../../lib/canvas/paint.js";
 import { folderOf, nameOf } from "../../lib/paths.js";
 import { edgeLayer, nodeLayer, zoomLayer } from "./board.js";
 import { boxesOf, parseCanvas, sceneOf, serializeCanvas } from "./logic.js";
-import { MAP_KEY } from "./state.js";
+import { MAP_KEY, showBoard } from "./state.js";
 
 const POLL_MS = 5000;
+const REQUEST_MS = 10 * 1000;
 
 export const withBody = (Base) =>
   class extends Base {
@@ -36,6 +38,14 @@ export const withBody = (Base) =>
         const file = this.doc?.file ?? this.broken?.file;
         if (file) cx.spawn(async (cx) => this.reread(file, cx));
       });
+    }
+
+    followRequest(cx) {
+      const request = shared(CANVAS_REQUEST);
+      if (!request?.at || !request.file || request.at === this.requestAt) return;
+      this.requestAt = request.at;
+      if (Date.now() - request.at > REQUEST_MS) return;
+      cx.spawn(async () => showBoard(request.file, { recent: true }));
     }
 
     followBoard(cx) {

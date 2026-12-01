@@ -3,6 +3,7 @@ import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "g
 import { checking, exec, focused, home, nextCommand, openOverlay, panes, props, readTextFile, settings, spaces, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input } from "../../kit/kit.js";
+import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
 import { editorName, openInEditor, openWithApp } from "./actions.js";
@@ -256,6 +257,7 @@ export default class Files extends View {
     const path = join(this.root, row.path);
     const kind = kindOfFile(row.name);
     if (kind === "markdown") openMarkdown(path, { pane: this.pane });
+    else if (kind === "canvas") openCanvas(path);
     else if (kind === "image" || kind === "document") openWithApp(path);
     else this.show(row.path, cx);
     cx.notify();

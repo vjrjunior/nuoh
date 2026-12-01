@@ -1,7 +1,7 @@
 import * as fs from "fs/promises";
 import { exec, panes, spaces, window } from "herdr";
-import { folderOf } from "../../lib/paths.js";
-import { BOARD_FOLDER, boardsOf, CANVAS_FILE, parseFileList, repoLabel, withRecent } from "./logic.js";
+import { CANVAS_FILE, folderOf } from "../../lib/paths.js";
+import { BOARD_FOLDER, boardsOf, parseFileList, repoLabel, withRecent } from "./logic.js";
 import { viewState } from "./state.js";
 
 const REPOS_MS = 60 * 1000;

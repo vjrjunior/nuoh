@@ -54,6 +54,7 @@ export default class Canvas extends withKeys(withAgent(withEdit(withBoardPointer
       this.followAsk(cx);
       return this.band(t);
     }
+    this.followRequest(cx);
     this.followBoard(cx);
     const body = this.body(t);
     this.animate(cx);

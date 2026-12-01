@@ -1,7 +1,6 @@
 import { boxAround, overlapping, samples, visibleRect } from "../../lib/canvas/geometry.js";
-import { nameOf } from "../../lib/paths.js";
+import { CANVAS_FILE, nameOf } from "../../lib/paths.js";
 
-export const CANVAS_FILE = /\.canvas$/i;
 export const BOARD_FOLDER = ".nuoh/canvas";
 export const TYPES = ["text", "file", "link", "group"];
 export const SIDES = ["top", "right", "bottom", "left"];

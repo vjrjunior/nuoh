@@ -1,4 +1,4 @@
-import { folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
+import { CANVAS_FILE, folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
 
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
@@ -122,6 +122,7 @@ export function isIgnored(relative, git) {
 
 export function kindOfFile(name) {
   if (MARKDOWN_FILE.test(name)) return "markdown";
+  if (CANVAS_FILE.test(name)) return "canvas";
   if (IMAGE.test(name)) return "image";
   if (DOCUMENT.test(name)) return "document";
   return "text";
@@ -204,9 +205,10 @@ export function clampEntries(entries, used) {
   return { kept: entries.slice(0, room), limited: entries.length > room };
 }
 
-export function menuItems({ dir, markdown, editor }) {
+export function menuItems({ dir, markdown, canvas = false, editor }) {
   const items = [];
   if (markdown) items.push({ id: "open", label: "Open beside", icon: "file-text" });
+  if (canvas) items.push({ id: "canvas", label: "Open in Canvas", icon: "shapes" });
   items.push({ id: "editor", label: editor ? `Open in ${editor}` : "Open with default app", icon: "external-link" });
   if (dir) items.push({ id: "terminal", label: "New terminal here", icon: "terminal" });
   items.push({ id: "reveal", label: "Reveal in Finder", icon: "folder-open" });
