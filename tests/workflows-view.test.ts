@@ -91,6 +91,7 @@ beforeEach(() => {
   }) as never;
   herdr.terminals = () => terminalsNow as never;
   herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: "/home/me/app" }, { id: "s2", name: "vps", machine: "vps", folder: "/srv" }, { id: "s3", name: "api", machine: null, folder: "/home/me/x" }] as never;
+  herdr.panes = () => [] as never;
   herdr.home = () => "/home/me";
   herdr.focused = () => ({ space: "s3" }) as never;
   herdr.run = ((name: string, args: unknown) => commands.push({ name, args })) as never;
@@ -521,6 +522,28 @@ describe("editing on the canvas", () => {
     click(byKey(draw(), "workflows-space-drop-pick"), cx);
     click(byKey(draw(), "workflows-space-pick-s3"), cx);
     expect(view.doc.workflow.nodes[4].folder).toBe("~/api");
+  });
+
+  test("Runs in offers each space where its terminals are now, not the folder Herdr made it in", async () => {
+    writeWorkflow("brief", {
+      title: "Brief",
+      nodes: [
+        { id: "morning", schedule: { at: ["09:00"] }, folder: "~/breez", inputs: {}, at: [0, 0] },
+        { id: "say", run: ["echo", "hi"], at: [400, 0] },
+      ],
+      edges: [{ from: "morning", to: "say" }],
+    });
+    herdr.spaces = () => [{ id: "s1", name: "Breez", machine: null, folder: "/home/me/old-name", tabs: [{ id: "tb1" }] }, { id: "s3", name: "api", machine: null, folder: "/home/me/api", tabs: [{ id: "tb3" }] }] as never;
+    herdr.panes = () => [{ pane: "p1", tab: "tb1", cwd: "/home/me/breez" }] as never;
+    const { view, cx, draw } = await open();
+    expect(texts(byKey(draw(), "workflows-space-morning"))).toContain("Breez");
+    click(byKey(draw(), "workflows-space-morning-pick"), cx);
+    expect(texts(byKey(draw(), "workflows-space-pick-s1"))).toContain("~/breez");
+    click(byKey(draw(), "workflows-space-pick-s3"), cx);
+    expect(view.doc.workflow.nodes[0].folder).toBe("~/api");
+    click(byKey(draw(), "workflows-space-morning-pick"), cx);
+    click(byKey(draw(), "workflows-space-pick-s1"), cx);
+    expect(view.doc.workflow.nodes[0].folder).toBe("~/breez");
   });
 
   test("Add node offers the triggers, except when pulled from a port, and nothing connects into one", async () => {

@@ -38,8 +38,9 @@ export const withData = (Base) =>
     async findRepos() {
       const local = (spaces() ?? []).filter((space) => !space.machine);
       const tabs = new Map(local.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, space.id])));
-      const folders = new Map(local.map((space) => [space.id, space.folder ? [space.folder] : []]));
+      const folders = new Map(local.map((space) => [space.id, []]));
       for (const pane of panes() ?? []) if (pane.cwd && tabs.has(pane.tab)) folders.get(tabs.get(pane.tab)).push(pane.cwd);
+      for (const space of local) if (space.folder) folders.get(space.id).push(space.folder);
       const folderRepos = {};
       const spaceRepos = {};
       const roots = new Map();

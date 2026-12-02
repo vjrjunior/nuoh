@@ -1,4 +1,5 @@
-import { exec, focused, home, notify, pickFolder, run, setShared, shared, spaces, terminals } from "herdr";
+import { exec, focused, home, notify, panes, pickFolder, run, setShared, shared, spaces, terminals } from "herdr";
+import { placeOf } from "../../lib/checkouts.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { shortFolder } from "../../lib/paths.js";
 import { spaceColor } from "../../lib/space-colors.js";
@@ -99,7 +100,8 @@ export const withActions = (Base) =>
     }
 
     localSpaces() {
-      return (spaces() ?? []).filter((space) => !space.machine && space.folder);
+      const live = panes() ?? [];
+      return (spaces() ?? []).filter((space) => !space.machine).map((space) => ({ ...space, folder: placeOf(space, live) })).filter((space) => space.folder);
     }
 
     shortFolder(folder) {

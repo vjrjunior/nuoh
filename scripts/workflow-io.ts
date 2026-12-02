@@ -2,11 +2,20 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { placeOf } from "../lib/checkouts.js";
 import type { Io, Space, Status, Terminal } from "./workflow-run";
 import { herdrAppHome, worktreesDir } from "./paths";
 import { commentTargets } from "./workflow-targets";
 
 export const WAIT_SECONDS = 10;
+
+export function listedSpaces(spaces: any[], terminals: { address: string; cwd?: string | null }[]): Space[] {
+  const cwds = new Map(terminals.map((one) => [one.address, one.cwd ?? null]));
+  return spaces.map((space) => {
+    const panes = (space.tabs ?? []).flatMap((tab: any) => (tab.terminals ?? []).map((one: any) => ({ tab: tab.id, cwd: cwds.get(one.terminal) ?? null })));
+    return { id: space.id, name: space.name, folder: placeOf(space, panes), machine: space.machine ?? null };
+  });
+}
 
 async function capture(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   try {
@@ -116,7 +125,9 @@ export function realIo(): Io {
       const result = await capture(["herdr-app", "ls"]);
       const spaces = result.code === 0 ? parse(result.stdout)?.spaces : null;
       if (!Array.isArray(spaces)) throw failure("herdr-app ls", result);
-      return spaces.map((space: any) => ({ id: space.id, name: space.name, folder: space.folder, machine: space.machine ?? null }));
+      const listed = await capture(["hc", "ls", "--json"]);
+      const terminals = listed.code === 0 ? parse(listed.stdout)?.terminals : null;
+      return listedSpaces(spaces, Array.isArray(terminals) ? terminals : []);
     },
     input() {
       listen();

@@ -614,6 +614,19 @@ describe("following the spaces", () => {
   });
 });
 
+describe("a space's repository", () => {
+  test("is the one its terminals are in now, not the one Herdr made the space in, so New canvas offers it first", async () => {
+    const other = tempDir();
+    const exec = herdr.exec;
+    herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => (options.cwd === other && args[0] === "rev-parse" ? { code: 0, stdout: `${other}\n${other}/.git\n`, stderr: "" } : exec(command as never, args as never, options as never))) as never;
+    herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: other, tabs: [{ id: "tb1" }] }] as never;
+    herdr.panes = () => [{ pane: "p1", tab: "tb1", cwd: root }] as never;
+    const { draw, cx } = await open();
+    click(byKey(draw(), "canvas-empty-new"), cx);
+    expect(overlays.at(-1)!.props.repos.map((repo: { root: string }) => repo.root)).toEqual([root, other]);
+  });
+});
+
 describe("a board that goes away", () => {
   test("deleting the shown board's file shows the next one, and a recent board that is gone leaves the list", async () => {
     writeBoard(BOARD);

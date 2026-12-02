@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { listedSpaces } from "../scripts/workflow-io";
 import { answerHook } from "../scripts/workflow-listen";
 import { repoSources, trust } from "../scripts/workflow-sources";
 import { Busy, Untrusted, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
@@ -999,5 +1000,25 @@ describe("the command line", () => {
     expect(JSON.parse(readFileSync(join(dir, "decision.json"), "utf8"))).toMatchObject({ action: "approve", node: "ship" });
     expect(runScript(repo, "workflow.ts", ["show", "nope-1"], made.env)).toMatchObject({ code: 1, stderr: "workflow: no run nope-1\n" });
     expect(runScript(repo, "workflow.ts", ["run", "implement-review", "--input", "oops"], made.env)).toMatchObject({ code: 1, stderr: "workflow: --input takes key=value, not oops\n" });
+  });
+});
+
+describe("the spaces Herdr lists", () => {
+  test("are where their first terminal is now, not the folder Herdr made them in", () => {
+    const listed = [
+      { id: "s1", name: "Breez", folder: "/gone/old-name", machine: null, tabs: [{ id: "a", terminals: [{ terminal: "t1" }, { terminal: "t2" }] }, { id: "b", terminals: [{ terminal: "t3" }] }] },
+      { id: "s2", name: "quiet", folder: "/made/here", machine: null, tabs: [{ id: "c", terminals: [{ terminal: "t9" }] }] },
+      { id: "s3", name: "vps", folder: "/srv", machine: "vps", tabs: [] },
+    ];
+    const terminals = [
+      { address: "t1", cwd: null },
+      { address: "t2", cwd: "/live/app" },
+      { address: "t3", cwd: "/live/other" },
+    ];
+    expect(listedSpaces(listed, terminals)).toEqual([
+      { id: "s1", name: "Breez", folder: "/live/app", machine: null },
+      { id: "s2", name: "quiet", folder: "/made/here", machine: null },
+      { id: "s3", name: "vps", folder: "/srv", machine: "vps" },
+    ]);
   });
 });
