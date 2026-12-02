@@ -1,19 +1,5 @@
 # TODOS
 
-## Apply
-
-### Find why the kit's check is interrupted during apply
-
-**What:** Find why `bun run apply-layout` sometimes fails with `herdr-app check` on `nuoh-kit` reported as "interrupted" partway through the gallery, and make apply pass the first time.
-
-**Why:** Two sessions on 2026-11-30 and 2026-12-01 saw it: three failed applies in a row in one, one in the other, each time right after a change to the kit. The next apply passed, so a live check can run against the previous build without anyone noticing.
-
-**Context:** The same kit passes `herdr-app check` alone in about 0.6 s, and all 20 mods pass together through the same Bun `xargs` path in about 3 s. The failure stops at a different gallery entry (`barButton` once). Look at how apply runs the checks in parallel, their timeout, and whether Herdr's hot reload of the kit's folder races the check.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** Nothing
-
 ## Markdown
 
 ### Review a plan in the Markdown viewer and hand back the diff

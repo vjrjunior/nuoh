@@ -9,6 +9,17 @@ case "$1" in
       sleep "$FAKE_HERDR_CHECK_SLEEP"
       echo "checked $2" >> "$FAKE_HERDR_LOG"
     fi
+    if [ -n "$FAKE_HERDR_CHECK_INTERRUPT" ]; then
+      case "$2" in
+        *"$FAKE_HERDR_CHECK_INTERRUPT")
+          if [ -z "$FAKE_HERDR_CHECK_INTERRUPT_ONCE" ] || [ ! -e "$FAKE_HERDR_LOG.interrupted" ]; then
+            touch "$FAKE_HERDR_LOG.interrupted"
+            printf "interrupted\n    at render (main.js:1:1)\n\ncheck failed: %s\n" "$2" >&2
+            exit 1
+          fi
+          ;;
+      esac
+    fi
     if [ -n "$FAKE_HERDR_CHECK_FAIL" ]; then
       case "$2" in
         *"$FAKE_HERDR_CHECK_FAIL")

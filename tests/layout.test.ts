@@ -438,6 +438,30 @@ describe("failures", () => {
     expect(syncProps().built).toBe("0.1.10");
   });
 
+  test("a check interrupted among the others passes when it runs alone", () => {
+    const { apply, log, syncProps } = setup();
+    apply();
+
+    const result = apply(["--herdr-version", "0.1.11"], { FAKE_HERDR_CHECK_INTERRUPT: "nuoh-kit", FAKE_HERDR_CHECK_INTERRUPT_ONCE: "1" });
+
+    expect(result.code).toBe(0);
+    expect(log().filter((line) => line.startsWith("check ") && line.endsWith("/nuoh-kit"))).toHaveLength(3);
+    expect(syncProps().built).toBe("0.1.11");
+  });
+
+  test("a check interrupted alone too changes nothing and names the mod", () => {
+    const { home, apply, syncProps } = setup();
+    apply();
+    const before = ours(home);
+
+    const result = apply(["--herdr-version", "0.1.11"], { FAKE_HERDR_CHECK_INTERRUPT: "nuoh-kit" });
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("nuoh-kit failed herdr-app check: interrupted");
+    expect(ours(home)).toEqual(before);
+    expect(syncProps().built).toBe("0.1.10");
+  });
+
   test("new errors after the swap restore the previous copies", () => {
     const { home, apply, modMeta, syncProps } = setup();
     apply();

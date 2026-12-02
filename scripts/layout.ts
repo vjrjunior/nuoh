@@ -135,14 +135,24 @@ function keySections(table: KeyTable, generated: Generated): KeyTable {
 const CHECK_ONE = 'out=$(herdr-app check "$1/$2" 2>&1) || printf "%s\\t%s\\n" "$2" "$(printf "%s" "$out" | tr "\\n" " " | cut -c1-400)"';
 const CHECKS_AT_ONCE = 8;
 
-function checkMods(build: string, mods: string[]): void {
-  if (mods.length === 0) return;
-  const result = Bun.spawnSync(["xargs", "-P", String(CHECKS_AT_ONCE), "-n", "1", "sh", "-c", CHECK_ONE, "sh", build], {
+function runChecks(build: string, mods: string[], atOnce: number): Map<string, string> {
+  if (mods.length === 0) return new Map();
+  const result = Bun.spawnSync(["xargs", "-P", String(atOnce), "-n", "1", "sh", "-c", CHECK_ONE, "sh", build], {
     stdin: Buffer.from(`${mods.join("\n")}\n`),
     timeout: CHECK_TIMEOUT_MS,
   });
   if (!result.success) throw new Error("herdr-app check did not finish");
-  const failed = new Map(result.stdout.toString().split("\n").filter(Boolean).map((line) => line.split("\t") as [string, string]));
+  return new Map(result.stdout.toString().split("\n").filter(Boolean).map((line) => line.split("\t") as [string, string]));
+}
+
+function checkMods(build: string, mods: string[]): void {
+  const failed = runChecks(build, mods, CHECKS_AT_ONCE);
+  const interrupted = mods.filter((mod) => failed.get(mod)?.startsWith("interrupted"));
+  const alone = runChecks(build, interrupted, 1);
+  for (const mod of interrupted) {
+    if (alone.has(mod)) failed.set(mod, alone.get(mod) ?? "");
+    else failed.delete(mod);
+  }
   const first = mods.find((mod) => failed.has(mod));
   if (first) throw new Error(`${first} failed herdr-app check: ${(failed.get(first) ?? "").trim()}`);
 }
