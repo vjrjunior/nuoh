@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { listedSpaces } from "../scripts/workflow-io";
+import { keptPlaces, listedSpaces } from "../scripts/workflow-io";
 import { answerHook } from "../scripts/workflow-listen";
 import { repoSources, trust } from "../scripts/workflow-sources";
 import { Busy, Untrusted, cleanupRun, decide, type Dirs, executeRun, type Io, keepVersion, listVersions, listWorkflows, loadRun, makeFolder, moveWorkflow, resumeRun, retryRun, saveRun, startRun, summaries, VERSIONS_KEPT, versionsDir } from "../scripts/workflow-run";
@@ -1020,5 +1020,17 @@ describe("the spaces Herdr lists", () => {
       { id: "s2", name: "quiet", folder: "/made/here", machine: null },
       { id: "s3", name: "vps", folder: "/srv", machine: "vps" },
     ]);
+  });
+
+  test("take the folder kept for each space first, from Herdr's shared.json", () => {
+    const home = tempDir();
+    writeFileSync(join(home, "shared.json"), JSON.stringify({ "space.colors": {}, "space.places": { s1: "/kept/breez", bad: 3 } }));
+    const places = keptPlaces(home);
+    expect(places).toEqual({ s1: "/kept/breez" });
+    const listed = [{ id: "s1", name: "Breez", folder: "/gone/old-name", machine: null, tabs: [{ id: "a", terminals: [{ terminal: "t1" }] }] }];
+    expect(listedSpaces(listed, [{ address: "t1", cwd: "/home" }], places)[0].folder).toBe("/kept/breez");
+    expect(keptPlaces(join(home, "missing"))).toEqual({});
+    writeFileSync(join(home, "shared.json"), "{ not json");
+    expect(keptPlaces(home)).toEqual({});
   });
 });

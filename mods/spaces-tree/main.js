@@ -1,7 +1,7 @@
 import { View } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, exec, theme, shared, setShared, watchFolder, window, nextCommand, layout, props } from "herdr";
-import { parseWorktrees, placeOf as place } from "../../lib/checkouts.js";
+import { PLACES_KEY, parseWorktrees, placeOf as place, readPlaces } from "../../lib/checkouts.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { assignColors, buildTree, canOpen, duePlaces, liveFolds, parseRefs, readLook, repoName } from "./tree.js";
 import { activeChild, arrange, entryOfSpace, revealFor } from "./folders.js";
@@ -13,6 +13,7 @@ import { withRows } from "./rows.js";
 import { CONTROL, ICON_SIZE, cardHeader, iconButton } from "../../kit/kit.js";
 
 const WAIT = 1500;
+const PLACES = { name: "places" };
 
 const git = (args, cwd) => exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd });
 
@@ -78,12 +79,13 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
   current() {
     const all = spaces();
     const ps = panes();
+    const kept = readPlaces(shared(PLACES_KEY));
     const places = {};
     const spaceOfTab = {};
     for (const space of all) {
       for (const tab of space.tabs ?? []) spaceOfTab[tab.id] = space.id;
       if (space.machine != null) continue;
-      const at = place(space, ps);
+      const at = place(space, ps, kept);
       if (at) places[space.id] = at;
     }
     const busy = {};
@@ -280,7 +282,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
             : this.headButton("space-style", "layers", "Show as blocks", () => this.toggleStyle(), t),
         )
         .child(this.headButton("space-folder", "folder-plus", "New folder", () => openNameDialog({}), t))
-        .child(this.headButton("space-new", "plus", "New space", () => run("space.new"), t)),
+        .child(this.headButton("space-new", "plus", "New space", () => run("mod.open", PLACES), t)),
     );
   }
 
@@ -291,7 +293,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
       .flex_none()
       .items_center()
       .justify_center()
-      .child(this.iconButton("space-new", "plus", "New space", () => run("space.new"), t));
+      .child(this.iconButton("space-new", "plus", "New space", () => run("mod.open", PLACES), t));
   }
 
   render(cx) {

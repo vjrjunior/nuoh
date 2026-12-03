@@ -1,20 +1,28 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { placeOf } from "../lib/checkouts.js";
+import { PLACES_KEY, placeOf, readPlaces } from "../lib/checkouts.js";
 import type { Io, Space, Status, Terminal } from "./workflow-run";
 import { herdrAppHome, worktreesDir } from "./paths";
 import { commentTargets } from "./workflow-targets";
 
 export const WAIT_SECONDS = 10;
 
-export function listedSpaces(spaces: any[], terminals: { address: string; cwd?: string | null }[]): Space[] {
+export function listedSpaces(spaces: any[], terminals: { address: string; cwd?: string | null }[], places: Record<string, string> = {}): Space[] {
   const cwds = new Map(terminals.map((one) => [one.address, one.cwd ?? null]));
   return spaces.map((space) => {
     const panes = (space.tabs ?? []).flatMap((tab: any) => (tab.terminals ?? []).map((one: any) => ({ tab: tab.id, cwd: cwds.get(one.terminal) ?? null })));
-    return { id: space.id, name: space.name, folder: placeOf(space, panes), machine: space.machine ?? null };
+    return { id: space.id, name: space.name, folder: placeOf(space, panes, places), machine: space.machine ?? null };
   });
+}
+
+export function keptPlaces(home = herdrAppHome()): Record<string, string> {
+  try {
+    return readPlaces(JSON.parse(readFileSync(join(home, "shared.json"), "utf8"))?.[PLACES_KEY]);
+  } catch {
+    return {};
+  }
 }
 
 async function capture(argv: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -127,7 +135,7 @@ export function realIo(): Io {
       if (!Array.isArray(spaces)) throw failure("herdr-app ls", result);
       const listed = await capture(["hc", "ls", "--json"]);
       const terminals = listed.code === 0 ? parse(listed.stdout)?.terminals : null;
-      return listedSpaces(spaces, Array.isArray(terminals) ? terminals : []);
+      return listedSpaces(spaces, Array.isArray(terminals) ? terminals : [], keptPlaces());
     },
     input() {
       listen();

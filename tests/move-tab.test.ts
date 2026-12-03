@@ -109,6 +109,20 @@ describe("move-tab logic", () => {
       ["zeta", "zeta", null],
     ]);
   });
+  test("puts a space on the checkout of its kept folder, wherever its terminal went", () => {
+    const checkouts = parseWorktrees("worktree /r/main\nbranch refs/heads/main\n\nworktree /r/wt/x\nbranch refs/heads/x\n");
+    const spaces = [
+      { id: "s1", name: "main", folder: "/gone", tabs: [{ id: "tb1" }] },
+      { id: "s2", name: "x", folder: "/r/wt/x", tabs: [{ id: "tb2" }] },
+    ];
+    const panes = [{ tab: "tb1", cwd: "/r/wt/x/src" }];
+    expect(targetsFor({ checkouts, spaces, panes, places: { s1: "/r/main" }, from: { space: "s2" } }).map((t) => [t.label, t.detail, t.space])).toEqual([["main", "main checkout · open", "s1"]]);
+    expect(targetsFor({ checkouts, spaces, panes, from: { space: "s2" } }).map((t) => [t.label, t.detail, t.space])).toEqual([
+      ["main", "main checkout", null],
+      ["main", "x · open", "s1"],
+    ]);
+  });
+
   test("offers the main checkout when it has no space", () => {
     const checkouts = parseWorktrees("worktree /r/main\nbranch refs/heads/main\n\nworktree /r/wt/x\nbranch refs/heads/x\n");
     const spaces = [{ id: "s2", name: "x", folder: "/r/wt/x", tabs: [{ id: "tb2" }] }];

@@ -127,8 +127,10 @@ export default class Tabs extends View {
     const items = [
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
+        ["New tab", "tab.new", { space: tg.space }],
         ["Close", "tab.close", { id: tg.id }],
         ["Close", "space.close", { id: tg.id }],
+        ["New space", "space.new", {}],
     ];
   const name = command.endsWith(".close") ? "x" : "terminal";
     const icon = command === "worktree" ? "git-branch" : "terminal";
@@ -142,7 +144,11 @@ export default class Tabs extends View {
     if (it[1] === "worktree") tree();
     else run(it[1], it[2]);
     return v_flex().bg(t.popover).rounded(7);`),
-  "mods/new-menu/main.js": script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: {} });
+  "mods/new-menu/main.js": 'import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: {} });
+    const pick = (agent) => run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
+    const terminal = () => run("tab.new", { space: space?.id });
+    const rows = choices.map((a) => () => run("tab.new", { name: a.name, space: space?.id, argv: a.run }));
+    const newSpace = () => run("space.new");
     return v_flex().bg(t.popover).rounded(7);`),
   "mods/picker/main.js": script(`    return v_flex().bg(t.popover).rounded(9).child(st === "idle" ? "○" : st ? "●" : "·");`),
   "mods/worktree/main.js": script(`    if (open) return v_flex().bg(t.popover).rounded(6);
@@ -150,6 +156,7 @@ export default class Tabs extends View {
   "mods/machine-add/main.js": script(`    return v_flex().bg(t.popover).rounded(8);`),
   "mods/help/main.js": script(`    return v_flex().bg(t.popover).rounded(9);`),
   "frame/palette/main.js": script(`    const placeholder = "Type a command…";
+    const NAMED = [];
     const named = [
       ["mod.open", { name: "picker" }, "Tab", "Go to space or tab…", "switch"],
       ["app.settings", {}, "App", "Settings", "preferences"],
@@ -164,6 +171,9 @@ export default class Tabs extends View {
       if (action === want) return keys;
     }
     const clone = () => openOverlay({ mod: "prompt", kind: "dialog", width: 380, props: {} });
+    if (e) {
+      run(e.name, e.name === "layout.clone" && !e.args.name ? { name: shared("layout") ?? "main" } : e.args);
+    }
     return v_flex().bg(t.popover).rounded(9);`),
   "frame/settings/main.js": `import { View } from "gpui-kit";
 import { layouts, shared, appHome, props } from "herdr";

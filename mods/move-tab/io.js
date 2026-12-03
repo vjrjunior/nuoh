@@ -1,5 +1,6 @@
 import * as fs from "fs/promises";
-import { exec, home, notify, panes, readTextFile, setShared, spaces, terminals } from "herdr";
+import { exec, home, notify, panes, readTextFile, setShared, shared, spaces, terminals } from "herdr";
+import { PLACES_KEY, readPlaces } from "../../lib/checkouts.js";
 import { findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
 import { CUT, LABEL, tabTree } from "./logic.js";
 
@@ -27,6 +28,7 @@ export function appIo(cx) {
   return {
     spaces: () => spaces(),
     panes: () => panes(),
+    places: () => readPlaces(shared(PLACES_KEY)),
     terminals: () => terminals(),
     async get(address) {
       const text = await output("hc", ["get", address, "--json"]);

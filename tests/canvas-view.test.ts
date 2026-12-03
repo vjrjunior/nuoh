@@ -615,12 +615,28 @@ describe("following the spaces", () => {
 });
 
 describe("a space's repository", () => {
-  test("is the one its terminals are in now, not the one Herdr made the space in, so New canvas offers it first", async () => {
+  test("is the one its terminals are in now, not the one Herdr made the space in", async () => {
     const other = tempDir();
     const exec = herdr.exec;
     herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => (options.cwd === other && args[0] === "rev-parse" ? { code: 0, stdout: `${other}\n${other}/.git\n`, stderr: "" } : exec(command as never, args as never, options as never))) as never;
     herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: other, tabs: [{ id: "tb1" }] }] as never;
     herdr.panes = () => [{ pane: "p1", tab: "tb1", cwd: root }] as never;
+    const { draw, cx } = await open();
+    click(byKey(draw(), "canvas-empty-new"), cx);
+    expect(overlays.at(-1)!.props.repos.map((repo: { root: string }) => repo.root)).toEqual([root]);
+  });
+});
+
+describe("a space's kept folder", () => {
+  test("comes first, and Herdr's folder is left out when the space has a folder of its own", async () => {
+    const other = tempDir();
+    const made = tempDir();
+    const exec = herdr.exec;
+    const roots = [other, made];
+    herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => (roots.includes(options.cwd) && args[0] === "rev-parse" ? { code: 0, stdout: `${options.cwd}\n${options.cwd}/.git\n`, stderr: "" } : exec(command as never, args as never, options as never))) as never;
+    herdr.spaces = () => [{ id: "s1", name: "app", machine: null, folder: made, tabs: [{ id: "tb1" }] }] as never;
+    herdr.panes = () => [{ pane: "p1", tab: "tb1", cwd: other }] as never;
+    sharedState["space.places"] = { s1: root };
     const { draw, cx } = await open();
     click(byKey(draw(), "canvas-empty-new"), cx);
     expect(overlays.at(-1)!.props.repos.map((repo: { root: string }) => repo.root)).toEqual([root, other]);

@@ -205,13 +205,13 @@ export function splitSteps(node) {
   return steps;
 }
 
-export function targetsFor({ checkouts, spaces, panes, from }) {
+export function targetsFor({ checkouts, spaces, panes, places, from }) {
   const main = [];
   const open = [];
   const idle = [];
   for (const checkout of checkouts) {
     const here = spaces.filter((space) => {
-      const place = placeOf(space, panes);
+      const place = placeOf(space, panes, places);
       return place !== null && checkoutOf(place, checkouts) === checkout;
     });
     const detail = checkout.main ? "main checkout" : checkout.branch;

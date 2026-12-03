@@ -9,12 +9,13 @@ import { kit } from "./kit";
 import { markdown } from "./markdown";
 import { moveTab } from "./move-tab";
 import { palette } from "./palette";
+import { places } from "./places";
 import { rail, railKeys } from "./rail";
 import type { Recipe } from "./recipe";
 import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, spacesTree, comeback, markdown, moveTab, files, agentActions];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, places, spacesTree, comeback, markdown, moveTab, files, agentActions];
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {

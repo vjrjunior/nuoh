@@ -55,7 +55,7 @@ The view fills the views area from the window's top: a 46px band over the canvas
 - One view draws the whole canvas, about 3 ms for 30 nodes. The glides run on a 16ms timer only while they last, since a `transition` on the steps would leave the painted connections behind.
 - The band and the canvas are two copies sharing `workflows.view`. Herdr's global `cmd-d`, `cmd-=`, `cmd-+` and `cmd--` never reach `on_key_down`, hence `modKeys`; on macOS ⇧1 arrives as `!`.
 - Approve and Reject go through the command: `hc send` refuses a `blocked` terminal. A space whose folder is gone can't start a run, and the popup says which folder.
-- A space's folder is where its first terminal is now: `placeOf` with `panes()` in the view, and `hc ls --json` in the runner. Herdr's own `folder` is where the space was made and never changes, so a repository renamed or moved left every space made in it with a folder that no longer exists, and no way to run there.
+- A space's folder is the one [Places](../places/RECIPE.md) keeps, which the person changes from the space's menu: `placeOf` with shared `space.places` in the view, and `shared.json` in the runner, which finds a trigger's space by it. Herdr's own `folder` is where the space was made and never changes, so a repository renamed or moved left every space made in it with a folder that no longer exists, and no way to run there.
 - A popup's height is fixed when it opens. The view learns its folders from `workflow paths` and needs `bun` where apply put it. A trigger fires only while the window is open, and the webhook listens on 127.0.0.1 only.
 
 ## Done when

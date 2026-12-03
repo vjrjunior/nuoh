@@ -86,7 +86,7 @@ async function move(request, io, run) {
 
   const live = io.spaces().filter((candidate) => candidate.machine == null);
   let into = live.find((candidate) => candidate.id === request.toSpace)?.id;
-  into ??= live.find((candidate) => candidate.id !== space.id && within(candidate, io.panes(), checkouts, target))?.id;
+  into ??= live.find((candidate) => candidate.id !== space.id && within(candidate, io.panes(), io.places?.() ?? {}, checkouts, target))?.id;
   let extra = null;
   if (!into) {
     const label = target.main ? null : spaceName(target.branch);
@@ -214,8 +214,8 @@ async function ended(pid, io) {
   return true;
 }
 
-function within(space, panes, checkouts, target) {
-  const place = placeOf(space, panes);
+function within(space, panes, places, checkouts, target) {
+  const place = placeOf(space, panes, places);
   return place !== null && checkoutOf(place, checkouts) === target;
 }
 

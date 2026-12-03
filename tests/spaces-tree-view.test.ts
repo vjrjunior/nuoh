@@ -164,11 +164,20 @@ describe("the card look", () => {
     expect(own(button, "size")).toEqual([[28]]);
     expect(own(button, "border_1")).toEqual([]);
     click(view, "space-new");
-    expect(app.runs).toContainEqual(["space.new", undefined]);
+    expect(app.runs).toContainEqual(["mod.open", { name: "places" }]);
     click(view, "space-style");
     expect(app.shared["spaces.style"]).toBe("blocks");
     click(view, "space-folder");
     expect(app.overlays.at(-1)?.props?.role).toBe("name");
+  });
+
+  test("a space sits where its kept folder is, not where its first terminal went", () => {
+    const view = setup();
+    app.spaces = [space("m", { folder: "/gone", tabs: [{ id: "tm" }] })];
+    herdr.panes = () => [{ pane: "p1", tab: "tm", cwd: "/w/app/one" }] as never;
+    expect(view.current().places).toEqual({ m: "/w/app/one" });
+    app.shared["space.places"] = { m: "/r/app" };
+    expect(view.current().places).toEqual({ m: "/r/app" });
   });
 
   test("folded to a rail, the card keeps only the new space button", () => {

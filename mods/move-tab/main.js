@@ -3,7 +3,7 @@ import { ScrollHandle, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, notify, panes, props, setShared, shared, spaces, terminals, theme } from "herdr";
 import { TEXT, heading, menuItem } from "../../kit/kit.js";
 import { appIo } from "./io.js";
-import { parseWorktrees, placeOf } from "../../lib/checkouts.js";
+import { PLACES_KEY, parseWorktrees, placeOf, readPlaces } from "../../lib/checkouts.js";
 import { MOVE_REQUEST } from "../../lib/move-keys.js";
 import { CUT, LABEL, REASONS, REFUSED, cutNotice, parseSchedule, scheduleStep, targetsFor } from "./logic.js";
 import { moveTab } from "./move.js";
@@ -58,7 +58,7 @@ export default class MoveTab extends View {
     const text = folder ? await appIo(cx).worktrees(folder) : null;
     if (!text) return [];
     const local = spaces().filter((candidate) => candidate.machine == null);
-    return targetsFor({ checkouts: parseWorktrees(text), spaces: local, panes: panes(), from: { space: space.id } });
+    return targetsFor({ checkouts: parseWorktrees(text), spaces: local, panes: panes(), places: readPlaces(shared(PLACES_KEY)), from: { space: space.id } });
   }
 
   async recover(cx) {

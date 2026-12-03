@@ -28,6 +28,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, beside the **Files** ([recipe](mods/files/RECIPE.md)), Changes and Graph panels; Files also walks its tree with the arrows.
 - **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
+- **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **Agent actions** ([recipe](mods/agent-actions/RECIPE.md)) adds `Claude session…` to a Claude's right-click menu, to copy its session or fork it, and `Review with…` to a tab's, to have another agent review the branch.
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.

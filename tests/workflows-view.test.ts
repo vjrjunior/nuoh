@@ -546,6 +546,24 @@ describe("editing on the canvas", () => {
     expect(view.doc.workflow.nodes[0].folder).toBe("~/breez");
   });
 
+  test("Runs in offers the folder kept for a space, not where its first terminal went", async () => {
+    writeWorkflow("brief", {
+      title: "Brief",
+      nodes: [
+        { id: "morning", schedule: { at: ["09:00"] }, folder: "~/breez", inputs: {}, at: [0, 0] },
+        { id: "say", run: ["echo", "hi"], at: [400, 0] },
+      ],
+      edges: [{ from: "morning", to: "say" }],
+    });
+    herdr.spaces = () => [{ id: "s1", name: "Breez", machine: null, folder: "/home/me/old-name", tabs: [{ id: "tb1" }] }] as never;
+    herdr.panes = () => [{ pane: "p1", tab: "tb1", cwd: "/home/me" }] as never;
+    sharedState["space.places"] = { s1: "/home/me/breez" };
+    const { draw, cx } = await open();
+    expect(texts(byKey(draw(), "workflows-space-morning"))).toContain("Breez");
+    click(byKey(draw(), "workflows-space-morning-pick"), cx);
+    expect(texts(byKey(draw(), "workflows-space-pick-s1"))).toContain("~/breez");
+  });
+
   test("Add node offers the triggers, except when pulled from a port, and nothing connects into one", async () => {
     writeWorkflow("flow", FLOW);
     const { view, cx, draw } = await open();

@@ -1,4 +1,5 @@
-import { exec, panes, readTextFile, spaces, window } from "herdr";
+import { exec, panes, readTextFile, shared, spaces, window } from "herdr";
+import { PLACES_KEY, readPlaces } from "../../lib/checkouts.js";
 import { folderOf } from "../../lib/paths.js";
 import { BOARD_FOLDER, boardsOf, parseFileList, repoLabel, withRecent } from "./logic.js";
 import { viewState } from "./state.js";
@@ -38,9 +39,10 @@ export const withData = (Base) =>
     async findRepos() {
       const local = (spaces() ?? []).filter((space) => !space.machine);
       const tabs = new Map(local.flatMap((space) => (space.tabs ?? []).map((tab) => [tab.id, space.id])));
-      const folders = new Map(local.map((space) => [space.id, []]));
+      const kept = readPlaces(shared(PLACES_KEY));
+      const folders = new Map(local.map((space) => [space.id, kept[space.id] ? [kept[space.id]] : []]));
       for (const pane of panes() ?? []) if (pane.cwd && tabs.has(pane.tab)) folders.get(tabs.get(pane.tab)).push(pane.cwd);
-      for (const space of local) if (space.folder) folders.get(space.id).push(space.folder);
+      for (const space of local) if (space.folder && folders.get(space.id).length === 0) folders.get(space.id).push(space.folder);
       const folderRepos = {};
       const spaceRepos = {};
       const roots = new Map();
@@ -95,7 +97,8 @@ export const withData = (Base) =>
       const local = (spaces() ?? []).filter((space) => !space.machine);
       const tabs = new Set(local.flatMap((space) => (space.tabs ?? []).map((tab) => tab.id)));
       const cwds = (panes() ?? []).filter((pane) => pane.cwd && tabs.has(pane.tab)).map((pane) => pane.cwd);
-      return [...new Set([...local.map((space) => space.folder), ...cwds])].sort().join("\n");
+      const kept = readPlaces(shared(PLACES_KEY));
+      return [...new Set([...local.map((space) => kept[space.id] ?? space.folder), ...cwds])].sort().join("\n");
     }
 
     followList(cx) {

@@ -84,6 +84,7 @@ function fakeIo(w: any) {
     cuts,
     spaces: () => w.spaces,
     panes: () => w.panes,
+    places: () => w.places ?? {},
     terminals: () => w.terminals,
     get: async (address: string) => {
       const value = w.infos[address];
@@ -192,6 +193,14 @@ describe("moveTab", () => {
     expect(acts[0]).toEqual({ name: "tab.new", args: { space: "s2", folder: "/r/wt", argv: ["claude", "--model", "opus"] } });
     expect(notice).toEqual({ title: "Moved to feat/x", body: "Claude had no conversation yet, so a new one started.", level: "success", timeout: 4000 });
     expect(result).toEqual({ moved: true });
+  });
+
+  test("moves into the space whose kept folder is the target, wherever its terminal went", async () => {
+    const w = world({ transcripts: [], panes: [pane("p1", "t1", "tb1", "/r/main", "Claude Code"), pane("p3", "t3", "tb3", "/elsewhere", "Shell")], places: { s2: "/r/wt" } });
+    const { acts } = await move(w, { toSpace: null });
+    expect(acts[0]).toEqual({ name: "tab.new", args: { space: "s2", folder: "/r/wt", argv: ["claude", "--model", "opus"] } });
+    const { acts: without } = await move(world({ transcripts: [], panes: [pane("p1", "t1", "tb1", "/r/main", "Claude Code"), pane("p3", "t3", "tb3", "/elsewhere", "Shell")] }), { toSpace: null });
+    expect(without[0].name).toBe("space.new");
   });
 
   test("a scheduled prompt is the new Claude's first turn, ahead of its options", async () => {

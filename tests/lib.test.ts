@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
-import { checkoutOf, parseWorktrees, placeOf } from "../lib/checkouts.js";
+import { checkoutOf, keepPlaces, parseWorktrees, placeOf, readPlaces, setPlace } from "../lib/checkouts.js";
 import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
@@ -81,6 +81,37 @@ describe("placeOf", () => {
 
   test("falls back to the space's folder", () => {
     expect(placeOf(space("s", { folder: "/old" }) as never, [])).toBe("/old");
+  });
+
+  test("a kept folder wins over the terminals and Herdr's folder", () => {
+    const panes = [{ tab: "t", cwd: "/live" }];
+    expect(placeOf(space("s", { folder: "/old", tabs: [{ id: "t" }] }) as never, panes as never, { s: "/kept" })).toBe("/kept");
+    expect(placeOf(space("s", { folder: "/old", tabs: [{ id: "t" }] }) as never, panes as never, { other: "/kept" })).toBe("/live");
+  });
+});
+
+describe("keepPlaces", () => {
+  const spaces = [space("a", { folder: "/made", tabs: [{ id: "ta" }] }), space("b", { folder: "/b", tabs: [{ id: "tb" }] }), space("c", { folder: "", tabs: [{ id: "tc" }] })];
+
+  test("keeps where each space is once a terminal of it says, and a cd later moves nothing", () => {
+    const first = keepPlaces(spaces as never, [{ tab: "ta", cwd: "/live/a" }] as never, undefined);
+    expect(first).toEqual({ places: { a: "/live/a" }, changed: true });
+    const later = keepPlaces(spaces as never, [{ tab: "ta", cwd: "/somewhere/else" }, { tab: "tc", cwd: "/live/c" }] as never, first.places);
+    expect(later).toEqual({ places: { a: "/live/a", c: "/live/c" }, changed: true });
+    expect(keepPlaces(spaces as never, [{ tab: "ta", cwd: "/elsewhere" }] as never, later.places).changed).toBe(false);
+  });
+
+  test("keeps every open space and only the last of the closed ones, so an empty list at start loses nothing recent", () => {
+    const value = { gone1: "/1", gone2: "/2", gone3: "/3", a: "/a" };
+    expect(keepPlaces([space("a")] as never, [], value, 2).places).toEqual({ gone2: "/2", gone3: "/3", a: "/a" });
+    expect(keepPlaces([] as never, [], value, 10)).toEqual({ places: value, changed: false });
+  });
+
+  test("reads only paths, and a set folder goes last so it is kept longest", () => {
+    expect(readPlaces({ a: "/a", b: 3, c: "", d: null })).toEqual({ a: "/a" });
+    expect(readPlaces(["x"])).toEqual({});
+    expect(Object.keys(setPlace({ a: "/a", b: "/b" }, "a", "/new"))).toEqual(["b", "a"]);
+    expect(setPlace(undefined, "a", "/new")).toEqual({ a: "/new" });
   });
 });
 

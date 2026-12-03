@@ -164,8 +164,10 @@ describe("nuoh", () => {
       "nuoh-markdown",
       "nuoh-menu",
       "nuoh-move-tab",
+      "nuoh-new-menu",
       "nuoh-palette",
       "nuoh-pane-header",
+      "nuoh-places",
       "nuoh-rail",
       "nuoh-spaces-tree",
       "nuoh-sync",
@@ -250,7 +252,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -603,7 +605,16 @@ describe("spaces-tree", () => {
   });
 
   test("a menu without the space case fails the recipe", () => {
-    expect(() => generate({ "mods/menu/main.js": "export default class Mod { render() { return div(); } }" })).toThrow(/recipe spaces-tree/);
+    const onlyPlaces = [
+      '        ["New tab", "tab.new", { space: tg.space }],',
+      '        ["New space", "space.new", {}],',
+      '        ["Close", "space.close", { id: tg.id }],',
+      "    closeOverlay(props()?.overlay);",
+      "function menuIcon(command, args) {",
+      "function shortcut(name, args) {",
+      "",
+    ].join("\n");
+    expect(() => generate({ "mods/menu/main.js": onlyPlaces })).toThrow(/recipe spaces-tree/);
   });
 
   test("a menu whose imports changed fails the recipe", () => {
@@ -613,6 +624,59 @@ describe("spaces-tree", () => {
     const anchor = 'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";';
     expect(menu).toContain(anchor);
     expect(() => generate({ "mods/menu/main.js": menu.replace(anchor, "") })).toThrow(/recipe spaces-tree:/);
+  });
+});
+
+describe("places", () => {
+  test("floats the worker, opens New space on cmd-n and starts tabs in the space's folder on cmd-t", () => {
+    const generated = generate();
+    const floating = JSON.parse(generated.layoutText).floating;
+    expect(floating.find((block: { id: string }) => block.id === "places")).toEqual({ id: "places", content: { mod: "nuoh-places", props: { role: "worker" } }, edge: "left", align: "end" });
+    expect(generated.keys["cmd-n"]).toBe("mod.open:nuoh-places");
+    expect(generated.keys["cmd-t"]).toBe("nuoh-places.tab");
+    expect(meta(generated, "places").overlay).toEqual({ kind: "popup", at: "top", offset: 40, width: 560, height: 446 });
+    expect(generated.mods["nuoh-places"]?.["main.js"]).toContain('const PLACES = { name: "nuoh-places" };');
+  });
+
+  test("the menu starts a tab and a space through places, and offers Change directory… before Close", () => {
+    const menu = generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+    expect(menu).toContain('        ["New tab", "places-tab", {}],');
+    expect(menu).toContain('        ["New space", "places-new", {}],');
+    expect(menu).toContain('        ["Change directory…", "places-space", { space: tg.id }],\n        ...(p.folder ?');
+    expect(menu).toContain('    if (it[1] === "places-tab") return run(`${PLACES.name}.tab`);\n    if (it[1] === "places-new") return run("mod.open", PLACES);\n');
+    expect(menu).toContain('if (it[1] === "places-space") return openOverlay({ mod: "nuoh-places", kind: "popup", width: 560, height: 446, props: it[2] });');
+    expect(menu).toContain('const PLACES = { name: "nuoh-places" };');
+    expect(menu).toContain('if (name === "places-tab") return keys().find((b) => b.action === `${PLACES.name}.tab`)?.keys ?? "";');
+  });
+
+  test("the tab bar's + starts terminals and agents in the space's folder, and New space opens places", () => {
+    const generated = generate();
+    const newMenu = generated.mods["nuoh-new-menu"]?.["main.js"] ?? "";
+    expect(newMenu).toContain('function placesTab(args) {\n  setShared("places.tab", { ...args, at: Date.now() });\n  run(`${PLACES.name}.tab`);\n}');
+    expect(newMenu).toContain("const terminal = () => placesTab({ space: space?.id });");
+    expect(newMenu).toContain("const pick = (agent) => placesTab({ name: agent.name, space: space?.id, argv: agent.run });");
+    expect(newMenu).toContain("() => placesTab({ name: a.name, space: space?.id, argv: a.run })");
+    expect(newMenu).toContain('const newSpace = () => run("mod.open", PLACES);');
+    expect(newMenu).not.toContain('run("tab.new"');
+    expect(generated.mods["nuoh-tabs"]?.["main.js"]).toContain('openOverlay({ mod: "nuoh-new-menu"');
+  });
+
+  test("the palette's New tab and New space go through places", () => {
+    const palette = generate().mods["nuoh-palette"]?.["main.js"] ?? "";
+    expect(palette).toContain('const PLACES = { name: "nuoh-places" };\n\nconst NAMED = [');
+    expect(palette).toContain('      if (e.name === "tab.new") run(`${PLACES.name}.tab`);\n      else if (e.name === "space.new") run("mod.open", PLACES);\n      else run(e.name,');
+  });
+
+  test("a menu, a + menu or a palette that changed fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    const read = (file: string) => readFileSync(join(home, file), "utf8");
+    const menu = read("mods/menu/main.js").replace('        ["New tab", "tab.new", { space: tg.space }],\n', "");
+    expect(() => generate({ "mods/menu/main.js": menu })).toThrow(/recipe places: menu/);
+    const newMenu = read("mods/new-menu/main.js").replace("run(\"tab.new\", { space: space?.id })", "run(\"tab.new\", {})");
+    expect(() => generate({ "mods/new-menu/main.js": newMenu })).toThrow(/recipe places: new-menu/);
+    const palette = read("frame/palette/main.js").replace("    const NAMED = [];\n", "");
+    expect(() => generate({ "frame/palette/main.js": palette })).toThrow(/recipe places: palette/);
   });
 });
 
@@ -684,6 +748,10 @@ describe("markdown picker", () => {
   test("a menu without Close pane fails the recipe", () => {
     const withoutPane = [
       'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      '        ["New tab", "tab.new", { space: tg.space }],',
+      '        ["New space", "space.new", {}],',
+      "function menuIcon(command, args) {",
+      "function shortcut(name, args) {",
       '        ["Close", "space.close", { id: tg.id }],',
       "    closeOverlay(props()?.overlay);",
       '  const name = command.endsWith(".close") ? "x" : "terminal";',
@@ -792,6 +860,8 @@ describe("agent-actions", () => {
   test("a menu that changed fails the recipe", () => {
     const withoutRun = [
       'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      '        ["New tab", "tab.new", { space: tg.space }],',
+      '        ["New space", "space.new", {}],',
       '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
       '        ["Close", "tab.close", { id: tg.id }],',
       '        ["Close", "space.close", { id: tg.id }],',
@@ -853,6 +923,8 @@ describe("move-tab", () => {
   test("a menu that changed fails the recipe", () => {
     const onlyFolders = [
       'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      '        ["New tab", "tab.new", { space: tg.space }],',
+      '        ["New space", "space.new", {}],',
       '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
       '        ["Close", "space.close", { id: tg.id }],',
       "    closeOverlay(props()?.overlay);",
