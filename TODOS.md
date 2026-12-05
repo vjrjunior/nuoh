@@ -14,18 +14,6 @@
 **Priority:** P3
 **Depends on:** A second machine in `hc machine ls`
 
-### Search inside files from Files
-
-**What:** A second mode for the Files filter that lists the lines holding the text, under each file, and opens a Markdown file or the code view at that line.
-
-**Why:** The filter finds names only.
-
-**Context:** `git grep -n -I --untracked` in a repository, bounded like the name list (`MATCHES`). The code view has no way to scroll to a line from a mod yet; the row could open the file and show the line number.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Spaces
 
 ### Mark merged and local-only worktrees, and clean up the merged ones

@@ -293,6 +293,14 @@ export class FakeEditor {
   set_value(next: string) {
     this.text = next;
   }
+  selection: { start: number; end: number } | null = null;
+  set_selected_range(range: { start: number; end: number }) {
+    this.selection = range;
+  }
+  focused = 0;
+  focus() {
+    this.focused += 1;
+  }
   on(event: string, handler: Handler) {
     this.handlers[event] = handler;
     return true;

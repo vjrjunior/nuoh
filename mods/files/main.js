@@ -2,7 +2,7 @@ import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
 import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, settings, shared, spaces, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
-import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input } from "../../kit/kit.js";
+import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, segment, segmentGroup } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
@@ -12,22 +12,29 @@ import {
   CHANGE_KEY,
   GIT_STATE,
   LIST,
+  MATCHES,
+  PER_FILE,
+  SEARCH,
   TOTAL,
   canDrop,
   changedRows,
   clampEntries,
+  hitRows,
   isIgnored,
   join,
   kindOfFile,
   languageOf,
   letterOf,
+  lineRange,
   matches,
   movedPath,
   parseAllFiles,
   parseEntries,
   parseGitState,
+  parseSearch,
   previewText,
   relativeTo,
+  snippet,
   statusOf,
   treeRows,
 } from "./logic.js";
@@ -37,6 +44,10 @@ import { NameDialog } from "./name.js";
 const REFRESH_MS = 10000;
 const INDENT = 14;
 const CHANGED_KEY = "files.changed";
+const MODE_KEY = "files.mode";
+const SEARCH_MS = 250;
+const LINE_FOCUS_MS = 60;
+const GUTTER = 34;
 const RIGHT_CLICK_MS = 600;
 const IGNORED_OPACITY = 0.5;
 const PAGE_ROWS = 10;
@@ -58,6 +69,14 @@ function remembered() {
     return localStorage.getItem(CHANGED_KEY) === "1";
   } catch {
     return false;
+  }
+}
+
+function rememberedMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) === "text" ? "text" : "names";
+  } catch {
+    return "names";
   }
 }
 
@@ -95,12 +114,22 @@ export default class Files extends View {
     this.reveal = null;
     this.changeAt = shared(CHANGE_KEY)?.at ?? null;
     this.changedOnly = remembered();
+    this.mode = rememberedMode();
+    this.hits = null;
+    this.searching = false;
+    this.searchAgain = false;
+    this.typed = 0;
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
     this.treeScroll = ScrollHandle.new();
     this.input = InputState.new({ placeholder: "Filter files…" });
     this.input.on("change", (_event, cx) => this.filter(this.input.value(), cx));
     this.input.on("submit", (_event, cx) => {
+      if (this.mode === "text") {
+        const hit = this.hitLines()[this.at];
+        if (hit) this.activate({ path: hit.path, name: nameOf(hit.path), dir: false, line: hit.line }, cx);
+        return;
+      }
       const path = this.found()[this.at];
       if (path) this.activate({ path, name: nameOf(path), dir: false }, cx);
     });
@@ -164,6 +193,7 @@ export default class Files extends View {
     this.watch(root, cx);
     this.reload(cx);
     if (this.query) this.loadAll(cx);
+    if (this.query.trim() && this.mode === "text") this.search(cx);
     cx.notify();
   }
 
@@ -238,12 +268,64 @@ export default class Files extends View {
   filter(text, cx) {
     this.query = text;
     this.at = 0;
-    if (text.trim()) this.loadAll(cx);
+    if (text.trim() && this.mode === "text") this.queueSearch(cx);
+    else if (text.trim()) this.loadAll(cx);
     cx.notify();
   }
 
   found() {
     return this.all?.files ? matches(this.all.files, this.query) : [];
+  }
+
+  setMode(mode, cx) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.at = 0;
+    try {
+      localStorage.setItem(MODE_KEY, mode);
+    } catch {}
+    if (this.query.trim()) this.filter(this.query, cx);
+    this.input.focus();
+    cx.notify();
+  }
+
+  queueSearch(cx) {
+    const ticket = ++this.typed;
+    cx.timer.after(SEARCH_MS, (cx) => {
+      if (ticket === this.typed) this.search(cx);
+    });
+  }
+
+  search(cx) {
+    const root = this.root;
+    const query = this.query.trim();
+    if (!root || !query || this.mode !== "text") return;
+    if (this.hits?.root === root && this.hits.query === query) return;
+    if (this.searching) {
+      this.searchAgain = true;
+      return;
+    }
+    this.searching = true;
+    cx.spawn(async (cx) => {
+      const result = await exec("sh", ["-c", SEARCH, "sh", query], { cwd: root }).catch(() => null);
+      this.searching = false;
+      const found = result?.code === 0 ? parseSearch(result.stdout) : null;
+      if (this.root === root) this.hits = { root, query, lines: found?.lines ?? [] };
+      if (this.searchAgain) {
+        this.searchAgain = false;
+        this.search(cx);
+      }
+      cx.notify();
+    });
+  }
+
+  shownHits() {
+    const query = this.query.trim();
+    return this.hits?.root === this.root && this.hits.query === query ? this.hits.lines : null;
+  }
+
+  hitLines() {
+    return hitRows(this.shownHits() ?? []).filter((row) => row.kind === "line");
   }
 
   toggle(path, cx) {
@@ -271,14 +353,23 @@ export default class Files extends View {
     if (row.dir) return this.toggle(row.path, cx);
     const path = join(this.root, row.path);
     const kind = kindOfFile(row.name);
-    if (kind === "markdown") openMarkdown(path, { pane: this.pane });
+    if (kind === "markdown") openMarkdown(path, { pane: this.pane, ...(row.line ? { line: row.line } : {}) });
     else if (kind === "canvas") openCanvas(path);
     else if (kind === "image" || kind === "document") openWithApp(path);
-    else this.show(row.path, cx);
+    else this.show(row.path, cx, row.line ?? null);
     cx.notify();
   }
 
-  show(relative, cx) {
+  goToLine(preview, line, cx) {
+    const state = preview.state;
+    state.set_selected_range(lineRange(state.value(), line));
+    state.focus();
+    cx.timer.after(LINE_FOCUS_MS, () => {
+      if (this.preview === preview && preview.state === state) state.focus();
+    });
+  }
+
+  show(relative, cx, line = null) {
     this.closePreview();
     const root = this.root;
     const preview = { path: relative, state: null, note: null };
@@ -305,6 +396,7 @@ export default class Files extends View {
             font_size: TEXT.base,
             syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 },
           });
+          if (line) this.goToLine(preview, line, cx);
         }
       }
       cx.notify();
@@ -424,6 +516,14 @@ export default class Files extends View {
   }
 
   move(by, cx) {
+    if (this.mode === "text") {
+      const rows = hitRows(this.shownHits() ?? []);
+      const count = rows.filter((row) => row.kind === "line").length;
+      if (count === 0) return;
+      this.at = (this.at + by + count) % count;
+      this.scroll.scroll_to_item(rows.findIndex((row) => row.kind === "line" && row.index === this.at));
+      return cx.notify();
+    }
     const count = this.found().length;
     if (count === 0) return;
     this.at = (this.at + by + count) % count;
@@ -525,7 +625,28 @@ export default class Files extends View {
       .on_mouse_down_out((_event, cx) => this.endDrag(cx))
       .child(this.header(t))
       .when(!this.preview && !this.machine && Boolean(this.root), (el) =>
-        el.child(div().flex_none().px(8).py(6).border_b_1().border_color(t.border).child(input(this.input, t, { kind: "search", height: CONTROL.row, focused: this.typing }))),
+        el.child(
+          h_flex()
+            .flex_none()
+            .px(8)
+            .py(6)
+            .gap(6)
+            .items_center()
+            .border_b_1()
+            .border_color(t.border)
+            .child(div().flex_1().min_w(0).child(input(this.input, t, { kind: "search", height: CONTROL.row, focused: this.typing })))
+            .child(
+              segmentGroup(
+                "files-mode",
+                [
+                  segment("files-mode-names", { label: "Names", tooltip: "Find files by name", selected: this.mode === "names", size: "sm", onClick: (cx) => this.setMode("names", cx) }, t),
+                  segment("files-mode-text", { label: "Text", tooltip: "Find text inside files", selected: this.mode === "text", size: "sm", onClick: (cx) => this.setMode("text", cx) }, t),
+                ],
+                t,
+                { size: "sm" },
+              ),
+            ),
+        ),
       )
       .child(this.body(t));
   }
@@ -606,7 +727,7 @@ export default class Files extends View {
           el.child(button("files-default-app", { label: "Open with default app", icon: "external-link", size: "sm", onClick: () => openWithApp(join(this.root, this.preview.path)) }, t)),
         );
     }
-    if (this.query.trim()) return this.results(t);
+    if (this.query.trim()) return this.mode === "text" ? this.textResults(t) : this.results(t);
     const rows = this.rows();
     const list = v_flex()
       .id("files-tree")
@@ -652,6 +773,81 @@ export default class Files extends View {
       .child(this.fileImage(row.path, row).when(ignored, (el) => el.opacity(IGNORED_OPACITY)))
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(row.name))
       .when(Boolean(letter), (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(color).child(letter)));
+  }
+
+  textResults(t) {
+    const lines = this.shownHits();
+    if (!lines) return this.message("Searching…", t);
+    if (lines.length === 0) return this.message("No lines match", t);
+    const rows = hitRows(lines);
+    const count = rows.length - new Set(lines.map((hit) => hit.path)).size;
+    if (this.at >= count) this.at = 0;
+    const query = this.query.trim();
+    return v_flex()
+      .id("files-hits")
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .track_scroll(this.scroll)
+      .py(4)
+      .children(rows.map((row) => (row.kind === "file" ? this.hitFile(row, t) : this.hitLine(row, query, t))))
+      .when(lines.length >= MATCHES, (el) => el.child(div().px(12).py(8).text_size(TEXT.sm).text_color(t.dim).child(`Showing the first ${MATCHES} lines`)));
+  }
+
+  hitFile(row, t) {
+    const name = nameOf(row.path);
+    const kind = statusOf(row.path, false, this.git);
+    const target = { path: row.path, name, dir: false };
+    return h_flex()
+      .id(`hit-file-${row.path}`)
+      .h(CONTROL.row)
+      .flex_none()
+      .mx(4)
+      .px(8)
+      .gap(8)
+      .items_center()
+      .rounded(RADIUS.control)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_event, cx) => this.leftClick(target, cx))
+      .on_mouse_down("right", (_event, cx) => this.rightPress(target, cx))
+      .drag_paths([join(this.root, row.path)])
+      .child(this.fileImage(row.path))
+      .child(div().flex_none().max_w(180).truncate().text_color(statusColor(kind, t) ?? t.foreground).child(name))
+      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(folderOf(row.path) || ""))
+      .child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(row.count >= PER_FILE ? `${row.count}+` : String(row.count)));
+  }
+
+  hitLine(row, query, t) {
+    const { before, match, after } = snippet(row.text, query);
+    const target = { path: row.path, name: nameOf(row.path), dir: false, line: row.line };
+    return h_flex()
+      .id(`hit-${row.path}:${row.line}`)
+      .h(CONTROL.regular)
+      .flex_none()
+      .mx(4)
+      .pr(8)
+      .gap(8)
+      .items_center()
+      .overflow_hidden()
+      .rounded(RADIUS.control)
+      .cursor_pointer()
+      .text_size(TEXT.base)
+      .when(row.index === this.at, (el) => el.bg(t.selected))
+      .hover((s) => s.bg(t.hover))
+      .on_click((_event, cx) => this.leftClick(target, cx))
+      .on_mouse_down("right", (_event, cx) => this.rightPress(target, cx))
+      .child(h_flex().w(GUTTER).flex_none().justify_end().text_size(TEXT.sm).text_color(t.dim).child(String(row.line)))
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .overflow_hidden()
+          .text_color(t.muted)
+          .when(Boolean(before), (el) => el.child(div().flex_none().child(before)))
+          .when(Boolean(match), (el) => el.child(div().flex_none().font_semibold().text_color(t.accent).child(match)))
+          .when(Boolean(after), (el) => el.child(div().flex_1().min_w(0).truncate().child(after))),
+      );
   }
 
   results(t) {

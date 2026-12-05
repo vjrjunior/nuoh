@@ -12,15 +12,18 @@ import {
   DUPLICATE,
   clampEntries,
   GIT_STATE,
+  hitRows,
   isIgnored,
   isSystemFile,
   kindOfFile,
   LIST,
   languageOf,
   letterOf,
+  lineRange,
   MAKE_FOLDER,
   MAKE_ROOM,
   matches,
+  MATCHES,
   menuItems,
   MOVE,
   movedPath,
@@ -28,10 +31,14 @@ import {
   parseAllFiles,
   parseEntries,
   parseGitState,
+  parseSearch,
+  PER_FILE,
   PER_FOLDER,
   previewText,
   relativeTo,
   rollUp,
+  SEARCH,
+  snippet,
   statusOf,
   stemRange,
   TOTAL,
@@ -439,5 +446,92 @@ describe("changing files", () => {
     expect(changeResult({ code: 0, stdout: "", stderr: "" })).toEqual({ error: true });
     expect(changeResult({ code: 1, stdout: "ok", stderr: "" })).toEqual({ error: true });
     expect(changeResult(null)).toEqual({ error: true });
+  });
+});
+
+describe("searching inside files", () => {
+  const search = (cwd: string, query: string) => parseSearch(sh(SEARCH, [query], cwd));
+
+  test("in a repository: tracked and untracked files, any case, never ignored or binary ones", () => {
+    const top = repo();
+    writeFileSync(join(top, "src/a.ts"), "const Needle = 1;\nnone\nneedle again\r\n");
+    writeFileSync(join(top, "new.md"), "# needle\n");
+    writeFileSync(join(top, "build.log"), "needle\n");
+    writeFileSync(join(top, "blob.bin"), Buffer.from([0, 110, 101, 101, 100, 108, 101]));
+    writeFileSync(join(top, "._needle.md"), "needle\n");
+    writeFileSync(join(top, "ação: notes.md"), "a needle\n");
+    const found = search(join(top, "src"), "needle");
+    expect(found.root).toBe(top);
+    expect(found.lines).toEqual([
+      { path: "ação: notes.md", line: 1, text: "a needle" },
+      { path: "new.md", line: 1, text: "# needle" },
+      { path: "src/a.ts", line: 1, text: "const Needle = 1;" },
+      { path: "src/a.ts", line: 3, text: "needle again" },
+    ]);
+  });
+
+  test("outside a repository: the folder's files, without node_modules", () => {
+    const top = tempDir();
+    mkdirSync(join(top, "notes"), { recursive: true });
+    mkdirSync(join(top, "node_modules/pkg"), { recursive: true });
+    writeFileSync(join(top, "notes/todo.txt"), "one\nbuy milk\n");
+    writeFileSync(join(top, "node_modules/pkg/index.js"), "milk\n");
+    const found = search(top, "MILK");
+    expect(found.lines).toEqual([{ path: "notes/todo.txt", line: 2, text: "buy milk" }]);
+  });
+
+  test("a text with spaces, quotes or a dash is looked for as written", () => {
+    const top = repo();
+    writeFileSync(join(top, "a.txt"), `say "it's -x" now\nsay it\n`);
+    expect(search(top, `"it's -x"`).lines).toEqual([{ path: "a.txt", line: 1, text: `say "it's -x" now` }]);
+    expect(search(top, "-x").lines).toHaveLength(1);
+  });
+
+  test(`at most ${PER_FILE} lines a file and ${MATCHES} in all`, () => {
+    const top = repo();
+    for (let at = 0; at < 12; at += 1) writeFileSync(join(top, `f${String(at).padStart(2, "0")}.txt`), "hit\n".repeat(30));
+    const found = search(top, "hit");
+    expect(found.lines).toHaveLength(MATCHES);
+    expect(found.lines.filter((hit) => hit.path === "f00.txt")).toHaveLength(PER_FILE);
+  });
+
+  test("the answer is read by its NUL, the second one a NUL or a colon", () => {
+    expect(parseSearch("/r\0a:b.ts\x0012\0x = 1\n./c.ts\x007:y = 2\r\n")).toEqual({
+      root: "/r",
+      lines: [
+        { path: "a:b.ts", line: 12, text: "x = 1" },
+        { path: "c.ts", line: 7, text: "y = 2" },
+      ],
+    });
+    expect(parseSearch("")).toEqual({ root: null, lines: [] });
+    expect(parseSearch("/r\0.DS_Store\x001\0x\nbroken\n")).toEqual({ root: "/r", lines: [] });
+  });
+
+  test("lines come under their file, numbered in the order shown", () => {
+    const rows = hitRows([
+      { path: "a.ts", line: 3, text: "x" },
+      { path: "b.ts", line: 1, text: "y" },
+      { path: "a.ts", line: 9, text: "z" },
+    ]);
+    expect(rows.map((row) => (row.kind === "file" ? `${row.path} ${row.count}` : `${row.path}:${row.line} #${row.index}`))).toEqual(["a.ts 2", "a.ts:3 #0", "a.ts:9 #1", "b.ts 1", "b.ts:1 #2"]);
+  });
+
+  test("a line shows a little before what was found, and the rest after it", () => {
+    expect(snippet("\t\tconst Foo = 1;", "foo")).toEqual({ before: "const ", match: "Foo", after: " = 1;" });
+    const long = `${"x".repeat(100)}foo${"y".repeat(500)}`;
+    const cut = snippet(long, "foo");
+    expect(cut.before).toBe(`…${"x".repeat(24)}`);
+    expect(cut.match).toBe("foo");
+    expect(cut.after).toHaveLength(200);
+    expect(snippet("no match here", "zzz")).toEqual({ before: "no match here", match: "", after: "" });
+  });
+
+  test("a line's range in the text, for the code view's selection", () => {
+    const text = "one\ntwo\nthree";
+    expect(lineRange(text, 1)).toEqual({ start: 0, end: 3 });
+    expect(lineRange(text, 2)).toEqual({ start: 4, end: 7 });
+    expect(lineRange(text, 3)).toEqual({ start: 8, end: 13 });
+    expect(lineRange(text, 9)).toEqual({ start: 13, end: 13 });
+    expect(lineRange("日本\n語", 2)).toEqual({ start: 3, end: 4 });
   });
 });

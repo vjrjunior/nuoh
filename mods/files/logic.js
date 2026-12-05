@@ -2,8 +2,12 @@ import { CANVAS_FILE, folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js
 
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
-const MATCHES = 200;
+export const MATCHES = 200;
+export const PER_FILE = 20;
 const FOUND = 20000;
+const SEARCH_BYTES = 1048576;
+const BEFORE_MATCH = 24;
+const AFTER_MATCH = 200;
 const PREVIEW_CHARS = 400000;
 
 const IGNORED_MARK = ":ignored:";
@@ -41,11 +45,21 @@ export const GIT_STATE =
   `printf "${IGNORED_MARK}\\0"; ` +
   "git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>/dev/null; :";
 
+const FIND_FILES =
+  `find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
+  `LC_ALL=C tr "\\n\\0" "\\0\\n" | head -n ${FOUND} | LC_ALL=C tr "\\n\\0" "\\0\\n"`;
+
 export const ALL_FILES =
   'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\0" "$top"; ' +
   "git --no-optional-locks ls-files --cached --others --exclude-standard -z; " +
-  `else printf "%s\\0" "$(pwd)"; find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
-  `LC_ALL=C tr "\\n\\0" "\\0\\n" | head -n ${FOUND} | LC_ALL=C tr "\\n\\0" "\\0\\n"; fi`;
+  `else printf "%s\\0" "$(pwd)"; ${FIND_FILES}; fi`;
+
+const CUT = `head -n ${MATCHES} | head -c ${SEARCH_BYTES}`;
+
+export const SEARCH =
+  'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\0" "$top"; ' +
+  `git --no-optional-locks -c core.fsmonitor=false grep -n -I -i -F -z --untracked -m ${PER_FILE} -e "$1" 2>/dev/null | ${CUT}; ` +
+  `else printf "%s\\0" "$(pwd)"; ${FIND_FILES} | xargs -0 grep -H -n -I -i -F --null -m ${PER_FILE} -e "$1" -- 2>/dev/null | ${CUT}; fi; :`;
 
 export const CHANGE_KEY = "files.change";
 
@@ -266,6 +280,52 @@ export function matches(files, query, limit = MATCHES) {
   }
   ranked.sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || byName(a.path, b.path));
   return ranked.slice(0, limit).map(({ path }) => path);
+}
+
+export function parseSearch(stdout) {
+  const text = String(stdout ?? "");
+  const cut = text.indexOf("\0");
+  if (cut === -1) return { root: null, lines: [] };
+  const lines = [];
+  for (const record of text.slice(cut + 1).split("\n")) {
+    const at = record.indexOf("\0");
+    if (at <= 0) continue;
+    const path = record.slice(0, at).replace(/^\.\//, "");
+    const found = /^(\d+)[\0:]([^]*)$/.exec(record.slice(at + 1));
+    if (!found || inSystemFile(path)) continue;
+    lines.push({ path, line: Number(found[1]), text: found[2].replace(/\r$/, "") });
+  }
+  return { root: text.slice(0, cut) || null, lines };
+}
+
+export function hitRows(lines) {
+  const files = new Map();
+  for (const hit of lines) files.set(hit.path, [...(files.get(hit.path) ?? []), hit]);
+  let index = 0;
+  return [...files].flatMap(([path, hits]) => [{ kind: "file", path, count: hits.length }, ...hits.map((hit) => ({ ...hit, kind: "line", index: index++ }))]);
+}
+
+export function snippet(text, query) {
+  const line = String(text ?? "").replace(/\t/g, "  ");
+  const lead = line.length - line.trimStart().length;
+  const word = String(query ?? "").trim();
+  const at = word ? line.toLowerCase().indexOf(word.toLowerCase(), lead) : -1;
+  if (at === -1) return { before: line.slice(lead, lead + AFTER_MATCH), match: "", after: "" };
+  const from = Math.max(lead, at - BEFORE_MATCH);
+  const end = at + word.length;
+  return { before: `${from > lead ? "…" : ""}${line.slice(from, at)}`, match: line.slice(at, end), after: line.slice(end, end + AFTER_MATCH) };
+}
+
+export function lineRange(text, line) {
+  const value = String(text ?? "");
+  let start = 0;
+  for (let at = 1; at < line; at += 1) {
+    const next = value.indexOf("\n", start);
+    if (next === -1) return { start: value.length, end: value.length };
+    start = next + 1;
+  }
+  const end = value.indexOf("\n", start);
+  return { start, end: end === -1 ? value.length : end };
 }
 
 export function clampEntries(entries, used) {

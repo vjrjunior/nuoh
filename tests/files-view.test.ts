@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { byKey, calls, flush, herdr, makeCx, type Node, texts, walk } from "./app-mocks";
 
 const { default: Files } = await import("../mods/files/main.js");
-const { DUPLICATE, MAKE_FOLDER, MAKE_ROOM, MOVE, TRASH } = await import("../mods/files/logic.js");
+const { DUPLICATE, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
 
 const ROOT = "/Users/me/w/app";
 const OTHER = "/Users/me/w/other";
@@ -22,6 +22,7 @@ let shared: Record<string, unknown>;
 let notices: Record<string, unknown>[];
 let written: [string, string, string | null][];
 let changes: Record<string, string>;
+let searchOut: (query: string) => string;
 
 const entries = (list: [string, boolean][]) => list.map(([name, dir]) => `${dir ? "d" : "f"}\0${name}\0`).join("");
 
@@ -45,6 +46,7 @@ beforeEach(() => {
   notices = [];
   written = [];
   changes = {};
+  searchOut = () => `${ROOT}\0`;
   Object.assign(herdr, {
     theme: () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? `t.${prop}` : undefined) }),
     home: () => "/Users/me",
@@ -59,6 +61,7 @@ beforeEach(() => {
       if (command === "git") return { code: 0, stdout: `${String(options?.cwd).startsWith(OTHER) ? OTHER : ROOT}\n`, stderr: "" };
       if (command !== "sh") return { code: 0, stdout: "", stderr: "" };
       const script = args[1];
+      if (script === SEARCH) return { code: 0, stdout: searchOut(args[3]), stderr: "" };
       const change = [MAKE_ROOM, MAKE_FOLDER, MOVE, DUPLICATE, TRASH].indexOf(script);
       if (change !== -1) return { code: 0, stdout: changes[["room", "folder", "move", "duplicate", "trash"][change]] ?? "ok", stderr: "" };
       if (script.includes("status --porcelain")) return { code: 0, stdout: options?.cwd === ROOT ? gitState : "", stderr: "" };
@@ -803,5 +806,139 @@ describe("dragging a row onto a folder", () => {
     await flush();
     expect(notices).toEqual([{ title: `Can't move "notes.txt"`, body: '"notes.txt" is already in src', level: "warning" }]);
     expect(view.selected).toBe("src");
+  });
+});
+
+describe("searching inside files", () => {
+  const record = (path: string, line: number, text: string) => `${path}\0${line}\0${text}\n`;
+
+  beforeEach(() => {
+    files[`${ROOT}/src/a.ts`] = "const a = 1;\nconst foo = a;\nexport { foo };";
+    searchOut = (query) => (query === "foo" ? `${ROOT}\0${record("README.md", 3, "Use foo here")}${record("src/a.ts", 2, "\tconst foo = a;")}${record("src/a.ts", 3, "export { foo };")}` : `${ROOT}\0`);
+  });
+
+  async function searching(query = "foo") {
+    const opened = await open();
+    fire(opened.view, opened.cx, "files-mode-text");
+    opened.view.input.set_value(query);
+    opened.view.input.emit("change", opened.cx);
+    opened.cx.afters.at(-1)?.(opened.cx);
+    await flush();
+    return opened;
+  }
+
+  const searches = () => execs.filter(([command, args]) => command === "sh" && args[1] === SEARCH).map(([, args, options]) => [args[3], options?.cwd]);
+
+  test("the filter has Names and Text, and Text searches the repository after a pause in typing", async () => {
+    const { view, cx } = await open();
+    expect(texts(node(view, cx, "files-mode"))).toEqual(["Names", "Text"]);
+    fire(view, cx, "files-mode-text");
+    expect(node(view, cx, "files-mode-text").calls).toContainEqual(["bg", ["t.foreground14"]]);
+    view.input.set_value("foo");
+    view.input.emit("change", cx);
+    expect(searches()).toEqual([]);
+    expect(texts(view.render(cx))).toContain("Searching…");
+    cx.afters.at(-1)?.(cx);
+    await flush();
+    expect(searches()).toEqual([["foo", ROOT]]);
+  });
+
+  test("the lines are listed under their file, with the line number and the text found", async () => {
+    const { view, cx } = await searching();
+    const file = node(view, cx, "hit-file-src/a.ts");
+    expect(texts(file)).toEqual(["a.ts", "src", "2"]);
+    expect(icons(file)).toEqual(["mods/kit/file-icons/typescript.svg"]);
+    const line = node(view, cx, "hit-src/a.ts:2");
+    expect(texts(line)).toEqual(["2", "const ", "foo", " = a;"]);
+    expect(colorOf(line)).toContain("t.accent");
+    expect(node(view, cx, "hit-README.md:3").calls).toContainEqual(["bg", ["t.selected"]]);
+  });
+
+  test("a click on a line opens a code file at that line, selected", async () => {
+    const { view, cx } = await searching();
+    fire(view, cx, "hit-src/a.ts:3");
+    await flush();
+    expect(view.preview.path).toBe("src/a.ts");
+    expect(view.preview.state.selection).toEqual({ start: 28, end: 43 });
+    expect(view.preview.state.focused).toBe(1);
+    cx.afters.at(-1)?.(cx);
+    expect(view.preview.state.focused).toBe(2);
+  });
+
+  test("a Markdown line opens in the viewer at that line", async () => {
+    const { view, cx } = await searching();
+    fire(view, cx, "hit-README.md:3");
+    expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: `${ROOT}/README.md`, line: 3 } }]]);
+  });
+
+  test("↓ steps over the file rows to the next line and keeps it in view, Enter opens it", async () => {
+    const { view, cx } = await searching();
+    const press = view.render(cx).calls.find(([name]) => name === "on_key_down")?.[1][0] as (event: { key: string }, cx: unknown) => void;
+    press({ key: "down" }, cx);
+    expect(view.at).toBe(1);
+    expect(view.scroll.shown).toEqual([3]);
+    view.input.emit("submit", cx);
+    await flush();
+    expect(view.preview.path).toBe("src/a.ts");
+    expect(view.preview.state.selection).toEqual({ start: 13, end: 27 });
+  });
+
+  test("nothing found says so, and a file cut at its limit shows a plus", async () => {
+    const many = Array.from({ length: 20 }, (_, at) => record("src/b.ts", at + 1, "foo")).join("");
+    searchOut = (query) => (query === "foo" ? `${ROOT}\0${many}` : `${ROOT}\0`);
+    const found = await searching();
+    expect(texts(node(found.view, found.cx, "hit-file-src/b.ts"))).toContain("20+");
+    const none = await searching("zzz");
+    expect(texts(none.view.render(none.cx))).toContain("No lines match");
+  });
+
+  test("a search waits for the one running, then runs for the newest text only", async () => {
+    let finish: (value: unknown) => void = () => {};
+    const plain = herdr.exec;
+    herdr.exec = ((command: string, args: string[], options?: Record<string, unknown>) => {
+      if (command === "sh" && args[1] === SEARCH && args[3] === "fo") {
+        execs.push([command, args, options]);
+        return new Promise((resolve) => (finish = resolve));
+      }
+      return (plain as (...given: unknown[]) => unknown)(command, args, options);
+    }) as never;
+    const { view, cx } = await searching("fo");
+    for (const text of ["foo", "foo"]) {
+      view.input.set_value(text);
+      view.input.emit("change", cx);
+      cx.afters.at(-1)?.(cx);
+    }
+    expect(searches()).toEqual([["fo", ROOT]]);
+    finish({ code: 0, stdout: `${ROOT}\0${record("old.ts", 1, "fo")}`, stderr: "" });
+    await flush();
+    expect(searches()).toEqual([["fo", ROOT], ["foo", ROOT]]);
+    expect(texts(view.render(cx))).not.toContain("old.ts");
+    expect(texts(view.render(cx))).toContain("a.ts");
+  });
+
+  test("the Text mode is remembered, and Names lists names again", async () => {
+    const kept: Record<string, string> = {};
+    (globalThis as Record<string, unknown>).localStorage = { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => (kept[key] = value) };
+    try {
+      const { view, cx } = await searching();
+      expect(kept["files.mode"]).toBe("text");
+      fire(view, cx, "files-mode-names");
+      expect(kept["files.mode"]).toBe("names");
+      await flush();
+      expect(texts(view.render(cx))).toContain("No file names match");
+      kept["files.mode"] = "text";
+      const again = await open();
+      expect(again.view.mode).toBe("text");
+    } finally {
+      delete (globalThis as Record<string, unknown>).localStorage;
+    }
+  });
+
+  test("another repository searches again", async () => {
+    const { view, cx } = await searching();
+    cwd = OTHER;
+    view.render(cx);
+    await flush();
+    expect(searches()).toEqual([["foo", ROOT], ["foo", OTHER]]);
   });
 });
