@@ -79,7 +79,8 @@ export default class Tabs extends View {
   "mods/workspace-status/main.js": script(`    return div().rounded(3).on_click(() => run("app.palette"));`),
   "mods/pane/main.js": script("    return div().rounded(4);"),
   "mods/menu/main.js": 'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: {} });
-    const items = [
+      const inTab = panes().some((pane) => pane.pane === tg.pane);
+      return [
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
         ["New tab", "tab.new", { space: tg.space }],

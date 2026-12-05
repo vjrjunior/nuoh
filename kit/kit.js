@@ -1161,6 +1161,36 @@ export function groupHead(id, { name, look, count, open = true, urgent = null, o
     .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
 }
 
+function answerButton(id, { label = null, key, accent = false, tooltip, onClick }, t) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .h(22)
+    .px(7)
+    .gap(5)
+    .items_center()
+    .rounded(6)
+    .bg(accent ? t.accent + "1F" : t.foreground + "0F")
+    .hover((s) => s.bg(accent ? t.accent + "33" : t.foreground + "1A"))
+    .tooltip(tooltip)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick?.(cx);
+    })
+    .when(label != null, (el) => el.child(div().text_size(TEXT.md).font_medium().text_color(accent ? t.accent : t.foreground).child(label)))
+    .child(div().text_size(TEXT.sm).text_color(accent ? t.accent + "B3" : t.muted).child(key));
+}
+
+export function answerButtons(id, { onInterrupt, onApprove }, t) {
+  return h_flex()
+    .flex_none()
+    .gap(4)
+    .items_center()
+    .child(answerButton(`${id}-esc`, { key: "esc", tooltip: "Interrupt (Esc)", onClick: onInterrupt }, t))
+    .child(answerButton(`${id}-enter`, { label: "Approve", key: "Enter", accent: true, tooltip: "Approve (Enter)", onClick: onApprove }, t));
+}
+
 export const MACHINE_HEAD = 30;
 
 export function machineHead(id, { name, local = false, note = null, open = true, connect = null, warn = null, onAdd = null, onClick }, t) {

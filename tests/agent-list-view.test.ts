@@ -476,6 +476,32 @@ describe("a pin", () => {
   });
 });
 
+describe("answering an agent that needs you", () => {
+  test("hovering its row trades the chip for Interrupt and Approve, which send Esc and Enter to it", () => {
+    app.agents = [agent("b", "blocked")];
+    const view = start();
+    byKey(draw(view), "ag-b").handlers.hover?.[0]?.(true, cx);
+    const root = draw(view);
+    expect(texts(byKey(root, "ag-b"))).not.toContain("Needs you");
+    expect(texts(byKey(root, "answer-b-enter"))).toEqual(["Approve", "Enter"]);
+    const esc = makeCx();
+    click(byKey(root, "answer-b-esc"), esc);
+    click(byKey(root, "answer-b-enter"), cx);
+    expect(esc.stopped).toBe(1);
+    expect(app.runs).toEqual([
+      ["terminal.send_key", { keys: "escape", terminal: "b" }],
+      ["terminal.send_key", { keys: "enter", terminal: "b" }],
+    ]);
+  });
+
+  test("a working agent's row offers no answer", () => {
+    app.agents = [agent("w", "working")];
+    const view = start();
+    byKey(draw(view), "ag-w").handlers.hover?.[0]?.(true, cx);
+    expect(() => byKey(draw(view), "answer-w-esc")).toThrow("no element answer-w-esc");
+  });
+});
+
 test("a row's tooltip names the space, the title and the machine", () => {
   app.agents = [agent("vps/t7", "working")];
   expect(own(byKey(draw(start()), "ag-vps/t7"), "tooltip")).toEqual([["web-shop · lane status panel · vps"]]);

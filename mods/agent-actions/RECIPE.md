@@ -19,6 +19,7 @@ What a person does with an agent from its menus. Right-click a terminal that run
 
 ## How it behaves
 
+- **Answering from the menu:** a terminal whose agent reports `blocked` opens its menu with `Approve` (`check.svg`) and `Interrupt` (`x.svg`) on top, which run `terminal.send_key` with `enter` and `escape` on the right-clicked terminal, in its own keyboard mode.
 - **Opening:** the item opens the popup with the right-clicked `{ terminal, pane }`. The popup takes the keyboard: ↑ ↓ move the selection over the items that can run, wrapping, starting on the first; Enter runs it; Escape closes.
 - **The session:** the popup reads the terminal with `hc get <address> --json` and checks that Claude is in front (`claudeInFront`); its `foreground.pid` names `~/.claude/sessions/<pid>.json`, which gives the conversation's `sessionId` and the folder it started in. A transcript under `~/.claude/projects/`, in its own project first, means a message was sent.
 - **The options kept** are Move tab's: `OPTIONS` and `LOADS_CODE` in `lib/claude.js` (the model, the permission mode, `--add-dir`, `--settings`, `--mcp-config`, …), with relative paths resolved against the session's folder; the prompt the Claude started with and any other argument are left out.

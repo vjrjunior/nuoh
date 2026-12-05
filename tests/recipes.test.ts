@@ -964,9 +964,15 @@ describe("agent-actions", () => {
     );
   });
 
-  test("the items have Herdr's terminal and git-branch icons", () => {
+  test("the items have Herdr's terminal and git-branch icons, and Approve and Interrupt a check and an x", () => {
     expect(menu()).toContain(
-      'function menuIcon(command, args) {\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";\n  if (command === "agent-review") return "mods/workspace-chrome/git-branch.svg";',
+      'function menuIcon(command, args) {\n  if (command === "terminal.send_key") return args?.keys === "enter" ? "mods/workspace-chrome/check.svg" : "mods/workspace-chrome/x.svg";\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";\n  if (command === "agent-review") return "mods/workspace-chrome/git-branch.svg";',
+    );
+  });
+
+  test("a terminal whose agent needs you opens its menu with Approve and Interrupt, sent as keys", () => {
+    expect(menu()).toContain(
+      '      return [\n        ...(term?.status === "blocked" ? [["Approve", "terminal.send_key", { keys: "enter", terminal: term.address }], ["Interrupt", "terminal.send_key", { keys: "escape", terminal: term.address }]] : []),',
     );
   });
 
@@ -989,9 +995,15 @@ describe("agent-actions", () => {
       "function menuIcon(command, args) {",
       "function shortcut(name, args) {",
       '    if (it[1] === "worktree") tree();',
+      "      const inTab = panes().some((pane) => pane.pane === tg.pane);",
+      "      return [",
       "",
     ].join("\n");
-    expect(() => generate({ "mods/menu/main.js": withoutRun })).toThrow(/recipe agent-actions:/);
+    expect(() => generate({ "mods/menu/main.js": withoutRun })).toThrow(/recipe agent-actions: menu: expected 1 of "    else run/);
+    const home = tempDir();
+    makeHerdrHome(home);
+    const menuText = readFileSync(join(home, "mods/menu/main.js"), "utf8").replace("      return [\n", "      return ([\n");
+    expect(() => generate({ "mods/menu/main.js": menuText })).toThrow(/recipe agent-actions: menu: expected 1 of "      const inTab/);
   });
 });
 

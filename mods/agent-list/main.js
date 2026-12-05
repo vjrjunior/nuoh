@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, layout, layoutOptions, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme } from "herdr";
-import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot } from "../../kit/kit.js";
+import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, answerButtons, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot } from "../../kit/kit.js";
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
@@ -151,6 +151,10 @@ export default class AgentList extends View {
     );
   }
 
+  answer(agent, keys) {
+    run("terminal.send_key", { keys, terminal: agent.address });
+  }
+
   folded(agent, kids) {
     return !needsHelp(kids, this.listed) && helpersFolded(agent.address, this.folds, layoutOptions()?.helpers);
   }
@@ -189,8 +193,10 @@ export default class AgentList extends View {
     const when = doing?.at ?? this.since(agent);
     const hovered = this.hovered === agent.address;
     const machine = machineOf(agent.address);
+    const answering = hovered && agent.status === "blocked";
     const aside = [
       ...(kids.length > 0 ? [this.fold(agent, kids, t)] : []),
+      ...(answering ? [answerButtons(`answer-${agent.address}`, { onInterrupt: () => this.answer(agent, "escape"), onApprove: () => this.answer(agent, "enter") }, t)] : []),
       ...(hovered ? [this.pin(agent, t)] : agent.pinned ? [icon("pin", { size: ICON_SIZE.sm, color: t.dim })] : []),
     ];
     return agentRow(
@@ -199,7 +205,7 @@ export default class AgentList extends View {
         avatar: this.face(agent, colors, t),
         name: grouped ? title : agent.space_name || title,
         machine,
-        chip: statusChip(agent.status, t),
+        chip: answering ? null : statusChip(agent.status, t),
         aside,
         time: !hovered && when > 0 ? shortAgo(when, now) : null,
         timeColor: doing ? t[STEP_TONE[doing.tone]] : null,
