@@ -419,6 +419,26 @@ export function zoomChip(id, { count, onClick }, t) {
     });
 }
 
+export function chipButton(id, { text, tone = "neutral", size = "md", open = false, tooltip, disabled = false, onClick }, t) {
+  const color = CHIP_FILL[tone] != null ? t[tone] : t.muted;
+  const lit = CHIP_FILL[tone] != null ? color + "33" : t.foreground + "1A";
+  return chip(text, { tone, size }, t)
+    .id(id)
+    .when(open, (el) => el.bg(lit))
+    .child(icon("chevron-down", { size: ICON_SIZE.sm, color }))
+    .when(tooltip != null, (el) => el.tooltip(tooltip))
+    .when(disabled, (el) => el.opacity(0.5))
+    .when(!disabled, (el) =>
+      el
+        .hover((s) => s.bg(lit))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          onClick?.(cx);
+        }),
+    );
+}
+
 export function tag(id, { icon: iconName, label, chevron = false, bordered = false, tooltip, maxWidth, onClick }, t) {
   return h_flex()
     .id(id)
@@ -540,8 +560,16 @@ export function pill(id, { icon: iconName, label, chevron = false, spin = false,
     .when(chevron, (el) => el.child(icon("chevron-down", { size: ICON_SIZE.md, color: t.dim })));
 }
 
-export function viewCard(id, t) {
-  return v_flex().id(id).min_w(0).bg(t.surface).rounded(14).border_1().border_color(t.foreground + "12").shadow_md();
+export function viewCard(id, t, { lit = false, dim = false } = {}) {
+  return v_flex()
+    .id(id)
+    .min_w(0)
+    .bg(t.surface)
+    .rounded(14)
+    .border_1()
+    .border_color(lit ? t.accent : t.foreground + "12")
+    .shadow_md()
+    .when(dim, (el) => el.opacity(0.45));
 }
 
 
@@ -1116,6 +1144,52 @@ export function spaceCard(id, { avatar: face, name, line, action }, t) {
         .child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.unknown).child(line ?? "")),
     )
     .when(action != null, (el) => el.child(action));
+}
+
+export function confirmCard(id, { icon: iconName = "circle-alert", title, note = null, problem = null, tone = "accent", actions = [] }, t) {
+  const color = toneColor(tone, t);
+  return v_flex()
+    .id(id)
+    .flex_none()
+    .gap(8)
+    .p(12)
+    .rounded(10)
+    .bg(color + "0F")
+    .border_1()
+    .border_color(color + "59")
+    .child(
+      h_flex()
+        .gap(8)
+        .items_start()
+        .child(h_flex().h(18).flex_none().items_center().child(icon(iconName, { size: ICON_SIZE.lg, color })))
+        .child(div().flex_1().min_w(0).text_size(TEXT.xl).font_semibold().text_color(t.foreground).child(title)),
+    )
+    .when(note != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.muted).child(note)))
+    .when(problem != null, (el) => el.child(div().text_size(TEXT.base).text_color(t.blocked).child(problem)))
+    .when(actions.filter(Boolean).length > 0, (el) => el.child(h_flex().gap(6).justify_end().children(actions.filter(Boolean))));
+}
+
+export function commentRow(id, { avatar: face, who, time = null, body }, t) {
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .gap(10)
+    .items_start()
+    .child(face)
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(3)
+        .child(
+          h_flex()
+            .gap(6)
+            .items_center()
+            .child(div().min_w(0).truncate().text_size(TEXT.base).font_semibold().text_color(t.foreground).child(who))
+            .when(time != null, (el) => el.child(div().flex_none().text_size(TEXT.md).text_color(t.dim).child(time))),
+        )
+        .child(div().text_size(TEXT.xl).line_height("19px").text_color(t.foreground + "DB").child(body)),
+    );
 }
 
 export const AGENT_ROW = 54;

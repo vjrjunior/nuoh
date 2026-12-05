@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -416,7 +416,7 @@ export default class Kit extends View {
       .gap(8)
       .items_start()
       .child(
-        viewCard("kit-column", t)
+        viewCard("kit-column", t, { lit: true })
           .w(268)
           .child(columnHead({ color: t.working, label: "In progress", count: 1 }, t))
           .child(
@@ -446,8 +446,10 @@ export default class Kit extends View {
             v_flex()
               .p(20)
               .gap(14)
-              .child(row().child(chip("In progress", { tone: "working", size: "md" }, t)).child(chip("High", { size: "md", icon: "flag", iconColor: t.working }, t)))
-              .child(spaceCard("kit-space", { avatar: avatar("app", { fill: t.ansi4, letter: t.accent_foreground }, { size: 28, radius: 8 }), name: "app", line: "feat/t-14 · working", action: button("kit-space-open", { label: "Open", icon: "terminal", onClick: noop }, t) }, t)),
+              .child(row().child(chipButton("kit-chip-button", { text: "In progress", tone: "working", tooltip: "Move to another status", onClick: noop }, t)).child(chip("High", { size: "md", icon: "flag", iconColor: t.working }, t)))
+              .child(confirmCard("kit-confirm-card", { title: "Move T-14 from In progress to Review?", note: "The tracker may notify the people on this task.", actions: [button("kit-confirm-card-cancel", { label: "Cancel", size: "sm", onClick: noop }, t), button("kit-confirm-card-move", { label: "Move", variant: "primary", size: "sm", onClick: noop }, t)] }, t))
+              .child(spaceCard("kit-space", { avatar: avatar("app", { fill: t.ansi4, letter: t.accent_foreground }, { size: 28, radius: 8 }), name: "app", line: "feat/t-14 · working", action: button("kit-space-open", { label: "Open", icon: "terminal", onClick: noop }, t) }, t))
+              .child(commentRow("kit-comment", { avatar: avatar("Carla", { fill: t.ansi5, letter: t.accent_foreground }, { size: 22, radius: 6, textSize: 11 }), who: "Carla", time: "2h ago", body: "The login form works on staging now." }, t)),
           ),
       );
     const profiles = row().child(profile("kit-profile-on", { label: "Work", onClick: noop }, t)).child(profile("kit-profile-off", { off: true, onClick: noop }, t));

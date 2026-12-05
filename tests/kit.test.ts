@@ -1066,3 +1066,48 @@ describe("the two-click button", () => {
     expect(seen).toEqual([]);
   });
 });
+
+describe("the parts of a task's sheet", () => {
+  const press = () => {
+    const made = { stopped: 0, stop_propagation() {} };
+    made.stop_propagation = () => void (made.stopped += 1);
+    return made;
+  };
+
+  test("a chip button is a chip with a chevron that takes its own click, lit while its menu is open", async () => {
+    const { chipButton } = await import("../kit/kit.js");
+    const seen: string[] = [];
+    const node = chipButton("s", { text: "In progress", tone: "working", tooltip: "Move", onClick: () => seen.push("open") }, t) as Node;
+    expect(texts(node)).toEqual(["In progress"]);
+    expect(svgs(node)).toEqual(["mods/kit/icons/chevron-down.svg"]);
+    expect(own(node, "tooltip")).toEqual([["Move"]]);
+    const context = press();
+    node.handlers["down:left"]?.[0]?.({}, context);
+    click(node, context);
+    expect(seen).toEqual(["open"]);
+    expect(context.stopped).toBe(2);
+    expect(own(chipButton("o", { text: "Review", tone: "working", open: true }, t) as Node, "bg")).toEqual([["t.working1F"], ["t.working33"]]);
+    click(chipButton("d", { text: "To do", disabled: true, onClick: () => seen.push("no") }, t) as Node, press());
+    expect(seen).toEqual(["open"]);
+  });
+
+  test("a confirm card asks in its tone, with a note, a problem and its buttons", async () => {
+    const { confirmCard } = await import("../kit/kit.js");
+    const node = confirmCard("m", { title: "Move T-1?", note: "The tracker may notify the people on this task.", problem: "HTTP 500", actions: [button("ok", { label: "Move" }, t), null] }, t) as Node;
+    expect(texts(node)).toEqual(["Move T-1?", "The tracker may notify the people on this task.", "HTTP 500", "Move"]);
+    expect(own(node, "border_color")).toEqual([["t.accent59"]]);
+    expect(own(confirmCard("r", { title: "No", tone: "blocked" }, t) as Node, "bg")).toEqual([["t.blocked0F"]]);
+  });
+
+  test("a comment row shows who wrote it, when, and what", async () => {
+    const { commentRow } = await import("../kit/kit.js");
+    const node = commentRow("c", { avatar: avatar("Ana", { fill: "t.ansi4", letter: "t.foreground" }), who: "Ana", time: "2h ago", body: "Done" }, t) as Node;
+    expect(texts(node)).toEqual(["A", "Ana", "2h ago", "Done"]);
+  });
+
+  test("a view card lights as a drop target and fades when it can't take one", () => {
+    expect(own(viewCard("v", t, { lit: true }) as Node, "border_color")).toEqual([["t.accent"]]);
+    expect(own(viewCard("v", t, { dim: true }) as Node, "opacity")).toEqual([[0.45]]);
+    expect(own(viewCard("v", t) as Node, "opacity")).toEqual([]);
+  });
+});
