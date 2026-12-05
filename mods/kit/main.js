@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, spaceMark, swatch, answerButtons, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -369,7 +369,9 @@ export default class Kit extends View {
               .child(spaceMark("🚀 launch", { fill: tree, letter: t.accent_foreground }, { kind: "letter" }))
               .child(swatch("kit-swatch", { fill: tree, onClick: noop }, t))
               .child(swatch("kit-swatch-on", { fill: tree, selected: true, onClick: noop }, t))
-              .child(answerButtons("kit-answer", { onInterrupt: noop, onApprove: noop }, t)),
+              .child(answerButtons("kit-answer", { onInterrupt: noop, onApprove: noop }, t))
+              .child(keyHint({ keys: "hjkl", label: "move" }, t))
+              .child(keyHint({ keys: "y", label: "copy", tone: "accent" }, t)),
           )
           .child(folderBand("kit-folder-band", { color: t.ansi5, name: "Clients", count: 2 }, t))
           .child(folderBand("kit-folder-band-alert", { color: t.ansi5, name: "Clients", alert: { text: "1 needs you", color: t.blocked }, folded: true }, t))

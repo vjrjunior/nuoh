@@ -31,6 +31,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **Agent actions** ([recipe](mods/agent-actions/RECIPE.md)) adds `Claude session…` to a Claude's right-click menu, to copy its session or fork it, and `Review with…` to a tab's, to have another agent review the branch.
+- **Copy mode** ([recipe](mods/copy-mode/RECIPE.md)) selects and copies terminal text from the keyboard, opened with `ctrl-cmd-c` or from a terminal's menu.
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.
 - A Claude stopped by its usage limit or a provider error gets a toast that types `continue` there when the limit resets ([recipe](mods/comeback/RECIPE.md)).
 - **Workflows** ([recipe](mods/workflows/RECIPE.md)) draws and runs graphs of agent, command, condition, approval and output steps, started by hand or by a trigger.
@@ -47,6 +48,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 | `cmd-shift-o` | lists the Markdown files of the focused terminal and its repository |
 | `cmd-shift-m` | opens Move to… for the focused tab |
 | `cmd-shift-j` | goes to the next agent waiting on you, blocked ones first |
+| `ctrl-cmd-c` | opens Copy mode in the focused terminal |
 
 `apply-layout` rewrites the section on every run, taking the palette's key from whichever key `global` binds to `app.palette`; the others change in `recipes/`. `ctrl-alt-shift-escape` always goes back to Herdr's own layout.
 

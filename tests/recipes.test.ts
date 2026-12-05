@@ -168,6 +168,7 @@ describe("nuoh", () => {
       "nuoh-agent-list",
       "nuoh-canvas",
       "nuoh-comeback",
+      "nuoh-copy-mode",
       "nuoh-files",
       "nuoh-git-graph",
       "nuoh-kit",
@@ -1000,10 +1001,28 @@ describe("agent-actions", () => {
       "",
     ].join("\n");
     expect(() => generate({ "mods/menu/main.js": withoutRun })).toThrow(/recipe agent-actions: menu: expected 1 of "    else run/);
+  });
+});
+
+describe("copy mode", () => {
+  test("ctrl-cmd-c opens the layout's own copy mode at the top", () => {
+    const generated = generate();
+    expect(generated.keys["ctrl-cmd-c"]).toBe("mod.open:nuoh-copy-mode");
+    expect(meta(generated, "copy-mode").overlay).toEqual({ kind: "popup", at: "top", offset: 54, width: 600, height: 40 });
+  });
+
+  test("a terminal's menu offers Copy mode, which focuses that terminal first", () => {
+    const menu = generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+    expect(menu).toContain('        ...(term ? [["Copy mode", "copy-mode", { terminal: term.address }]] : []),');
+    expect(menu).toContain('    else if (it[1] === "copy-mode") { run("pane.focus", { terminal: it[2].terminal }); run("mod.open", { name: "nuoh-copy-mode" }); }');
+    expect(menu).toContain('command === "copy-mode" ? "files" : command === "worktree"');
+  });
+
+  test("a menu that changed fails the recipe", () => {
     const home = tempDir();
     makeHerdrHome(home);
     const menuText = readFileSync(join(home, "mods/menu/main.js"), "utf8").replace("      return [\n", "      return ([\n");
-    expect(() => generate({ "mods/menu/main.js": menuText })).toThrow(/recipe agent-actions: menu: expected 1 of "      const inTab/);
+    expect(() => generate({ "mods/menu/main.js": menuText })).toThrow(/recipe copy-mode: menu: expected 1 of "      const inTab/);
   });
 });
 
@@ -1019,7 +1038,7 @@ describe("move-tab", () => {
   });
 
   test("the menu opens the layout's own popup", () => {
-    expect(generate().mods["nuoh-menu"]?.["main.js"]).toContain('if (it[1] === "move-tab") openOverlay({ mod: "nuoh-move-tab", kind: "popup", width: 300, height: 320, props: it[2] });\n    else if (it[1] === "worktree")');
+    expect(generate().mods["nuoh-menu"]?.["main.js"]).toContain('if (it[1] === "move-tab") openOverlay({ mod: "nuoh-move-tab", kind: "popup", width: 300, height: 320, props: it[2] });\n');
   });
 
   test("floats the worker", () => {

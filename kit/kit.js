@@ -1191,6 +1191,16 @@ export function answerButtons(id, { onInterrupt, onApprove }, t) {
     .child(answerButton(`${id}-enter`, { label: "Approve", key: "Enter", accent: true, tooltip: "Approve (Enter)", onClick: onApprove }, t));
 }
 
+export function keyHint({ keys, label = "", tone = null, font = null }, t) {
+  const color = tone === "accent" ? t.accent : tone === "dim" ? t.dim : t.muted;
+  return div()
+    .flex_none()
+    .when(font != null, (el) => el.font_family(font))
+    .text_size(TEXT.md)
+    .text_color(color)
+    .child(label ? `${keys} ${label}` : keys);
+}
+
 export const MACHINE_HEAD = 30;
 
 export function machineHead(id, { name, local = false, note = null, open = true, connect = null, warn = null, onAdd = null, onClick }, t) {

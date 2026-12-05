@@ -3,6 +3,7 @@ import { canvasView } from "./canvas";
 import { nuohCards } from "./cards";
 import { nuohOptions } from "./options";
 import { comeback } from "./comeback";
+import { copyMode } from "./copy-mode";
 import { files } from "./files";
 import { nuohFrame } from "./frame";
 import { gitGraphPanel } from "./git-graph-panel";
@@ -16,7 +17,7 @@ import type { Recipe } from "./recipe";
 import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, places, spacesTree, comeback, markdown, moveTab, files, agentActions];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, places, spacesTree, comeback, markdown, moveTab, files, copyMode, agentActions];
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {
