@@ -104,8 +104,18 @@ describe("palette", () => {
     expect(generate().replacements["app.palette"]).toBe("mod.open:nuoh-palette");
   });
 
+  test("names Check for updates and Restart Herdr, before Quit Herdr", () => {
+    expect(generate().mods["nuoh-palette"]?.["main.js"]).toContain(
+      '["app.check_updates", {}, "App", "Check for updates", "update version release"],\n  ["app.restart", {}, "App", "Restart Herdr", "reload relaunch restart"],\n  ["app.quit", {}, "App", "Quit Herdr", "exit"],',
+    );
+  });
+
   test("a palette that changed fails the recipe", () => {
     expect(() => generate({ "frame/palette/main.js": "changed" })).toThrow(/recipe palette:/);
+    const home = tempDir();
+    makeHerdrHome(home);
+    const text = readFileSync(join(home, "frame/palette/main.js"), "utf8").replace('"Quit Herdr"', '"Quit"');
+    expect(() => generate({ "frame/palette/main.js": text })).toThrow(/recipe palette: palette: expected 1 of .*app\.quit/);
   });
 });
 

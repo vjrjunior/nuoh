@@ -280,3 +280,80 @@ describe("the next agent waiting", () => {
     expect(runs).toEqual([["pane.focus", { pane: "p-t2" }]]);
   });
 });
+
+describe("the Settings tile's menu", () => {
+  let overlays: Record<string, unknown>[] = [];
+  let closed: unknown[] = [];
+
+  beforeEach(() => {
+    overlays = [];
+    closed = [];
+    herdr.openOverlay = ((spec: Record<string, unknown>) => {
+      overlays.push(spec);
+      return "o1";
+    }) as never;
+    herdr.closeOverlay = ((id: unknown) => closed.push(id)) as never;
+  });
+
+  const pressRight = (root: Node) => {
+    const node = byKey(root, "rail-settings");
+    const handlers = node.handlers["down:right"] ?? [];
+    expect(handlers).toHaveLength(1);
+    for (const handler of handlers) handler({}, makeCx());
+  };
+
+  function menu() {
+    herdr.props = () => ({ role: "settings-menu", overlay: "o1" });
+    const view = new Rail();
+    view.init(null, makeCx());
+    return view;
+  }
+
+  test("a right-click opens the rail's own popup, and the click it also fires doesn't open Settings", () => {
+    const root = draw(start());
+    pressRight(root);
+    click(byKey(root, "rail-settings"));
+    expect(overlays).toEqual([{ mod: "rail", kind: "popup", width: 240, height: 100, props: { role: "settings-menu" } }]);
+    expect(runs).toEqual([]);
+    click(byKey(root, "rail-settings"));
+    expect(runs).toEqual([["app.settings", undefined]]);
+  });
+
+  test("only the Settings tile has a menu", () => {
+    const root = draw(start());
+    expect(byKey(root, "rail-search").handlers["down:right"]).toBeUndefined();
+    expect(byKey(root, "rail-workspace").handlers["down:right"]).toBeUndefined();
+  });
+
+  test("lists Settings, Check for updates and Restart Herdr, which run their commands", () => {
+    const root = draw(menu());
+    expect(svgs(root)).toEqual(["mods/kit/icons/settings.svg", "mods/kit/icons/refresh-cw.svg", "mods/kit/icons/rotate-cw.svg"]);
+    click(byKey(root, "rail-menu-check"));
+    click(byKey(root, "rail-menu-restart"));
+    expect(runs).toEqual([
+      ["app.check_updates", {}],
+      ["app.restart", {}],
+    ]);
+    expect(closed).toEqual(["o1", "o1"]);
+  });
+
+  test("with an update waiting it offers to restart into it", () => {
+    herdr.updates = () => ({ app: { version: "0.1.18", ready: "0.1.19", updates: true }, core: { ready: null } });
+    click(byKey(draw(menu()), "rail-menu-update"));
+    expect(runs).toEqual([["app.update", {}]]);
+  });
+
+  test("the arrows move the selection and Enter runs it", () => {
+    const view = menu();
+    const press = (key: string) => (calls(draw(view), "on_key_down")[0] as (event: unknown, cx: unknown) => void)({ key }, makeCx());
+    press("up");
+    press("enter");
+    expect(runs).toEqual([["app.restart", {}]]);
+  });
+
+  test("the popup copy waits for no command", async () => {
+    menu();
+    await flush();
+    expect(commands).toEqual([]);
+  });
+});

@@ -27,6 +27,18 @@ export function updateReady(info) {
   return typeof ready === "string" && ready !== "" ? ready : null;
 }
 
+export const RIGHT_CLICK_MS = 600;
+
+export function settingsItems(ready) {
+  return [
+    { id: "settings", icon: "settings", label: "Settings", command: "app.settings", args: {} },
+    ready
+      ? { id: "update", icon: "refresh-cw", label: `Restart to update to ${ready}`, command: "app.update", args: {} }
+      : { id: "check", icon: "refresh-cw", label: "Check for updates", command: "app.check_updates", args: {} },
+    { id: "restart", icon: "rotate-cw", label: "Restart Herdr", command: "app.restart", args: {} },
+  ];
+}
+
 export function settingsLabel(ready) {
   return ready ? `Settings · Update ${ready} ready` : "Settings";
 }

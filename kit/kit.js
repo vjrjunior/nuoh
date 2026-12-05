@@ -1440,7 +1440,7 @@ export function folderBand(id, { color, name, count = null, alert = null, folded
     .child(icon(folded ? "chevron-right" : "chevron-down", { size: ICON_SIZE.md, color: t.unknown }));
 }
 
-export function railTile(id, { icon: iconName, tooltip, selected = false, badge = null, onClick }, t) {
+export function railTile(id, { icon: iconName, tooltip, selected = false, badge = null, onClick, onMenu }, t) {
   return div()
     .id(id)
     .relative()
@@ -1455,6 +1455,7 @@ export function railTile(id, { icon: iconName, tooltip, selected = false, badge 
     .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + ROW_HOVER).text_color(t.foreground)))
     .when(tooltip != null, (el) => el.tooltip(tooltip))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .when(onMenu != null, (el) => el.on_mouse_down("right", (_e, cx) => onMenu(cx)))
     .on_click((_e, cx) => onClick?.(cx))
     .child(icon(iconName, { size: 19 }))
     .when(badge != null, (el) => el.child(statusDot(badge, { size: 13 }).absolute().left(24).top(5).border(2).border_color(t.surface)));

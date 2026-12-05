@@ -22,7 +22,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 
 ## What you get
 
-- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, Canvas, an extra's views and Settings, with a dot for the most urgent agent.
+- **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, Canvas, an extra's views and Settings, with a dot for the most urgent agent; a right-click on Settings restarts Herdr or checks for updates.
 - **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the window buttons, the sidebar's fold, the shown space and branch, the tabs, the panel buttons and the space's machine.
 - **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.

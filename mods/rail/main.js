@@ -1,17 +1,27 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, updates, window } from "herdr";
-import { railTile } from "../../kit/kit.js";
+import { agents, closeOverlay, focused, keys, layout, nextCommand, notify, openOverlay, panes, props, run, theme, updates, window } from "herdr";
+import { MENU_ITEM, menuItem, railTile } from "../../kit/kit.js";
 import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js";
-import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
+import { RIGHT_CLICK_MS, VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsItems, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
 const INSET = 7;
 const NOBODY = { title: "Nobody is waiting", level: "info", timeout: 2000 };
+const MENU = { width: 240, pad: 5 };
+const menuHeight = (count) => MENU.pad * 2 + count * MENU_ITEM;
 
 export default class Rail extends View {
-  init(_given, cx) {
+  init(given, cx) {
+    const start = { ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) };
+    if (start.role === "settings-menu") {
+      this.menu = { overlay: start.overlay, items: settingsItems(updateReady(updates())), at: 0 };
+      this.handle = cx.focus_handle();
+      this.handle.focus();
+      return;
+    }
     this.last = null;
+    this.rightAt = 0;
     this.changed = loadChanged();
     cx.spawn(async () => {
       for (;;) {
@@ -52,12 +62,52 @@ export default class Rail extends View {
     if (next.back) run("layout.select", { stack: VIEWS, child: WORKSPACE });
   }
 
-  tile(id, { glyph, label, selected = false, badge = null, onClick }, t) {
-    return railTile(`rail-${id}`, { icon: glyph, tooltip: label, selected, badge: badge == null ? null : t[badge], onClick: () => onClick() }, t);
+  tile(id, { glyph, label, selected = false, badge = null, onClick, onMenu }, t) {
+    return railTile(`rail-${id}`, { icon: glyph, tooltip: label, selected, badge: badge == null ? null : t[badge], onClick: () => onClick(), onMenu }, t);
+  }
+
+  settingsMenu() {
+    this.rightAt = Date.now();
+    const count = settingsItems(updateReady(updates())).length;
+    openOverlay({ mod: "rail", kind: "popup", width: MENU.width, height: menuHeight(count), props: { role: "settings-menu" } });
+  }
+
+  openSettings(ready) {
+    const right = Date.now() - this.rightAt < RIGHT_CLICK_MS;
+    this.rightAt = 0;
+    if (right) return;
+    if (ready) run("app.settings", { section: "updates" });
+    else run("app.settings");
+  }
+
+  pick(item) {
+    closeOverlay(this.menu.overlay);
+    run(item.command, item.args);
+  }
+
+  renderMenu(t) {
+    const { items } = this.menu;
+    return v_flex()
+      .id("rail-settings-menu")
+      .size_full()
+      .p(MENU.pad)
+      .bg(t.popover)
+      .text_color(t.foreground)
+      .track_focus(this.handle)
+      .on_key_down((event, cx) => {
+        const count = items.length;
+        if (event.key === "escape") return closeOverlay(this.menu.overlay);
+        if (event.key === "enter") return this.pick(items[this.menu.at]);
+        if (event.key === "down") this.menu.at = (this.menu.at + 1) % count;
+        else if (event.key === "up") this.menu.at = (this.menu.at + count - 1) % count;
+        cx.notify();
+      })
+      .children(items.map((item, index) => menuItem(`rail-menu-${item.id}`, { icon: item.icon, label: item.label, selected: index === this.menu.at, onClick: () => this.pick(item) }, t)));
   }
 
   render() {
     const t = theme();
+    if (this.menu) return this.renderMenu(t);
     const views = viewsOf(props());
     const shown = shownView(layout(), views);
     this.follow(shown);
@@ -100,7 +150,8 @@ export default class Rail extends View {
             glyph: "settings",
             label: hint(settingsLabel(ready), keyFor(bindings, ["app.settings"]), platform),
             badge: ready ? "accent" : null,
-            onClick: () => (ready ? run("app.settings", { section: "updates" }) : run("app.settings")),
+            onClick: () => this.openSettings(ready),
+            onMenu: () => this.settingsMenu(),
           },
           t,
         ),

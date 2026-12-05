@@ -118,6 +118,7 @@ export default class Tabs extends View {
       ["mod.open", { name: "picker" }, "Tab", "Go to space or tab…", "switch"],
       ["app.settings", {}, "App", "Settings", "preferences"],
       ["app.help", {}, "App", "Keys", "keybindings"],
+      ["app.quit", {}, "App", "Quit Herdr", "exit"],
     ];
     const hidden = new Set([
       "app.palette", "app.hide", "app.show_all",
