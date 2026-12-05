@@ -31,7 +31,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **New worktree** links the main checkout's `node_modules` and the folders its `.worktreelinks` lists into the new checkout, and Remove worktree takes the links away first ([recipe](RECIPE.md)).
-- **Agent actions** ([recipe](mods/agent-actions/RECIPE.md)) adds `Claude session…` to a Claude's right-click menu, to copy its session or fork it, and `Review with…` to a tab's, to have another agent review the branch.
+- **Agent actions** ([recipe](mods/agent-actions/RECIPE.md)) adds `Claude session…` to a Claude's right-click menu and `Codex session…` to a Codex's, to copy its session or fork it, and `Review with…` to a tab's, to have another agent review the branch.
 - **Copy mode** ([recipe](mods/copy-mode/RECIPE.md)) selects and copies terminal text from the keyboard, opened with `ctrl-cmd-c` or from a terminal's menu.
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.
 - A Claude stopped by its usage limit or a provider error gets a toast that types `continue` there when the limit resets ([recipe](mods/comeback/RECIPE.md)).

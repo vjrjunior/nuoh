@@ -9,6 +9,7 @@ export default class AgentActions extends View {
     const own = { ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) };
     if (checking()) return;
     if (own.action === "session") this.popup = new SessionPopup(own, appIo(), cx);
+    else if (own.action === "codex") this.popup = new SessionPopup(own, appIo(), cx, "codex");
     else if (own.action === "review") this.popup = new ReviewPopup(own, appIo(), cx);
   }
 

@@ -303,3 +303,73 @@ describe("Review with…", () => {
     expect(ran).toEqual([]);
   });
 });
+
+describe("Codex session…", () => {
+  const CODEX_ID = "01a10e88-8ea7-7be3-9f24-790580c68eb4";
+  const ROLLOUT = "/Users/me/.codex/sessions/2026/12/05/rollout-2026-12-05T10-00-00-01a10e88-8ea7-7be3-9f24-790580c68eb4.jsonl";
+  let lsofOut: string | Error;
+  let execs: string[][];
+
+  beforeEach(() => {
+    given = { action: "codex", terminal: "t8", pane: "p1", overlay: "o4" };
+    info = { address: "t8", pid: 100, cwd: CWD, foreground: { pid: 300, cwd: CWD, argv: ["codex", "--no-daemon", "-m", "gpt-5"] }, labels: { "herdr.space": "s9" } };
+    lsofOut = `p300\nfcwd\nn${CWD}\nf31w\nn${ROLLOUT}\n`;
+    execs = [];
+    herdr.exec = (async (command: string, args: string[]) => {
+      execs.push([command, ...args]);
+      const ok = (stdout: string) => ({ code: 0, stdout, stderr: "" });
+      if (command === "hc") return info ? ok(JSON.stringify(info)) : { code: 1, stdout: "", stderr: "no such terminal" };
+      if (command === "ps" && args[0] === "-E") return ok("codex PATH=/usr/bin TERM=xterm\n");
+      if (command === "ps" && args[0] === "-A") return ok("  300 100\n");
+      if (command === "ps") return ok("   02:10\n");
+      if (command === "lsof") {
+        if (lsofOut instanceof Error) throw lsofOut;
+        return ok(lsofOut);
+      }
+      if (command === "head") return ok(`${JSON.stringify({ type: "session_meta", payload: { id: CODEX_ID, session_id: CODEX_ID, cwd: CWD, source: "cli" } })}\n`);
+      if (command === "find") return ok("");
+      return { code: 1, stdout: "", stderr: "" };
+    }) as never;
+  });
+
+  test("reads the rollout the Codex holds open and lists its three items", async () => {
+    const root = (await open()).draw();
+    expect(texts(root)).toEqual(["CODEX SESSION", "Copy session ID", CODEX_ID, "Copy resume command", `codex resume ${CODEX_ID.slice(0, 26)}…`, "Fork into new tab", "In /w/app"]);
+    expect(execs.find((call) => call[0] === "lsof")).toEqual(["lsof", "-w", "-Fn", "-p", "300"]);
+    expect(execs.find((call) => call[0] === "head")).toEqual(["head", "-n", "1", ROLLOUT]);
+  });
+
+  test("Copy resume command copies the cd and codex resume without the shared daemon", async () => {
+    const { draw, cx } = await open();
+    click(byKey(draw(), "session-copy-resume"), cx);
+    expect(cx.clipboard).toEqual([`cd /w/app && codex resume --no-daemon -m gpt-5 ${CODEX_ID}`]);
+    expect(notes[0]).toMatchObject({ title: "Copied" });
+    expect(closed).toEqual(["o4"]);
+  });
+
+  test("Fork into new tab opens codex fork in the pane's space and the terminal's folder", async () => {
+    const { draw, cx } = await open();
+    click(byKey(draw(), "session-fork"), cx);
+    expect(ran).toEqual([["tab.new", { space: "s2", folder: CWD, argv: ["codex", "fork", "--no-daemon", "-m", "gpt-5", CODEX_ID] }]]);
+  });
+
+  test("a Codex with nothing open and nothing written says to send it a message first", async () => {
+    lsofOut = `p300\nfcwd\nn${CWD}\n`;
+    expect(texts((await open()).draw())).toEqual(["CODEX SESSION", "This Codex has no session yet. Send it a message first."]);
+    expect(execs.find((call) => call[0] === "find")?.slice(1)).toEqual([`${home}/.codex/sessions`, "-type", "f", "-name", "rollout-*.jsonl", "-mmin", "-4"]);
+  });
+
+  test("without lsof and without a rollout to go by, it says it can't tell", async () => {
+    lsofOut = new Error("lsof: not found");
+    expect(texts((await open()).draw())).toEqual(["CODEX SESSION", "Couldn't tell which session this Codex is on."]);
+  });
+
+  test("a Codex that left the terminal, or runs on another machine, says so", async () => {
+    info = { address: "t8", pid: 100, foreground: { pid: 100, argv: ["-zsh"] } };
+    expect(texts((await open()).draw())).toEqual(["CODEX SESSION", "Codex isn't running in this terminal anymore."]);
+    given = { ...given, terminal: "vps/t8" };
+    execs = [];
+    expect(texts((await open()).draw())).toEqual(["CODEX SESSION", "Codex on another machine isn't supported yet."]);
+    expect(execs).toEqual([]);
+  });
+});

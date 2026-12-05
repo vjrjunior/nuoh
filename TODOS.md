@@ -66,20 +66,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Agents
-
-### Fork a Codex session from the terminal menu
-
-**What:** A `Codex session…` item for a terminal running Codex, with `Copy session ID`, `Copy resume command` (`codex resume <id>`) and `Fork into new tab` (`codex fork <id>`), in `mods/agent-actions/` beside `Claude session…`.
-
-**Why:** `Claude session…` covers Claude Code only, and Codex has the same commands.
-
-**Context:** Codex keeps its sessions under `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-*-<id>.jsonl`, with no file per process as Claude has, so the session is the newest rollout whose `cwd` is the terminal's folder. The menu patch in `recipes/agent-actions.ts` shows the item by `program.key`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## nuoh frame
 
 ### Inset nuoh's terminal well

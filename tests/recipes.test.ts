@@ -990,10 +990,11 @@ describe("files", () => {
 describe("agent-actions", () => {
   const menu = () => generate().mods["nuoh-menu"]?.["main.js"] ?? "";
 
-  test("puts Claude session… on a Claude's menu, after Open Markdown… and before Close pane", () => {
+  test("puts Claude session… on a Claude's menu and Codex session… on a Codex's, after Open Markdown… and before Close pane", () => {
     expect(menu()).toContain(
       '        ...(term ? [["Open Markdown…", "markdown-picker", { terminal: term.address, pane: tg.pane }]] : []),\n' +
         '        ...(term?.program?.key === "claude" && !term.address.includes("/") ? [["Claude session…", "agent-session", { terminal: term.address, pane: tg.pane }]] : []),\n' +
+        '        ...(term?.program?.key === "codex" && !term.address.includes("/") ? [["Codex session…", "agent-codex", { terminal: term.address, pane: tg.pane }]] : []),\n' +
         '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
     );
   });
@@ -1007,6 +1008,7 @@ describe("agent-actions", () => {
   test("each item opens the layout's own popup with its action", () => {
     expect(menu()).toContain(
       '    else if (it[1] === "agent-session") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 184, props: { ...it[2], action: "session" } });\n' +
+        '    else if (it[1] === "agent-codex") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 184, props: { ...it[2], action: "codex" } });\n' +
         '    else if (it[1] === "agent-review") openOverlay({ mod: "nuoh-agent-actions", kind: "popup", width: 300, height: 320, props: { ...it[2], action: "review" } });\n' +
         "    else run(it[1], it[2]);",
     );
@@ -1014,7 +1016,7 @@ describe("agent-actions", () => {
 
   test("the items have Herdr's terminal and git-branch icons, and Approve and Interrupt a check and an x", () => {
     expect(menu()).toContain(
-      'function menuIcon(command, args) {\n  if (command === "terminal.send_key") return args?.keys === "enter" ? "mods/workspace-chrome/check.svg" : "mods/workspace-chrome/x.svg";\n  if (command === "agent-session") return "mods/workspace-chrome/terminal.svg";\n  if (command === "agent-review") return "mods/workspace-chrome/git-branch.svg";',
+      'function menuIcon(command, args) {\n  if (command === "terminal.send_key") return args?.keys === "enter" ? "mods/workspace-chrome/check.svg" : "mods/workspace-chrome/x.svg";\n  if (command === "agent-session" || command === "agent-codex") return "mods/workspace-chrome/terminal.svg";\n  if (command === "agent-review") return "mods/workspace-chrome/git-branch.svg";',
     );
   });
 
@@ -1026,7 +1028,7 @@ describe("agent-actions", () => {
 
   test("the popup takes the kit and the Claude helpers", () => {
     const files = Object.keys(generate().mods["nuoh-agent-actions"] ?? {}).sort();
-    expect(files).toEqual(["claude.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "review.js", "session.js"]);
+    expect(files).toEqual(["claude.js", "environ.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "review.js", "session.js"]);
   });
 
   test("a menu that changed fails the recipe", () => {

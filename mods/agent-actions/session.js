@@ -3,7 +3,7 @@ import { v_flex } from "gpui-base";
 import { closeOverlay, notify, panes, run, spaces, theme } from "herdr";
 import { TEXT, heading, menuItem } from "../../kit/kit.js";
 import { claudeInFront } from "../../lib/claude.js";
-import { NOTES, firstEnabled, keepArgs, nextEnabled, sessionItems, spaceOf } from "./logic.js";
+import { CODEX_NOTES, NOTES, codexInFront, codexItems, firstEnabled, keepArgs, nextEnabled, readCodex, sessionItems, spaceOf } from "./logic.js";
 
 const COPIED_MS = 2000;
 
@@ -12,13 +12,15 @@ function message(text, t) {
 }
 
 export class SessionPopup {
-  constructor(given, io, cx) {
+  constructor(given, io, cx, agent = "claude") {
     this.io = io;
+    this.agent = agent;
+    this.notes = agent === "codex" ? CODEX_NOTES : NOTES;
     this.overlay = given.overlay ?? null;
     this.terminal = typeof given.terminal === "string" ? given.terminal : null;
     this.pane = typeof given.pane === "string" ? given.pane : null;
     this.items = null;
-    this.note = NOTES.loading;
+    this.note = this.notes.loading;
     this.at = 0;
     this.done = false;
     this.handle = cx.focus_handle();
@@ -31,10 +33,11 @@ export class SessionPopup {
 
   async load() {
     if (!this.terminal || this.terminal.includes("/")) {
-      this.note = this.terminal ? NOTES.remote : NOTES.gone;
+      this.note = this.terminal ? this.notes.remote : this.notes.gone;
       return;
     }
     const info = await this.io.get(this.terminal);
+    if (this.agent === "codex") return this.loadCodex(info);
     if (!info || !claudeInFront(info)) {
       this.note = NOTES.gone;
       return;
@@ -49,6 +52,23 @@ export class SessionPopup {
     this.labels = info.labels ?? {};
     this.found = { ...found, config, sent, args: keepArgs(info.foreground.argv, found.cwd) };
     this.items = sessionItems(this.found, this.io.home());
+    this.at = firstEnabled(this.items);
+    this.note = null;
+  }
+
+  async loadCodex(info) {
+    if (!info || !codexInFront(info)) {
+      this.note = CODEX_NOTES.gone;
+      return;
+    }
+    const found = await readCodex(this.io, info, this.io.home());
+    if (found.note) {
+      this.note = found.note;
+      return;
+    }
+    this.labels = info.labels ?? {};
+    this.found = found;
+    this.items = codexItems(found, this.io.home());
     this.at = firstEnabled(this.items);
     this.note = null;
   }
@@ -93,7 +113,7 @@ export class SessionPopup {
       .gap(2)
       .bg(t.popover)
       .text_size(TEXT.lg)
-      .child(heading("Claude session", t).px(8).pt(4).pb(2));
+      .child(heading(this.agent === "codex" ? "Codex session" : "Claude session", t).px(8).pt(4).pb(2));
     if (!this.items) return root.child(message(this.note, t));
     return root.children(
       this.items.map((item, index) =>

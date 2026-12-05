@@ -21,6 +21,7 @@ import {
   transcriptFile,
   withConfig,
 } from "../lib/claude.js";
+import { envRead, ownFolder, readEnv, valueInArgv, valueInEnv, varFolder, withVar } from "../lib/environ.js";
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { connectSteps, isRebuilt, loginCommand, machineGroups, parseMachines, stopsOnLogout } from "../lib/machines.js";
@@ -208,6 +209,43 @@ describe("where a session's files are", () => {
     expect(await findTranscript(files(["/h/.claude-work/projects/-b/s1.jsonl"]), "/h/.claude-work", "s1", "/w/app")).toBe("/h/.claude-work/projects/-b/s1.jsonl");
     const failing = { exists: async () => false, readdir: async () => Promise.reject(new Error("no folder")) };
     await expect(findTranscript(failing, "/h/.claude", "s1")).rejects.toThrow("no folder");
+  });
+});
+
+describe("a variable in a process's environment", () => {
+  test("any variable is read by name from ps, from environ and from an argv", () => {
+    expect(valueInEnv("codex PATH=/usr/bin CODEX_HOME=/Users/me/Codex Work TERM=x", "CODEX_HOME")).toBe("/Users/me/Codex Work");
+    expect(valueInEnv("PATH=/usr/bin\0CODEX_HOME=/c\0", "CODEX_HOME")).toBe("/c");
+    expect(valueInEnv("codex PATH=/usr/bin", "CODEX_HOME")).toBeNull();
+    expect(valueInArgv(["env", "CODEX_HOME=/c", "codex"], "CODEX_HOME")).toBe("/c");
+    expect(valueInArgv(["sh", "-c", "CODEX_HOME=/c codex"], "CODEX_HOME")).toBe("/c");
+  });
+
+  test("an environment counts as read only when it shows PATH", () => {
+    expect(envRead("codex PATH=/usr/bin")).toBe(true);
+    expect(envRead("PATH=/usr/bin\0")).toBe(true);
+    expect(envRead("codex --model x")).toBe(false);
+    expect(envRead(null)).toBe(false);
+  });
+
+  test("a folder of its own is absolute and isn't the standard one", () => {
+    expect(ownFolder("~/.codex-work", "/Users/me", "/Users/me/.codex")).toBe("/Users/me/.codex-work");
+    expect(ownFolder("/Users/me/.codex/", "/Users/me", "/Users/me/.codex")).toBeNull();
+    expect(varFolder({ env: "codex PATH=/usr/bin", argv: ["env", "CODEX_HOME=/c", "codex"], name: "CODEX_HOME", home: "/Users/me", standard: "/Users/me/.codex" })).toBeNull();
+    expect(varFolder({ env: null, argv: ["env", "CODEX_HOME=/c", "codex"], name: "CODEX_HOME", home: "/Users/me", standard: "/Users/me/.codex" })).toBe("/c");
+  });
+
+  test("the environment is read from Linux's environ, else from ps, and not for a pid it doesn't have", async () => {
+    const io = { read: async () => Promise.reject(new Error("no /proc")), exec: async () => ({ code: 0, stdout: "x PATH=/usr/bin", stderr: "" }) };
+    expect(await readEnv(io, 42)).toBe("x PATH=/usr/bin");
+    expect(await readEnv({ ...io, read: async () => "PATH=/bin\0" }, 42)).toBe("PATH=/bin\0");
+    expect(await readEnv({ ...io, exec: async () => ({ code: 1, stdout: "", stderr: "" }) }, 42)).toBeNull();
+    expect(await readEnv(io, null)).toBeNull();
+  });
+
+  test("a program started with it gets it through env only when there is one", () => {
+    expect(withVar(["codex", "fork"], "CODEX_HOME", "/c d")).toEqual(["env", "CODEX_HOME=/c d", "codex", "fork"]);
+    expect(withVar(["codex"], "CODEX_HOME", null)).toEqual(["codex"]);
   });
 });
 
