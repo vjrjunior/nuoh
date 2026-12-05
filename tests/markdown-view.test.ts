@@ -1216,3 +1216,85 @@ describe("a review waiting on the file", () => {
     expect(watches.map((watch) => watch.dir)).toEqual([DIR]);
   });
 });
+
+describe("a file on another machine", () => {
+  const REMOTE = "/home/me/app/NOTES.md";
+  let asked: [string, unknown][];
+
+  beforeEach(() => {
+    asked = [];
+    files[REMOTE] = "# Remote notes\n\nThere";
+    files["/home/me/app/PLAN.md"] = "# Remote plan";
+    herdr.readTextFile = ((path: string, options?: unknown) => {
+      asked.push([path, options]);
+      return Promise.resolve(path in files ? files[path] : null);
+    }) as never;
+  });
+
+  afterEach(() => {
+    delete herdr.window;
+  });
+
+  test("it is read on that machine, with the machine before its folder, and nothing is watched here", async () => {
+    const { view } = await open({ file: REMOTE, on: "vps" });
+    expect(asked).toEqual([[REMOTE, { on: "vps" }]]);
+    const shown = texts(view.render());
+    expect(shown).toContain("# Remote notes\n\nThere");
+    expect(shown).toContain("vps:/home/me/app");
+    expect(watches.map((watch) => watch.dir)).toEqual([]);
+  });
+
+  test("it is read again every 10 seconds while the window is active", async () => {
+    const { view, cx } = await open({ file: REMOTE, on: "vps" });
+    files[REMOTE] = "# Changed there";
+    herdr.window = (() => ({ active: false })) as never;
+    for (const tick of cx.ticks) tick(cx);
+    await flush();
+    expect(asked).toHaveLength(1);
+    herdr.window = (() => ({ active: true })) as never;
+    for (const tick of cx.ticks) tick(cx);
+    await flush();
+    expect(texts(view.render())).toContain("# Changed there");
+  });
+
+  test("a local file is never polled, and is read without a machine", async () => {
+    const { cx } = await open();
+    for (const tick of cx.ticks) tick(cx);
+    await flush();
+    expect(asked).toEqual([[FILE, undefined]]);
+  });
+
+  test("it can't be edited, saved or opened in an app here", async () => {
+    const { view, cx } = await open({ file: REMOTE, on: "vps" });
+    expect(find(view.render(), (item) => item.key === "md-editor")).toBeNull();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    expect((view.source as FakeEditor).options).toMatchObject({ readonly: true, value: "# Remote notes\n\nThere" });
+    expect(find(view.render(), (item) => item.key === "md-save")).toBeNull();
+  });
+
+  test("a link to another Markdown file reads it on the same machine, and Back returns there", async () => {
+    files[REMOTE] = "# Remote notes\n\n[plan](PLAN.md)";
+    const { view, cx } = await open({ file: REMOTE, on: "vps" });
+    linkHandler(view)("PLAN.md", cx);
+    await flush();
+    expect(asked.at(-1)).toEqual(["/home/me/app/PLAN.md", { on: "vps" }]);
+    expect(view.history).toEqual([{ file: REMOTE, on: "vps" }]);
+    click(byKey(view.render(), "md-back"), cx);
+    await flush();
+    expect(asked.at(-1)).toEqual([REMOTE, { on: "vps" }]);
+    expect(view.on).toBe("vps");
+  });
+
+  test("the same path asked on another machine opens there, and Back comes home", async () => {
+    const { view, cx } = await open();
+    sharedState["markdown.request"] = { file: FILE, on: "vps", tab: "t1", at: "r1" };
+    commands.shift()?.("show");
+    await flush();
+    expect(asked.at(-1)).toEqual([FILE, { on: "vps" }]);
+    expect(view.history).toEqual([FILE]);
+    click(byKey(view.render(), "md-back"), cx);
+    await flush();
+    expect(asked.at(-1)).toEqual([FILE, undefined]);
+    expect(view.on).toBeNull();
+  });
+});

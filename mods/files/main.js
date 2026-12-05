@@ -1,6 +1,6 @@
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, settings, shared, spaces, theme, watchFolder } from "herdr";
+import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, settings, shared, spaces, theme, watchFolder, window } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, segment, segmentGroup } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
@@ -14,11 +14,13 @@ import {
   LIST,
   MATCHES,
   PER_FILE,
+  REFRESH_MS,
   SEARCH,
   TOTAL,
   canDrop,
   changedRows,
   clampEntries,
+  finished,
   hitRows,
   isIgnored,
   join,
@@ -28,10 +30,12 @@ import {
   lineRange,
   matches,
   movedPath,
+  nextPoll,
   parseAllFiles,
-  parseEntries,
   parseGitState,
+  parseListing,
   parseSearch,
+  placeKey,
   previewText,
   relativeTo,
   snippet,
@@ -41,7 +45,6 @@ import {
 import { FileMenu, itemsFor, MENU_WIDTH, menuHeight } from "./menu.js";
 import { NameDialog } from "./name.js";
 
-const REFRESH_MS = 10000;
 const INDENT = 14;
 const CHANGED_KEY = "files.changed";
 const MODE_KEY = "files.mode";
@@ -55,6 +58,10 @@ const DROP_ALPHA = "2E";
 const TREE_KEYS = new Set(["up", "down", "pageup", "pagedown", "home", "end", "enter", "right", "left"]);
 
 export function locate(now, list, active) {
+  if (now && now.pane === null && now.terminal) {
+    const cut = now.terminal.indexOf("/");
+    return { cwd: now.cwd ?? null, machine: cut > 0 ? now.terminal.slice(0, cut) : null, pane: null };
+  }
   let pane = now?.pane ? list.find((candidate) => candidate.pane === now.pane) : null;
   if (!pane?.cwd) pane = list.find((candidate) => candidate.tab === now?.tab && candidate.cwd) ?? pane;
   return { cwd: pane?.cwd ?? now?.cwd ?? active?.folder ?? null, machine: active?.machine ?? null, pane: pane?.pane ?? null };
@@ -92,7 +99,13 @@ export default class Files extends View {
       return;
     }
     this.cwd = undefined;
+    this.cwdOn = null;
     this.root = null;
+    this.on = null;
+    this.place = placeKey(null, null);
+    this.failed = false;
+    this.pollAt = 0;
+    this.windowActive = true;
     this.tops = new Map();
     this.saved = new Map();
     this.entries = new Map();
@@ -142,7 +155,7 @@ export default class Files extends View {
       cx.notify();
     });
     if (checking()) return;
-    cx.timer.every(REFRESH_MS, (cx) => this.reload(cx));
+    cx.timer.every(REFRESH_MS, (cx) => this.tick(cx));
     cx.spawn(async (cx) => this.listen(cx));
   }
 
@@ -164,28 +177,38 @@ export default class Files extends View {
   follow(cx) {
     const where = locate(focused(), panes(), spaces().find((space) => space.active));
     this.pane = where.pane;
-    this.machine = where.machine;
-    if (where.machine || where.cwd === this.cwd) return;
+    const on = where.machine ?? null;
+    if (where.cwd === this.cwd && on === this.cwdOn) return;
     this.cwd = where.cwd;
-    if (!where.cwd) return this.switchTo(null, cx);
-    const known = this.tops.get(where.cwd);
-    if (known !== undefined) return this.switchTo(known, cx);
+    this.cwdOn = on;
+    if (!where.cwd) return this.switchTo(null, on, cx);
+    const asked = placeKey(on, where.cwd);
+    const known = this.tops.get(asked);
+    if (known !== undefined) return this.switchTo(known, on, cx);
     const cwd = where.cwd;
     cx.spawn(async (cx) => {
-      const result = await exec("git", ["rev-parse", "--show-toplevel"], { cwd }).catch(() => null);
+      const result = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
       const top = result?.code === 0 ? result.stdout.trim() || cwd : cwd;
-      this.tops.set(cwd, top);
-      if (this.cwd === cwd) this.switchTo(top, cx);
+      this.tops.set(asked, top);
+      if (this.cwd !== cwd || this.cwdOn !== on) return;
+      this.switchTo(top, on, cx);
+      cx.notify();
     });
   }
 
-  switchTo(root, cx) {
-    if (root === this.root) return;
-    if (this.root) this.saved.set(this.root, { open: this.open });
+  switchTo(root, on, cx) {
+    const place = placeKey(on, root);
+    if (place === this.place) return;
+    if (this.root) this.saved.set(this.place, { open: this.open });
     this.closePreview();
     this.root = root;
+    this.on = on;
+    this.place = place;
+    this.failed = false;
+    this.pollAt = 0;
+    this.endDrag(null);
     this.entries = new Map();
-    this.open = new Set(this.saved.get(root)?.open ?? []);
+    this.open = new Set(this.saved.get(place)?.open ?? []);
     this.git = null;
     this.all = null;
     this.limited = false;
@@ -194,14 +217,13 @@ export default class Files extends View {
     this.reload(cx);
     if (this.query) this.loadAll(cx);
     if (this.query.trim() && this.mode === "text") this.search(cx);
-    cx.notify();
   }
 
   watch(root, cx) {
     this.watching?.cancel();
     this.watching = null;
     const mine = ++this.watches;
-    if (!root) return;
+    if (!root || this.on) return;
     cx.spawn(async (cx) => {
       for (;;) {
         try {
@@ -217,10 +239,17 @@ export default class Files extends View {
     });
   }
 
+  tick(cx) {
+    if (!this.on) return this.reload(cx);
+    if (window()?.active === false || Date.now() < this.pollAt) return;
+    this.reload(cx);
+  }
+
   reload(cx) {
-    const root = this.root;
+    const { root, on } = this;
     if (!root) return;
     const ticket = ++this.reads;
+    const started = Date.now();
     this.loading = true;
     cx.spawn(async (cx) => {
       const entries = new Map();
@@ -228,7 +257,7 @@ export default class Files extends View {
       let used = 0;
       for (const folder of ["", ...[...this.open].sort()]) {
         if (folder && !entries.has(folderOf(folder))) continue;
-        const listed = await this.list(root, folder);
+        const listed = await this.list(root, folder, on);
         if (ticket !== this.reads) return;
         if (!listed) continue;
         const { kept, limited: cut } = clampEntries(listed, used);
@@ -236,31 +265,33 @@ export default class Files extends View {
         limited ||= cut;
         entries.set(folder, kept);
       }
-      const state = await exec("sh", ["-c", GIT_STATE], { cwd: root }).catch(() => null);
+      const state = await exec("sh", ["-c", GIT_STATE], { cwd: root, on }).catch(() => null);
       if (ticket !== this.reads) return;
       this.entries = entries;
       this.limited = limited;
-      this.git = state?.code === 0 ? parseGitState(state.stdout) : null;
+      this.failed = !entries.has("");
+      this.git = state?.code === 0 && finished(state.stdout) ? parseGitState(state.stdout) : null;
       if (this.git && this.git.top !== root) this.git = null;
       this.loading = false;
+      if (on) this.pollAt = nextPoll(Date.now(), Date.now() - started);
       this.showMade();
       cx.notify();
     });
   }
 
-  async list(root, folder) {
-    const result = await exec("sh", ["-c", LIST, "sh", join(root, folder)]).catch(() => null);
-    return result?.code === 0 ? parseEntries(result.stdout) : null;
+  async list(root, folder, on = this.on) {
+    const result = await exec("sh", ["-c", LIST, "sh", join(root, folder)], { on }).catch(() => null);
+    return result?.code === 0 ? parseListing(result.stdout) : null;
   }
 
   loadAll(cx) {
-    const root = this.root;
+    const { root, on, place } = this;
     if (!root || this.all) return;
-    this.all = { root, files: null };
+    this.all = { place, files: null };
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", ALL_FILES], { cwd: root }).catch(() => null);
-      if (this.root !== root) return;
-      this.all = { root, files: result?.code === 0 ? parseAllFiles(result.stdout).files : [] };
+      const result = await exec("sh", ["-c", ALL_FILES], { cwd: root, on }).catch(() => null);
+      if (this.place !== place) return;
+      this.all = { place, files: result?.code === 0 ? parseAllFiles(result.stdout).files : [] };
       cx.notify();
     });
   }
@@ -297,20 +328,20 @@ export default class Files extends View {
   }
 
   search(cx) {
-    const root = this.root;
+    const { root, on, place } = this;
     const query = this.query.trim();
     if (!root || !query || this.mode !== "text") return;
-    if (this.hits?.root === root && this.hits.query === query) return;
+    if (this.hits?.place === place && this.hits.query === query) return;
     if (this.searching) {
       this.searchAgain = true;
       return;
     }
     this.searching = true;
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", SEARCH, "sh", query], { cwd: root }).catch(() => null);
+      const result = await exec("sh", ["-c", SEARCH, "sh", query], { cwd: root, on }).catch(() => null);
       this.searching = false;
       const found = result?.code === 0 ? parseSearch(result.stdout) : null;
-      if (this.root === root) this.hits = { root, query, lines: found?.lines ?? [] };
+      if (this.place === place) this.hits = { place, query, lines: found?.lines ?? [] };
       if (this.searchAgain) {
         this.searchAgain = false;
         this.search(cx);
@@ -321,7 +352,7 @@ export default class Files extends View {
 
   shownHits() {
     const query = this.query.trim();
-    return this.hits?.root === this.root && this.hits.query === query ? this.hits.lines : null;
+    return this.hits?.place === this.place && this.hits.query === query ? this.hits.lines : null;
   }
 
   hitLines() {
@@ -336,10 +367,10 @@ export default class Files extends View {
     }
     this.open.add(path);
     if (this.entries.has(path)) return cx.notify();
-    const root = this.root;
+    const { root, on, place } = this;
     cx.spawn(async (cx) => {
-      const listed = await this.list(root, path);
-      if (this.root !== root || !this.open.has(path)) return;
+      const listed = await this.list(root, path, on);
+      if (this.place !== place || !this.open.has(path)) return;
       const used = [...this.entries.values()].reduce((total, list) => total + list.length, 0);
       const { kept, limited } = clampEntries(listed ?? [], used);
       this.entries.set(path, kept);
@@ -353,7 +384,8 @@ export default class Files extends View {
     if (row.dir) return this.toggle(row.path, cx);
     const path = join(this.root, row.path);
     const kind = kindOfFile(row.name);
-    if (kind === "markdown") openMarkdown(path, { pane: this.pane, ...(row.line ? { line: row.line } : {}) });
+    if (kind === "markdown") openMarkdown(path, { pane: this.pane, ...(row.line ? { line: row.line } : {}), ...(this.on ? { on: this.on } : {}) });
+    else if (this.on) this.show(row.path, cx, row.line ?? null);
     else if (kind === "canvas") openCanvas(path);
     else if (kind === "image" || kind === "document") openWithApp(path);
     else this.show(row.path, cx, row.line ?? null);
@@ -371,13 +403,13 @@ export default class Files extends View {
 
   show(relative, cx, line = null) {
     this.closePreview();
-    const root = this.root;
+    const { root, on } = this;
     const preview = { path: relative, state: null, note: null };
     this.preview = preview;
     cx.spawn(async (cx) => {
       let text = null;
       try {
-        text = await readTextFile(join(root, relative));
+        text = await readTextFile(join(root, relative), { on });
       } catch {
         preview.note = "Cannot preview this file";
       }
@@ -422,14 +454,25 @@ export default class Files extends View {
 
   menuFor(row) {
     const path = join(this.root, row.path);
-    const count = itemsFor(path, row.dir).length;
-    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path, relative: row.path, dir: row.dir, open: Boolean(row.open), pane: this.pane, root: this.root } });
+    const count = itemsFor(path, row.dir, false, Boolean(this.on)).length;
+    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path, relative: row.path, dir: row.dir, open: Boolean(row.open), pane: this.pane, root: this.root, ...this.onProp() } });
   }
 
   rootMenu() {
     if (!this.root) return;
-    const count = itemsFor(this.root, true, true).length;
-    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path: this.root, relative: "", dir: true, open: true, pane: this.pane, root: this.root, isRoot: true } });
+    const count = itemsFor(this.root, true, true, Boolean(this.on)).length;
+    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path: this.root, relative: "", dir: true, open: true, pane: this.pane, root: this.root, isRoot: true, ...this.onProp() } });
+  }
+
+  onProp() {
+    return this.on ? { on: this.on } : {};
+  }
+
+  catchUp(cx) {
+    const active = window()?.active !== false;
+    const back = active && this.windowActive === false;
+    this.windowActive = active;
+    if (back && this.on) this.reload(cx);
   }
 
   takeChange(cx) {
@@ -440,7 +483,7 @@ export default class Files extends View {
   }
 
   applyChange({ root, from, to }, cx) {
-    if (!this.root || root !== this.root) return;
+    if (!this.root || this.on || root !== this.root) return;
     const was = relativeTo(root, from);
     const now = relativeTo(root, to);
     if (was != null) {
@@ -466,6 +509,7 @@ export default class Files extends View {
   }
 
   pressRow(row) {
+    if (this.on) return;
     this.drag = { path: row.path };
     this.target = null;
   }
@@ -562,7 +606,7 @@ export default class Files extends View {
       if (event.key === "escape") this.handle.focus();
       return;
     }
-    if (this.preview || this.machine || !this.root) return;
+    if (this.preview || !this.root) return;
     if (typeof this.handle.is_focused === "function" && !this.handle.is_focused()) return;
     if (this.treeMove(event.key, cx)) cx.stop_propagation();
   }
@@ -606,6 +650,7 @@ export default class Files extends View {
     if (this.menu) return this.menu.render(cx);
     this.follow(cx);
     this.takeChange(cx);
+    this.catchUp(cx);
     const t = theme();
     this.light = settings().dark === false;
     return v_flex()
@@ -624,7 +669,7 @@ export default class Files extends View {
       .on_mouse_up("left", (_event, cx) => this.endDrag(cx))
       .on_mouse_down_out((_event, cx) => this.endDrag(cx))
       .child(this.header(t))
-      .when(!this.preview && !this.machine && Boolean(this.root), (el) =>
+      .when(!this.preview && Boolean(this.root), (el) =>
         el.child(
           h_flex()
             .flex_none()
@@ -662,10 +707,10 @@ export default class Files extends View {
         .child(this.fileImage(this.preview.path))
         .child(div().flex_none().max_w(160).truncate().font_semibold().child(nameOf(path)))
         .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(folderOf(this.preview.path) || ""))
-        .child(button("files-editor", { label: editor ?? "Open", icon: "external-link", size: "sm", onClick: () => openInEditor(path) }, t));
+        .when(!this.on, (el) => el.child(button("files-editor", { label: editor ?? "Open", icon: "external-link", size: "sm", onClick: () => openInEditor(path) }, t)));
     }
     const title = this.root ? nameOf(this.root) : "Files";
-    const where = this.root ? shortFolder(folderOf(this.root), home()) : "";
+    const where = !this.root ? "" : this.on ? `${this.on}:${folderOf(this.root)}` : shortFolder(folderOf(this.root), home());
     return bar
       .when(this.target === "", (el) => el.bg(t.accent + DROP_ALPHA))
       .on_mouse_move((event, cx) => this.overRow("", event, cx))
@@ -699,6 +744,10 @@ export default class Files extends View {
       );
   }
 
+  dragged(path) {
+    return this.on ? [[path], { on: this.on }] : [[path]];
+  }
+
   fileImage(path, { dir = false, open = false } = {}) {
     return image(fileIcon(path, { dir, open, light: this.light })).size(ICON_SIZE.lg).flex_none();
   }
@@ -713,7 +762,6 @@ export default class Files extends View {
   }
 
   body(t) {
-    if (this.machine) return this.message(`Files on ${this.machine} isn't supported yet`, t);
     if (this.cwd === null) return this.message("No folder", t);
     if (!this.root) return this.message("Loading files…", t);
     if (this.preview) {
@@ -723,7 +771,7 @@ export default class Files extends View {
         .gap(10)
         .items_start()
         .child(div().text_size(TEXT.base).text_color(t.dim).child(this.preview.note ?? "Loading file…"))
-        .when(Boolean(this.preview.note), (el) =>
+        .when(Boolean(this.preview.note) && !this.on, (el) =>
           el.child(button("files-default-app", { label: "Open with default app", icon: "external-link", size: "sm", onClick: () => openWithApp(join(this.root, this.preview.path)) }, t)),
         );
     }
@@ -738,6 +786,7 @@ export default class Files extends View {
       .py(4)
       .on_mouse_down("right", () => this.rootMenu())
       .children(rows.map((row) => this.row(row, t)));
+    if (rows.length === 0 && this.failed && !this.loading && !this.changedOnly) return list.child(this.message(this.on ? `Can't read this folder on ${this.on}` : "Can't read this folder", t));
     if (rows.length === 0) return list.child(this.message(this.changedOnly ? (this.git ? "No changes" : "Not a git repository") : this.loading ? "Loading files…" : "No files", t));
     if (this.limited && !this.changedOnly) list.child(div().px(12).py(8).text_size(TEXT.sm).text_color(t.dim).child(`Showing the first ${TOTAL.toLocaleString()} files`));
     return list;
@@ -768,7 +817,7 @@ export default class Files extends View {
       .on_mouse_down("left", () => this.pressRow(row))
       .on_mouse_move((event, cx) => this.overRow(row.dir ? row.path : null, event, cx))
       .on_mouse_up("left", (_event, cx) => this.dropOn(row.dir ? row.path : null, cx))
-      .drag_paths([path])
+      .drag_paths(...this.dragged(path))
       .child(row.dir ? icon(row.open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.md, color: t.dim }) : div().w(ICON_SIZE.md).flex_none())
       .child(this.fileImage(row.path, row).when(ignored, (el) => el.opacity(IGNORED_OPACITY)))
       .child(div().flex_1().min_w(0).truncate().text_color(color).child(row.name))
@@ -811,7 +860,7 @@ export default class Files extends View {
       .hover((s) => s.bg(t.hover))
       .on_click((_event, cx) => this.leftClick(target, cx))
       .on_mouse_down("right", (_event, cx) => this.rightPress(target, cx))
-      .drag_paths([join(this.root, row.path)])
+      .drag_paths(...this.dragged(join(this.root, row.path)))
       .child(this.fileImage(row.path))
       .child(div().flex_none().max_w(180).truncate().text_color(statusColor(kind, t) ?? t.foreground).child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(folderOf(row.path) || ""))
@@ -881,7 +930,7 @@ export default class Files extends View {
             .hover((s) => s.bg(t.hover))
             .on_click((_event, cx) => this.leftClick({ path: relative, name, dir: false }, cx))
             .on_mouse_down("right", (_event, cx) => this.rightPress({ path: relative, name, dir: false }, cx))
-            .drag_paths([path])
+            .drag_paths(...this.dragged(path))
             .child(this.fileImage(relative))
             .child(div().flex_none().max_w(180).truncate().text_color(statusColor(kind, t) ?? t.foreground).child(name))
             .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(folderOf(relative) || ""));

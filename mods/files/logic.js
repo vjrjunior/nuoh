@@ -11,6 +11,9 @@ const AFTER_MATCH = 200;
 const PREVIEW_CHARS = 400000;
 
 const IGNORED_MARK = ":ignored:";
+export const DONE_MARK = ":done:";
+export const REFRESH_MS = 10000;
+const POLL_MAX = 60000;
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|ico|heic|tiff?)$/i;
 const DOCUMENT = /\.(pdf|docx?|xlsx?|pptx?|key|numbers|pages|zip|tar|gz|tgz|dmg|mp3|mp4|mov|wav)$/i;
 const LANGUAGES = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", cjs: "js", jsonc: "json", toml: "yaml", yml: "yaml", svelte: "html", vue: "html", htm: "html", sh: "bash", zsh: "bash" };
@@ -37,13 +40,15 @@ const inSystemFile = (path) => path.split("/").some(isSystemFile);
 export const LIST =
   'cd "$1" 2>/dev/null || exit 1; for f in .[!.]* ..?* *; do ' +
   `{ [ -e "$f" ] || [ -L "$f" ]; } || continue; case "$f" in ${SKIP_CASE}) continue;; esac; ` +
-  'if [ -d "$f" ]; then printf "d\\0%s\\0" "$f"; else printf "f\\0%s\\0" "$f"; fi; done; :';
+  'if [ -d "$f" ]; then printf "d\\0%s\\0" "$f"; else printf "f\\0%s\\0" "$f"; fi; done; ' +
+  `printf "${DONE_MARK}\\0"`;
 
 export const GIT_STATE =
   'top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0; cd "$top" || exit 0; printf "%s\\0" "$top"; ' +
   "git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=all 2>/dev/null; " +
   `printf "${IGNORED_MARK}\\0"; ` +
-  "git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>/dev/null; :";
+  "git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>/dev/null; " +
+  `printf "${DONE_MARK}\\0"`;
 
 const FIND_FILES =
   `find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
@@ -135,6 +140,23 @@ export function join(root, relative) {
 
 const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
+export function parseListing(stdout) {
+  const fields = String(stdout ?? "").split("\0");
+  for (let index = 0; index < fields.length; index += 2) {
+    if (fields[index] === DONE_MARK) return parseEntries(fields.slice(0, index).join("\0"));
+  }
+  return null;
+}
+
+export const finished = (stdout) => String(stdout ?? "").endsWith(`${DONE_MARK}\0`);
+
+export function nextPoll(done, took) {
+  const wait = took * 5;
+  return wait <= REFRESH_MS ? 0 : done + Math.min(POLL_MAX, wait);
+}
+
+export const placeKey = (machine, path) => JSON.stringify([machine ?? null, path]);
+
 export function parseEntries(stdout) {
   const fields = String(stdout ?? "").split("\0");
   const entries = [];
@@ -160,6 +182,7 @@ export function parseGitState(stdout) {
   let inIgnored = false;
   for (const field of fields.slice(1)) {
     if (!field) continue;
+    if (field === DONE_MARK) break;
     if (field === IGNORED_MARK) {
       inIgnored = true;
       continue;
@@ -333,8 +356,15 @@ export function clampEntries(entries, used) {
   return { kept: entries.slice(0, room), limited: entries.length > room };
 }
 
-export function menuItems({ dir, markdown, canvas = false, editor, root = false }) {
+export function menuItems({ dir, markdown, canvas = false, editor, root = false, remote = false }) {
   const items = [];
+  if (remote) {
+    if (markdown) items.push({ id: "open", label: "Open beside", icon: "file-text" });
+    if (dir) items.push({ id: "terminal", label: "New terminal here", icon: "terminal" });
+    items.push({ id: "copy", label: "Copy path", icon: "copy" });
+    if (!root) items.push({ id: "copy-relative", label: "Copy relative path", icon: "copy" });
+    return items;
+  }
   if (markdown) items.push({ id: "open", label: "Open beside", icon: "file-text" });
   if (canvas) items.push({ id: "canvas", label: "Open in Canvas", icon: "shapes" });
   items.push({ id: "editor", label: editor ? `Open in ${editor}` : "Open with default app", icon: "external-link" });

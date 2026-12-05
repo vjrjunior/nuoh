@@ -1,10 +1,10 @@
 import * as fs from "fs/promises";
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
-import { appHome, checking, exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder, writeTextFile } from "herdr";
+import { appHome, checking, exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder, window, writeTextFile } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { CODE_BLOCK, ICON_SIZE, button, codeBlock, codeSyntax, iconButton, noticeBar, segment, segmentGroup } from "../../kit/kit.js";
-import { anchorIn, lineOf, MARKDOWN, REQUEST } from "../../lib/open-markdown.js";
+import { anchorIn, lineOf, machineOf, MARKDOWN, REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
 import { doneFile, parseMarker, reviewsFolder, waitingOn } from "../../lib/review.js";
 import { anchorLine, conflictNote, endingOf, linkTarget, markdownBlocks, noHeading, sameText, withEnding } from "./logic.js";
@@ -15,6 +15,7 @@ const READING = { width: 760, text: 14 };
 const REVEAL_MS = 40;
 const GAP_ABOVE = { text: 10, code: 12, heading: [28, 30, 23, 20, 18, 17] };
 const COPIED_MS = 1500;
+const REMOTE_MS = 10000;
 const MODES = [
   ["formatted", "Formatted"],
   ["source", "Source"],
@@ -53,10 +54,21 @@ export default class Markdown extends View {
     this.dir = null;
     this.watching = null;
     this.file = null;
+    this.on = null;
     this.scroll = ScrollHandle.new();
-    if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line), anchorIn(start.anchor));
+    if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line), anchorIn(start.anchor), machineOf(start.on));
     this.listen(cx);
     this.watchReviews(cx);
+    if (!checking()) cx.timer.every(REMOTE_MS, (cx) => this.poll(cx));
+  }
+
+  here() {
+    return this.on ? { file: this.file, on: this.on } : this.file;
+  }
+
+  poll(cx) {
+    if (!this.on || !this.file || this.saving || window()?.active === false) return;
+    this.reload(cx);
   }
 
   listen(cx) {
@@ -74,7 +86,8 @@ export default class Markdown extends View {
         this.taken = request.at;
         const line = lineOf(request.line);
         const anchor = anchorIn(request.anchor);
-        if (request.file === this.file) {
+        const on = machineOf(request.on);
+        if (request.file === this.file && on === this.on) {
           if (anchor || line) this.setMode("formatted", cx);
           if (anchor) this.jump(anchor, cx);
           else if (line) this.goTo(line, cx);
@@ -82,14 +95,15 @@ export default class Markdown extends View {
         }
         if (!(await this.settle(cx))) continue;
         if (anchor || line) this.setMode("formatted", cx);
-        if (this.file) this.history.push(this.file);
-        this.show(request.file, cx, line, anchor);
+        if (this.file) this.history.push(this.here());
+        this.show(request.file, cx, line, anchor, on);
       }
     });
   }
 
-  show(file, cx, line = null, anchor = null) {
+  show(file, cx, line = null, anchor = null, on = null) {
     this.file = file;
+    this.on = on;
     this.raw = undefined;
     this.missing = false;
     this.conflict = null;
@@ -106,15 +120,15 @@ export default class Markdown extends View {
   }
 
   reload(cx) {
-    const file = this.file;
+    const { file, on } = this;
     if (!file) return;
     const ticket = ++this.reads;
     cx.spawn(async (cx) => {
       let text = null;
       try {
-        text = await readTextFile(file);
+        text = on ? await readTextFile(file, { on }) : await readTextFile(file);
       } catch {}
-      if (ticket !== this.reads || this.file !== file || this.saving) return;
+      if (ticket !== this.reads || this.file !== file || this.on !== on || this.saving) return;
       if (text === this.raw) {
         if (this.conflict) {
           this.conflict = null;
@@ -204,6 +218,7 @@ export default class Markdown extends View {
     this.source = EditorState.new({
       language: "markdown",
       value: this.raw,
+      ...(this.on ? { readonly: true } : {}),
       soft_wrap: true,
       font_family: codeFont(),
       font_size: CODE_BLOCK.text,
@@ -213,7 +228,7 @@ export default class Markdown extends View {
   }
 
   async save(cx, base = this.raw) {
-    if (!this.source || this.saving || this.conflict) return false;
+    if (!this.source || this.saving || this.conflict || this.on) return false;
     if (base === this.raw && !this.dirty()) return true;
     const file = this.file;
     const text = withEnding(this.source.value(), endingOf(base ?? this.raw));
@@ -330,7 +345,7 @@ export default class Markdown extends View {
   }
 
   waiting() {
-    return this.file ? waitingOn(this.reviews, this.file, this.sent) : [];
+    return this.file && !this.on ? waitingOn(this.reviews, this.file, this.sent) : [];
   }
 
   done(cx) {
@@ -436,6 +451,13 @@ export default class Markdown extends View {
   }
 
   watch(dir, cx) {
+    if (this.on) {
+      this.watching?.cancel();
+      this.watching = null;
+      this.watches += 1;
+      this.dir = null;
+      return;
+    }
     if (this.dir === dir) return;
     this.dir = dir;
     this.watching?.cancel();
@@ -462,13 +484,14 @@ export default class Markdown extends View {
   follow(url, cx) {
     const target = linkTarget(this.file, url);
     if (target.kind === "web") exec("open", [target.url]).catch(() => {});
-    else if (target.kind === "file") exec("open", [target.path]).catch(() => {});
+    else if (target.kind === "file" && !this.on) exec("open", [target.path]).catch(() => {});
     else if (target.kind === "anchor") this.jump(target.anchor, cx);
     else if (target.kind === "markdown" && target.anchor && target.path === this.file) this.jump(target.anchor, cx);
     else if (target.kind === "markdown") {
+      const on = this.on;
       this.leave(cx, (cx) => {
-        this.history.push(this.file);
-        this.show(target.path, cx, null, target.anchor ?? null);
+        this.history.push(this.here());
+        this.show(target.path, cx, null, target.anchor ?? null, on);
       });
     }
   }
@@ -478,7 +501,8 @@ export default class Markdown extends View {
     if (!previous) return;
     this.leave(cx, (cx) => {
       this.history.pop();
-      this.show(previous, cx);
+      if (typeof previous === "string") this.show(previous, cx);
+      else this.show(previous.file, cx, null, null, previous.on);
     });
   }
 
@@ -500,11 +524,11 @@ export default class Markdown extends View {
       .when(this.history.length > 0, (el) => el.child(button("md-back", { icon: "arrow-left", label: "Back", size: "sm", onClick: (cx) => this.back(cx) }, t)))
       .when(Boolean(file), (el) => el.child(image(fileIcon(file, { light: settings().dark === false })).size(ICON_SIZE.lg).flex_none()))
       .child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(file ? nameOf(file) : "Markdown"))
-      .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11).text_color(t.dim).child(file ? shortFolder(folderOf(file), home()) : ""))
+      .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11).text_color(t.dim).child(!file ? "" : this.on ? `${this.on}:${folderOf(file)}` : shortFolder(folderOf(file), home())))
       .when(this.waiting().length > 0, (el) =>
         el.child(button("md-done", { label: "Done", icon: "check", variant: "primary", size: "sm", loading: this.saving, tooltip: "Hand your changes back to the agent waiting on this file", onClick: (cx) => this.done(cx) }, t)),
       )
-      .when(Boolean(file) && (this.mode === "source" || this.dirty()), (el) =>
+      .when(Boolean(file) && !this.on && (this.mode === "source" || this.dirty()), (el) =>
         el.child(button("md-save", { label: "Save", size: "sm", disabled: !this.dirty() || Boolean(this.conflict), loading: this.saving, tooltip: "Save  ⌘S", onClick: (cx) => this.saveNow(cx) }, t)),
       )
       .when(Boolean(file), (el) =>
@@ -517,7 +541,7 @@ export default class Markdown extends View {
               { size: "sm" },
             ),
           )
-          .child(button("md-editor", { label: EDITOR.name, icon: "external-link", size: "sm", onClick: () => exec(EDITOR.argv[0], [...EDITOR.argv.slice(1), file]).catch(() => {}) }, t))
+          .when(!this.on, (row) => row.child(button("md-editor", { label: EDITOR.name, icon: "external-link", size: "sm", onClick: () => exec(EDITOR.argv[0], [...EDITOR.argv.slice(1), file]).catch(() => {}) }, t)))
           .child(
             iconButton(
               "md-reload",

@@ -18,14 +18,14 @@ const NAMED = { "new-file": "file", "new-folder": "folder", rename: "rename" };
 
 export const menuHeight = (count) => PAD * 2 + TITLE + count * ROW;
 
-export function itemsFor(path, dir, root = false) {
-  return menuItems({ dir, root, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
+export function itemsFor(path, dir, root = false, remote = false) {
+  return menuItems({ dir, root, remote, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
 }
 
 export class FileMenu {
   constructor(given, cx) {
     this.given = given;
-    this.items = itemsFor(given.path, given.dir, Boolean(given.isRoot));
+    this.items = itemsFor(given.path, given.dir, Boolean(given.isRoot), Boolean(given.on));
     this.at = 0;
     this.armed = null;
     this.busy = false;
@@ -40,7 +40,7 @@ export class FileMenu {
     if (item.id === "trash") return this.trash(cx);
     if (item.id === "duplicate") return this.change(cx, () => duplicate(path, Boolean(this.given.dir)), "Couldn't duplicate");
     closeOverlay(overlay);
-    if (item.id === "open") openMarkdown(path, { pane });
+    if (item.id === "open") openMarkdown(path, { pane, ...(this.given.on ? { on: this.given.on } : {}) });
     else if (item.id === "canvas") openCanvas(path);
     else if (item.id === "editor") openInEditor(path);
     else if (item.id === "terminal") newTerminal(path);

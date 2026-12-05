@@ -1,19 +1,5 @@
 # TODOS
 
-## Files
-
-### Show a space on another machine in Files
-
-**What:** List the folders and the git state of a space on another machine in `mods/files/`, and open its files, as Herdr's own Files does.
-
-**Why:** Files says `Files on <machine> isn't supported yet` for such a space, where Herdr's Files shows it.
-
-**Context:** `exec`, `readTextFile` and `hc` take `{ on: space.machine }`. `watchFolder` is local only, so a remote tree needs the 10-second timer alone. A Markdown file there needs the viewer to read with `on` too (`props.on`). No machine is set up here to check it against.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** A second machine in `hc machine ls`
-
 ## nuoh frame
 
 ### Inset nuoh's terminal well

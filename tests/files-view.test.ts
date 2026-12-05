@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, test } from "bun:test";
-import { byKey, calls, flush, herdr, makeCx, type Node, texts, walk } from "./app-mocks";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { byKey, calls, find, flush, herdr, makeCx, type Node, texts, walk } from "./app-mocks";
 
-const { default: Files } = await import("../mods/files/main.js");
-const { DUPLICATE, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
+const { default: Files, locate } = await import("../mods/files/main.js");
+const { DUPLICATE, GIT_STATE: GIT_SCRIPT, LIST: LIST_SCRIPT, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
 
 const ROOT = "/Users/me/w/app";
 const OTHER = "/Users/me/w/other";
@@ -24,7 +24,7 @@ let written: [string, string, string | null][];
 let changes: Record<string, string>;
 let searchOut: (query: string) => string;
 
-const entries = (list: [string, boolean][]) => list.map(([name, dir]) => `${dir ? "d" : "f"}\0${name}\0`).join("");
+const entries = (list: [string, boolean][]) => `${list.map(([name, dir]) => `${dir ? "d" : "f"}\0${name}\0`).join("")}:done:\0`;
 
 beforeEach(() => {
   folders = {
@@ -32,7 +32,7 @@ beforeEach(() => {
     [`${ROOT}/src`]: [["a.ts", false], ["b.ts", false]],
     [OTHER]: [["other.md", false]],
   };
-  gitState = [ROOT, " M src/a.ts", "?? notes.txt", ":ignored:", "node_modules/", ""].join("\0");
+  gitState = [ROOT, " M src/a.ts", "?? notes.txt", ":ignored:", "node_modules/", ":done:", ""].join("\0");
   allFiles = ["README.md", "notes.txt", "src/a.ts", "src/b.ts", "docs/plan.md"];
   files = { [`${ROOT}/notes.txt`]: "hello", [`${ROOT}/src/a.ts`]: "const a = 1;" };
   execs = [];
@@ -220,11 +220,6 @@ describe("the tree", () => {
     expect(shown()).toContain("a.ts");
   });
 
-  test("a space on another machine says Files can't show it", async () => {
-    machine = "vps";
-    const { shown } = await open();
-    expect(shown()).toContain("Files on vps isn't supported yet");
-  });
 });
 
 describe("opening a file", () => {
@@ -940,5 +935,147 @@ describe("searching inside files", () => {
     view.render(cx);
     await flush();
     expect(searches()).toEqual([["foo", ROOT], ["foo", OTHER]]);
+  });
+});
+
+describe("a space on another machine", () => {
+  const sent = (script: string) => execs.filter(([command, args]) => command === "sh" && args[1] === script).map(([, , options]) => options?.on);
+  let asked: [string, unknown][];
+
+  beforeEach(() => {
+    machine = "vps";
+    asked = [];
+    herdr.readTextFile = (async (path: string, options?: unknown) => {
+      asked.push([path, options]);
+      return path in files ? files[path] : null;
+    }) as never;
+  });
+
+  afterEach(() => {
+    delete herdr.window;
+  });
+
+  test("its repository is found, listed and read for git there, with the machine before its folder", async () => {
+    const { view, cx, shown } = await open();
+    expect(execs.find(([command]) => command === "git")?.[2]).toEqual({ cwd: `${ROOT}/src`, on: "vps" });
+    expect(shown()).toEqual(expect.arrayContaining(["app", "vps:/Users/me/w", "src", "README.md"]));
+    expect(sent(LIST_SCRIPT)).toEqual(["vps"]);
+    expect(sent(GIT_SCRIPT)).toEqual(["vps"]);
+    expect(colorOf(node(view, cx, "file-notes.txt"))).toContain("t.ansi2");
+  });
+
+  test("nothing there is watched, and the tree is read again every 10 seconds while the window is active", async () => {
+    const { cx } = await open();
+    expect(watches).toEqual([]);
+    herdr.window = (() => ({ active: false })) as never;
+    cx.ticks[0](cx);
+    await flush();
+    expect(sent(LIST_SCRIPT)).toHaveLength(1);
+    herdr.window = (() => ({ active: true })) as never;
+    cx.ticks[0](cx);
+    await flush();
+    expect(sent(LIST_SCRIPT)).toHaveLength(2);
+  });
+
+  test("a slow machine is read less often, and the window coming back reads it at once", async () => {
+    const { view, cx } = await open();
+    view.pollAt = Date.now() + 60000;
+    cx.ticks[0](cx);
+    await flush();
+    expect(sent(LIST_SCRIPT)).toHaveLength(1);
+    herdr.window = (() => ({ active: false })) as never;
+    view.render(cx);
+    herdr.window = (() => ({ active: true })) as never;
+    view.render(cx);
+    await flush();
+    expect(sent(LIST_SCRIPT)).toHaveLength(2);
+  });
+
+  test("a file opens as code read on that machine, with no app to open it here", async () => {
+    const { view, cx, shown } = await open();
+    fire(view, cx, "file-notes.txt");
+    await flush();
+    expect(asked).toEqual([[`${ROOT}/notes.txt`, { on: "vps" }]]);
+    expect(shown()).toContain("hello");
+    expect(find(view.render(cx), (item) => item.key === "files-editor")).toBeNull();
+  });
+
+  test("a picture shows as code there too, and says it is binary without the app's button", async () => {
+    files[`${ROOT}/logo.png`] = "\0PNG";
+    const { view, cx, shown } = await open();
+    fire(view, cx, "file-logo.png");
+    await flush();
+    expect(execs.some(([command]) => command === "open")).toBe(false);
+    expect(shown()).toContain("Binary file · no text preview");
+    expect(shown()).not.toContain("Open with default app");
+  });
+
+  test("a Markdown file opens in the viewer, which reads it on that machine", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "file-README.md");
+    expect(ran).toEqual([["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: `${ROOT}/README.md`, on: "vps" } }]]);
+  });
+
+  test("its rows drag their path with the machine, and never move", async () => {
+    const { view, cx } = await open();
+    expect(node(view, cx, "file-README.md").calls).toContainEqual(["drag_paths", [[`${ROOT}/README.md`], { on: "vps" }]]);
+    for (const handler of node(view, cx, "file-notes.txt").handlers["down:left"] ?? []) handler({}, cx);
+    for (const handler of node(view, cx, "file-src").handlers.move ?? []) handler({ pressed_button: "left" }, cx);
+    for (const handler of node(view, cx, "file-src").handlers["up:left"] ?? []) handler({}, cx);
+    await flush();
+    expect(execs.filter(([, args]) => args?.[1] === MOVE)).toEqual([]);
+  });
+
+  test("the row menu has only what works there, and passes the machine on", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "file-README.md", "down:right");
+    expect(overlays.at(-1)).toMatchObject({ height: 5 * 2 + 26 + 3 * 30, props: { role: "menu", path: `${ROOT}/README.md`, on: "vps" } });
+    const menu = new Files();
+    const mcx = makeCx();
+    menu.init({ overlay: "o9", ...overlays.at(-1)?.props }, mcx);
+    expect(texts(menu.render(mcx))).toEqual(["README.md", "Open beside", "Copy path", "Copy relative path"]);
+    fire(menu, mcx, "files-menu-open");
+    expect(ran.at(-1)).toEqual(["pane.split", { direction: "right", pane: "p1", mod: "markdown", props: { file: `${ROOT}/README.md`, on: "vps" } }]);
+  });
+
+  test("the filter and the text search run there", async () => {
+    const { view, cx } = await open();
+    view.input.set_value("plan");
+    view.input.emit("change", cx);
+    await flush();
+    expect(execs.filter(([, args]) => args?.[1]?.includes("ls-files --cached")).map(([, , options]) => options?.on)).toEqual(["vps"]);
+    fire(view, cx, "files-mode-text");
+    cx.afters.at(-1)?.(cx);
+    await flush();
+    expect(sent(SEARCH)).toEqual(["vps"]);
+  });
+
+  test("a machine that doesn't answer, or a listing cut short, says the folder can't be read", async () => {
+    const plain = herdr.exec;
+    herdr.exec = (async (command: string, args: string[], options?: Record<string, unknown>) => {
+      if (command === "sh" && args[1] === LIST_SCRIPT) {
+        execs.push([command, args, options]);
+        return { code: 0, stdout: "f\0README.md\0", stderr: "" };
+      }
+      return (plain as (...given: unknown[]) => unknown)(command, args, options);
+    }) as never;
+    const { shown } = await open();
+    expect(shown()).toContain("Can't read this folder on vps");
+  });
+
+  test("a terminal block on another machine is followed by its address and folder", () => {
+    expect(locate({ tab: "t1", pane: null, terminal: "vps/t3", cwd: "/srv/app" }, [{ pane: "p1", tab: "t1", cwd: "/Users/me" }], { machine: null, folder: "/Users/me" })).toEqual({ cwd: "/srv/app", machine: "vps", pane: null });
+    expect(locate({ tab: "t1", pane: null, terminal: "t3", cwd: "/Users/me/x" }, [], { machine: "vps" })).toEqual({ cwd: "/Users/me/x", machine: null, pane: null });
+    expect(locate({ tab: "t1", pane: "p1", terminal: "t7", cwd: "/home/me" }, [{ pane: "p1", tab: "t1", cwd: "/home/me/app" }], { machine: "vps" })).toEqual({ cwd: "/home/me/app", machine: "vps", pane: "p1" });
+  });
+
+  test("going back to this computer lists its folder here again", async () => {
+    const { view, cx } = await open();
+    machine = null;
+    cwd = OTHER;
+    view.render(cx);
+    await flush();
+    expect(sent(LIST_SCRIPT).at(-1)).toBeNull();
+    expect(watches.map((watch) => watch.dir)).toEqual([OTHER]);
   });
 });

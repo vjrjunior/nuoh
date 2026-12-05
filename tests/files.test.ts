@@ -9,7 +9,9 @@ import {
   changeResult,
   cleanName,
   copyParts,
+  DONE_MARK,
   DUPLICATE,
+  finished,
   clampEntries,
   GIT_STATE,
   hitRows,
@@ -28,13 +30,17 @@ import {
   MOVE,
   movedPath,
   nameProblem,
+  nextPoll,
   parseAllFiles,
   parseEntries,
   parseGitState,
+  parseListing,
   parseSearch,
   PER_FILE,
   PER_FOLDER,
+  placeKey,
   previewText,
+  REFRESH_MS,
   relativeTo,
   rollUp,
   SEARCH,
@@ -533,5 +539,52 @@ describe("searching inside files", () => {
     expect(lineRange(text, 3)).toEqual({ start: 8, end: 13 });
     expect(lineRange(text, 9)).toEqual({ start: 13, end: 13 });
     expect(lineRange("日本\n語", 2)).toEqual({ start: 3, end: 4 });
+  });
+});
+
+describe("reading on another machine", () => {
+  test("a listing counts only when it ends with its mark", () => {
+    const top = tempDir();
+    writeFileSync(join(top, "a.txt"), "a");
+    writeFileSync(join(top, DONE_MARK), "x");
+    const out = sh(LIST, [top]);
+    expect(out.endsWith(`${DONE_MARK}\0`)).toBe(true);
+    expect(parseListing(out)).toEqual([
+      { name: DONE_MARK, dir: false },
+      { name: "a.txt", dir: false },
+    ]);
+    expect(parseListing(`f\0a.txt\0f\0${DONE_MARK}\0`)).toBeNull();
+    expect(parseListing("")).toBeNull();
+    expect(parseListing(`${DONE_MARK}\0`)).toEqual([]);
+  });
+
+  test("a folder that isn't there prints no mark", () => {
+    expect(() => sh(LIST, [join(tempDir(), "gone")])).toThrow();
+  });
+
+  test("git's state counts only when it ends with its mark, which is never an ignored path", () => {
+    const top = repo();
+    const out = sh(GIT_STATE, [], top);
+    expect(finished(out)).toBe(true);
+    expect(finished(out.slice(0, -2))).toBe(false);
+    expect(parseGitState(out).ignored.has(DONE_MARK)).toBe(false);
+  });
+
+  test("a slow machine waits five times its read, at most a minute, and a quick one every tick", () => {
+    expect(nextPoll(1000, 300)).toBe(0);
+    expect(nextPoll(1000, REFRESH_MS / 5)).toBe(0);
+    expect(nextPoll(1000, 4000)).toBe(21000);
+    expect(nextPoll(1000, 30000)).toBe(61000);
+  });
+
+  test("a place is its machine and its folder", () => {
+    expect(placeKey("vps", "/w")).not.toBe(placeKey(null, "/w"));
+    expect(placeKey(undefined, "/w")).toBe(placeKey(null, "/w"));
+  });
+
+  test("the menu on another machine keeps what works there", () => {
+    expect(menuItems({ dir: false, markdown: true, canvas: false, editor: "Zed", remote: true }).map((item) => item.id)).toEqual(["open", "copy", "copy-relative"]);
+    expect(menuItems({ dir: true, markdown: false, editor: null, remote: true }).map((item) => item.id)).toEqual(["terminal", "copy", "copy-relative"]);
+    expect(menuItems({ dir: true, root: true, markdown: false, editor: null, remote: true }).map((item) => item.id)).toEqual(["terminal", "copy"]);
   });
 });
