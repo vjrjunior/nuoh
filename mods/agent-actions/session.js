@@ -39,14 +39,15 @@ export class SessionPopup {
       this.note = NOTES.gone;
       return;
     }
-    const found = await this.io.session(info.foreground.pid);
+    const config = await this.io.config(info.foreground.pid, info.argv);
+    const found = await this.io.session(info.foreground.pid, config);
     if (!found) {
       this.note = NOTES.session;
       return;
     }
-    const sent = await this.io.transcript(found.session, found.cwd);
+    const sent = await this.io.transcript(found.session, found.cwd, config);
     this.labels = info.labels ?? {};
-    this.found = { ...found, sent, args: keepArgs(info.foreground.argv, found.cwd) };
+    this.found = { ...found, config, sent, args: keepArgs(info.foreground.argv, found.cwd) };
     this.items = sessionItems(this.found, this.io.home());
     this.at = firstEnabled(this.items);
     this.note = null;

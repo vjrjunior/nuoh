@@ -1,7 +1,7 @@
 import * as fs from "fs/promises";
 import { exec, home, notify, panes, readTextFile, setShared, shared, spaces, terminals } from "herdr";
 import { PLACES_KEY, readPlaces } from "../../lib/checkouts.js";
-import { findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
+import { claudeFolder, findConfig, findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
 import { CUT, LABEL, tabTree } from "./logic.js";
 
 const DOC_GET = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "doc.get", params: { name: "herdr-app" } });
@@ -39,16 +39,17 @@ export function appIo(cx) {
         return null;
       }
     },
-    async session(pid) {
+    config: (pid, argv) => findConfig({ read: readTextFile, exec }, pid, argv, home()),
+    async session(pid, config) {
       try {
-        return parseSession(await readTextFile(sessionFile(home(), pid)));
+        return parseSession(await readTextFile(sessionFile(claudeFolder(config, home()), pid)));
       } catch {
         return null;
       }
     },
-    async transcript(session, cwd) {
+    async transcript(session, cwd, config) {
       try {
-        return (await findTranscript(fs, home(), session, cwd)) !== null;
+        return (await findTranscript(fs, claudeFolder(config, home()), session, cwd)) !== null;
       } catch {
         return true;
       }

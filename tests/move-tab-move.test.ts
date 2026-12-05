@@ -70,6 +70,7 @@ function twoClaudes(changes: any = {}) {
 
 function fakeIo(w: any) {
   const log: string[] = [];
+  const configsAsked: [number, string[] | null][] = [];
   const notices: any[] = [];
   const cuts: any[] = [];
   const polls: Record<number, number> = {};
@@ -82,6 +83,7 @@ function fakeIo(w: any) {
     log,
     notices,
     cuts,
+    configsAsked,
     spaces: () => w.spaces,
     panes: () => w.panes,
     places: () => w.places ?? {},
@@ -93,7 +95,8 @@ function fakeIo(w: any) {
       reads[address] = read + 1;
       return value[Math.min(read, value.length - 1)];
     },
-    session: async (pid: number) => w.sessions[pid] ?? null,
+    config: async (pid: number, argv: string[] | null) => (configsAsked.push([pid, argv]), w.configs?.[pid] ?? null),
+    session: async (pid: number, config: string | null) => (config === (w.configs?.[pid] ?? null) ? (w.sessions[pid] ?? null) : null),
     screen: async (address: string) => {
       const value = w.screens[address];
       if (!Array.isArray(value)) return value ?? null;
@@ -101,7 +104,7 @@ function fakeIo(w: any) {
       reads[`screen ${address}`] = read + 1;
       return value[Math.min(read, value.length - 1)];
     },
-    transcript: async (session: string, _cwd: string) => w.transcripts.includes(session),
+    transcript: async (session: string, _cwd: string, config: string | null) => w.transcripts.includes(config ? `${config} ${session}` : session),
     cursor: async (address: string) => {
       log.push(`cursor ${address}`);
       return w.cursors[address] ?? null;
@@ -277,6 +280,31 @@ describe("moveTab", () => {
     info.foreground.argv = ["claude", "--add-dir", "../shared", "--model", "opus"];
     const { acts } = await move(world({ infos: { t1: info } }));
     expect(acts[0].args.argv).toEqual(resumeArgv({ session: "new-id", args: ["--add-dir", "/r/shared", "--model", "opus"], note: NOTE }));
+  });
+
+  test("a Claude with its own config folder is read there and resumes with it", async () => {
+    const config = "/Users/me/.claude-work";
+    const info = { ...claudeInfo(), argv: ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", "env", `CLAUDE_CONFIG_DIR=${config}`, "claude"] };
+    const { io, acts, notice } = await move(world({ infos: { t1: info }, configs: { 11: config }, transcripts: [`${config} new-id`] }));
+    expect(io.configsAsked[0]).toEqual([11, info.argv]);
+    expect(acts[0].args.argv).toEqual(["env", `CLAUDE_CONFIG_DIR=${config}`, ...resumeArgv({ session: "new-id", args: ["--model", "opus"], note: NOTE })!]);
+    expect(notice.title).toBe("Moved to feat/x");
+  });
+
+  test("a failed move offers the way back with the Claude's config folder", async () => {
+    const config = "/Users/me/.claude-work";
+    const w = world({ fail: { "space.new": "boom" }, configs: { 11: config }, transcripts: [`${config} new-id`] });
+    w.spaces = w.spaces.slice(0, 1);
+    w.panes = w.panes.slice(0, 1);
+    const { notice } = await move(w, { toSpace: null });
+    expect(notice.body).toBe(`boom. To resume Claude by hand: cd /r/main && CLAUDE_CONFIG_DIR=${config} claude --resume new-id --model opus`);
+    expect(notice.action.args.argv).toEqual(["env", `CLAUDE_CONFIG_DIR=${config}`, "claude", "--resume", "new-id", "--model", "opus"]);
+  });
+
+  test("a Claude whose config folder holds no transcript yet starts new with it", async () => {
+    const config = "/Users/me/.claude-work";
+    const { acts } = await move(world({ configs: { 11: config } }));
+    expect(acts[0].args.argv).toEqual(["env", `CLAUDE_CONFIG_DIR=${config}`, "claude", "--model", "opus"]);
   });
 
   test("ends every Claude before the first one resumes", async () => {
@@ -782,6 +810,18 @@ describe("a move cut off in the middle", () => {
     const { io, notice } = await move(w, { toSpace: null });
     expect(notice.title).toBe("Couldn't move the tab");
     expect(io.cuts.at(-1)).toBeNull();
+  });
+
+  test("the record keeps a Claude's config folder", async () => {
+    const config = "/Users/me/.claude-work";
+    const w = world({ configs: { 11: config }, transcripts: [`${config} new-id`] });
+    const io = fakeIo(w);
+    let atSignal: any;
+    w.onSignal = () => {
+      atSignal = io.cuts.at(-1);
+    };
+    await moveTab(REQUEST, io);
+    expect(atSignal.claudes[0].config).toBe(config);
   });
 
   test("a refused move writes nothing", async () => {

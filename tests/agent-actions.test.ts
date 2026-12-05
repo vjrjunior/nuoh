@@ -82,6 +82,20 @@ describe("the session's items", () => {
     expect(items[2]?.disabled).toBeUndefined();
   });
 
+  test("a Claude with its own config folder resumes and forks with it", () => {
+    const config = "/Users/me/.claude-work";
+    const items = sessionItems(found({ config, args: ["--model", "opus"] }), HOME);
+    expect(items[1]).toMatchObject({ copy: `cd ${HOME}/w/app && CLAUDE_CONFIG_DIR=${config} claude --resume ${ID} --model opus` });
+    expect(items[2]?.fork).toEqual(["env", `CLAUDE_CONFIG_DIR=${config}`, "claude", "--resume", ID, "--fork-session", "--model", "opus"]);
+    expect(forkArgv(found({ config: null }))).toEqual(["claude", "--resume", ID, "--fork-session"]);
+  });
+
+  test("a config folder a shell can't take dims only the command", () => {
+    const items = sessionItems(found({ config: "/Users/me/it's" }), HOME);
+    expect(items[1]).toMatchObject({ disabled: true, description: "Its config folder can't be typed in a shell" });
+    expect(items[2]?.fork?.[1]).toBe("CLAUDE_CONFIG_DIR=/Users/me/it's");
+  });
+
   test("a long folder keeps its end", () => {
     expect(sessionItems(found({ cwd: `${HOME}/.herdr/worktrees/nuoh/feat-a-very-long-branch-name` }), HOME)[2]?.description).toBe("In …/nuoh/feat-a-very-long-branch-name");
   });

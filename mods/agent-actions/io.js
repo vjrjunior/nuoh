@@ -1,6 +1,6 @@
 import * as fs from "fs/promises";
 import { exec, home, knownAgents, readTextFile } from "herdr";
-import { findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
+import { claudeFolder, findConfig, findTranscript, parseSession, sessionFile } from "../../lib/claude.js";
 import { REPO_STATE, parseRepoState } from "./logic.js";
 
 export function appIo() {
@@ -14,9 +14,10 @@ export function appIo() {
         return null;
       }
     },
-    async session(pid) {
+    config: (pid, argv) => findConfig({ read: readTextFile, exec }, pid, argv, home()),
+    async session(pid, config) {
       try {
-        return parseSession(await readTextFile(sessionFile(home(), pid)));
+        return parseSession(await readTextFile(sessionFile(claudeFolder(config, home()), pid)));
       } catch {
         return null;
       }
@@ -36,9 +37,9 @@ export function appIo() {
         return null;
       }
     },
-    async transcript(session, cwd) {
+    async transcript(session, cwd, config) {
       try {
-        return (await findTranscript(fs, home(), session, cwd)) !== null;
+        return (await findTranscript(fs, claudeFolder(config, home()), session, cwd)) !== null;
       } catch {
         return false;
       }

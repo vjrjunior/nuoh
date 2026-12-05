@@ -66,7 +66,7 @@ async function move(request, io, run) {
     const folder = matchingFolder(part.cwd, source.path, target.path);
     part.launch = { folder: (await io.exists(folder)) ? folder : target.path };
     if (part.kind !== "claude") continue;
-    part.launch.argv = part.fresh ? freshArgv({ args: part.args, prompt: request.prompt }) : resumeArgv({ session: part.session, args: part.args, note, prompt: request.prompt });
+    part.launch.argv = part.fresh ? freshArgv({ args: part.args, prompt: request.prompt, config: part.config }) : resumeArgv({ session: part.session, args: part.args, note, prompt: request.prompt, config: part.config });
     if (!part.launch.argv) return refused(REASONS.session(part.where));
   }
 
@@ -154,10 +154,11 @@ async function readPane(block, where, io) {
     const box = promptBox(await io.screen(address));
     if (box?.text && isDraft(box, await io.cursor(address))) return { reason: REASONS.draft(where, box.text) };
     const pid = info.foreground.pid;
-    const found = await io.session(pid);
+    const config = await io.config(pid, info.argv);
+    const found = await io.session(pid, config);
     if (!found) return { reason: REASONS.session(where) };
-    const fresh = !(await io.transcript(found.session, found.cwd));
-    return { kind: "claude", block, address, where, pid, own: info.pid === pid, session: found.session, cwd: found.cwd, fresh, args: keepArgs(info.foreground.argv ?? [], found.cwd) };
+    const fresh = !(await io.transcript(found.session, found.cwd, config));
+    return { kind: "claude", block, address, where, pid, own: info.pid === pid, session: found.session, cwd: found.cwd, config, fresh, args: keepArgs(info.foreground.argv ?? [], found.cwd) };
   }
   if (atShell(info)) return { kind: "shell", where, cwd: info.cwd ?? info.foreground?.cwd ?? null };
   const pane = io.panes().find((candidate) => candidate.terminal === address);

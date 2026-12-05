@@ -224,6 +224,12 @@ describe("a Claude with no conversation yet", () => {
     expect(freshCommand({ cwd: "/r/My App", args: [] })).toBe("cd '/r/My App' && claude");
     expect(freshCommand({ cwd: "/r/it's", args: [] })).toBeNull();
   });
+  test("a Claude with its own config folder starts with it, through env or for the command only", () => {
+    expect(freshArgv({ args: ["--model", "opus"], prompt: "Say pwd", config: "/Users/me/.cw" })).toEqual(["env", "CLAUDE_CONFIG_DIR=/Users/me/.cw", "claude", "Say pwd", "--model", "opus"]);
+    expect(resumeArgv({ session: "s-1", args: [], note: null, config: "/Users/me/.cw" })).toEqual(["env", "CLAUDE_CONFIG_DIR=/Users/me/.cw", "claude", "--resume", "s-1"]);
+    expect(freshCommand({ cwd: "/r/main", args: [], config: "/Users/me/.cw" })).toBe("cd /r/main && CLAUDE_CONFIG_DIR=/Users/me/.cw claude");
+    expect(freshCommand({ cwd: "/r/main", args: [], config: "/Users/me/it's" })).toBeNull();
+  });
 });
 
 describe("a move cut off in the middle", () => {
@@ -251,6 +257,13 @@ describe("a move cut off in the middle", () => {
     expect(cutNotice(cut(), [running], NOW)).toBeNull();
     const other = { ...claude, session: "abc-2", cwd: "/r/main/api", args: [] };
     expect(cutNotice(cut([claude, other]), [running], NOW)?.body).toBe("The move to feat/x stopped after Claude ended. To resume Claude by hand: cd /r/main/api && claude --resume abc-2");
+  });
+
+  test("gives back a Claude's config folder, and ignores one that isn't a path", () => {
+    const notice = cutNotice(cut([{ ...claude, config: "/Users/me/.cw" }]), [], NOW);
+    expect(notice?.body).toBe("The move to feat/x stopped after Claude ended. To resume Claude by hand: cd /r/main && CLAUDE_CONFIG_DIR=/Users/me/.cw claude --resume abc-1 --model opus");
+    expect(notice?.action.args.argv).toEqual(["env", "CLAUDE_CONFIG_DIR=/Users/me/.cw", "claude", "--resume", "abc-1", "--model", "opus"]);
+    expect(cutNotice(cut([{ ...claude, config: "relative" }]), [], NOW)?.action.args.argv).toEqual(["claude", "--resume", "abc-1", "--model", "opus"]);
   });
 
   test("skips a Claude the move never ended", () => {

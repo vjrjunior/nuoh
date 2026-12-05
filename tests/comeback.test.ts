@@ -99,6 +99,13 @@ describe("the note", () => {
     expect(decodeNote(edited)?.args).toEqual(["--dangerously-skip-permissions"]);
   });
 
+  test("keeps a Claude's config folder only when it is a plain absolute path", () => {
+    expect(decodeNote(encodeNote({ ...note, config: "/Users/me/Claude Work" }))?.config).toBe("/Users/me/Claude Work");
+    expect(decodeNote(encodeNote({ ...note, config: "relative" }))).not.toHaveProperty("config");
+    expect(decodeNote(encodeNote({ ...note, config: "/Users/me/../.cw" }))).not.toHaveProperty("config");
+    expect(decodeNote(encodeNote({ ...note, config: 7 }))).not.toHaveProperty("config");
+  });
+
   test("a broken or foreign note is ignored", () => {
     expect(decodeNote(undefined)).toBeNull();
     expect(decodeNote("{")).toBeNull();
@@ -177,6 +184,20 @@ describe("planPass", () => {
       ["t5", "already resumed in this pass"],
     ]);
     expect(plan.todo.map((t) => t.address)).toEqual(["t4"]);
+  });
+
+  test("looks for the conversation in the note's config folder, and skips one it can't type", () => {
+    const asked: [string, string | null][] = [];
+    const config = "/Users/me/.cw";
+    planPass([term({ note: { ...note, config } }), term({ address: "t2", note: { ...note, session: "s2" } })], {
+      ...ctx,
+      transcriptOk: (session: string, folder: string | null) => (asked.push([session, folder]), true),
+    });
+    expect(asked).toEqual([
+      [note.session, config],
+      ["s2", null],
+    ]);
+    expect(planPass([term({ note: { ...note, config: "/Users/me/it's" } })], ctx).skipped[0]?.reason).toBe("its config folder can't be typed");
   });
 
   test("a conversation open in another terminal is skipped", () => {

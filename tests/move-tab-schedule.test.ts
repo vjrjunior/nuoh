@@ -101,6 +101,15 @@ describe("move-tab schedule.sh", () => {
     expect(parseSchedule((labels[0] as string).slice(LABEL.length + 1))?.session).toBe("env-2");
   });
 
+  test("reads the session from the Claude's own config folder", () => {
+    const config = join(root, "Claude Work");
+    mkdirSync(join(config, "sessions"), { recursive: true });
+    writeFileSync(join(config, "sessions/11.json"), JSON.stringify({ sessionId: "sess-cw", cwd: main }));
+    const { code, labels } = schedule(["--to", worktree], { CLAUDE_CONFIG_DIR: config });
+    expect(code).toBe(0);
+    expect(parseSchedule((labels[0] as string).slice(LABEL.length + 1))?.session).toBe("sess-cw");
+  });
+
   test("cancel clears the label", () => {
     const { code, out, labels } = schedule(["--cancel"]);
     expect([code, out, labels]).toEqual([0, "No move is scheduled for this session now.", [`${LABEL}=`]]);

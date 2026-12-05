@@ -106,18 +106,6 @@
 
 ## Agents
 
-### Find the session of a Claude with its own config folder
-
-**What:** Read a Claude's session in `Claude session…` (`mods/agent-actions/`), Move tab and Comeback when it runs with `CLAUDE_CONFIG_DIR`, from that folder's `sessions/` and `projects/` instead of `~/.claude/`.
-
-**Why:** Such a Claude keeps its session files elsewhere, so the popup says `Couldn't find this Claude's session file.` and Move tab can't resume it.
-
-**Context:** `sessionsFolder`, `sessionFile`, `transcriptFile` and `findTranscript` in `lib/claude.js` take the home folder and add `.claude`. The variable is in the Claude's environment, which `hc get` doesn't show: `ps eww -o command= -p <pid>` on macOS, `/proc/<pid>/environ` on Linux.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Fork a Codex session from the terminal menu
 
 **What:** A `Codex session…` item for a terminal running Codex, with `Copy session ID`, `Copy resume command` (`codex resume <id>`) and `Fork into new tab` (`codex fork <id>`), in `mods/agent-actions/` beside `Claude session…`.

@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import * as fs from "fs/promises";
 import { agents, terminals, exec, home, readTextFile, notify, nextCommand, shared, setShared, checking, window } from "herdr";
-import { findTranscript, parseSession, resumeCommand, sessionFile, sessionsFolder, transcriptFile } from "../../lib/claude.js";
+import { claudeFolder, findConfig, findTranscript, parseSession, resumeCommand, sessionFile, sessionsFolder, transcriptFile } from "../../lib/claude.js";
 import { STOPS_KEY, TAIL_LINES, classify, lastError, stopNotice } from "../../lib/claude-stop.js";
 import {
   armOffered,
@@ -47,6 +47,7 @@ const sameNote = (a, b) =>
   Boolean(b) &&
   a.session === b.session &&
   a.cwd === b.cwd &&
+  (a.config ?? null) === (b.config ?? null) &&
   a.boot === b.boot &&
   a.shell.pid === b.shell.pid &&
   a.shell.start === b.shell.start &&
@@ -128,6 +129,7 @@ export default class Comeback extends View {
       pid: data.pid,
       start,
       age,
+      argv: data.argv ?? null,
       foreground: data.foreground ?? null,
       app: data.status?.app ?? null,
       note: decodeNote(data.labels?.comeback),
@@ -167,13 +169,18 @@ export default class Comeback extends View {
   }
 
   async record(terminal, boot) {
-    const found = parseSession(await readTextFile(sessionFile(home(), terminal.foreground.pid)));
+    const config = await findConfig({ read: readTextFile, exec }, terminal.foreground.pid, terminal.argv, home());
+    let found = null;
+    try {
+      found = parseSession(await readTextFile(sessionFile(claudeFolder(config, home()), terminal.foreground.pid)));
+    } catch {}
     if (!found) return;
     const note = {
       v: 1,
       agent: "claude",
       session: found.session,
       cwd: found.cwd,
+      ...(config ? { config } : {}),
       args: keepArgs(terminal.foreground.argv ?? []),
       boot,
       shell: { pid: terminal.pid, start: terminal.start },
@@ -221,16 +228,16 @@ export default class Comeback extends View {
     }
   }
 
-  async transcriptOf(session) {
+  async transcriptOf(session, config) {
     try {
-      return await findTranscript(fs, home(), session);
+      return await findTranscript(fs, claudeFolder(config, home()), session);
     } catch {
       return null;
     }
   }
 
-  async transcriptOk(session) {
-    return (await this.transcriptOf(session)) != null;
+  async transcriptOk(session, config) {
+    return (await this.transcriptOf(session, config)) != null;
   }
 
   async tail(file) {
@@ -250,10 +257,10 @@ export default class Comeback extends View {
   async readStop(address, now) {
     const note = decodeNote((terminals() ?? []).find((terminal) => terminal.address === address)?.labels?.comeback);
     if (!note) return null;
-    let file = transcriptFile(home(), note.cwd, note.session);
+    let file = transcriptFile(claudeFolder(note.config, home()), note.cwd, note.session);
     let tail = await this.tail(file);
     if (tail == null) {
-      file = await this.transcriptOf(note.session);
+      file = await this.transcriptOf(note.session, note.config);
       tail = await this.tail(file);
     }
     const stop = classify(lastError(tail), now);
@@ -356,20 +363,22 @@ export default class Comeback extends View {
     }
   }
 
-  async openSessions() {
-    const folder = sessionsFolder(home());
-    const files = new Map();
-    try {
-      for (const name of await fs.readdir(folder)) {
-        if (!/^\d+\.json$/.test(name)) continue;
-        const found = parseSession(await readTextFile(`${folder}/${name}`));
-        if (found) files.set(name.slice(0, -5), found);
-      }
-    } catch {}
-    if (files.size === 0) return new Set();
+  async openSessions(configs) {
+    const files = [];
+    for (const config of new Set([null, ...configs])) {
+      const folder = sessionsFolder(claudeFolder(config, home()));
+      try {
+        for (const name of await fs.readdir(folder)) {
+          if (!/^\d+\.json$/.test(name)) continue;
+          const found = parseSession(await readTextFile(`${folder}/${name}`));
+          if (found) files.push([name.slice(0, -5), found]);
+        }
+      } catch {}
+    }
+    if (files.length === 0) return new Set();
     const started = new Map();
     try {
-      const result = await exec("env", ["TZ=UTC", "ps", "-o", "pid=,lstart=", "-p", [...files.keys()].join(",")]);
+      const result = await exec("env", ["TZ=UTC", "ps", "-o", "pid=,lstart=", "-p", [...new Set(files.map(([pid]) => pid))].join(",")]);
       for (const line of result.stdout.split("\n")) {
         const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
         if (match) started.set(match[1], match[2]);
@@ -411,12 +420,13 @@ export default class Comeback extends View {
       }
       const folders = new Map();
       const transcripts = new Map();
-      for (const terminal of found) {
-        if (!folders.has(terminal.note.cwd)) folders.set(terminal.note.cwd, await this.folderOk(terminal.note.cwd));
-        if (!transcripts.has(terminal.note.session)) transcripts.set(terminal.note.session, await this.transcriptOk(terminal.note.session));
+      const transcriptKey = (session, config) => `${config ?? ""}\u0000${session}`;
+      for (const { note } of found) {
+        if (!folders.has(note.cwd)) folders.set(note.cwd, await this.folderOk(note.cwd));
+        if (!transcripts.has(transcriptKey(note.session, note.config))) transcripts.set(transcriptKey(note.session, note.config), await this.transcriptOk(note.session, note.config));
       }
-      const open = found.length > 0 ? await this.openSessions() : new Set();
-      const plan = planPass(found, { auto: !manual, boot, folderOk: (cwd) => folders.get(cwd), transcriptOk: (session) => transcripts.get(session), open });
+      const open = found.length > 0 ? await this.openSessions(found.map(({ note }) => note.config ?? null)) : new Set();
+      const plan = planPass(found, { auto: !manual, boot, folderOk: (cwd) => folders.get(cwd), transcriptOk: (session, config) => transcripts.get(transcriptKey(session, config)), open });
       const outcome = { resumed: [], failed: [], skipped: [] };
       for (const { terminal, reason } of plan.skipped) {
         outcome.skipped.push({ where: terminal.where, reason });

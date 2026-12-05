@@ -1,6 +1,6 @@
 import { checkoutOf, placeOf } from "../../lib/checkouts.js";
 import { nameOf } from "../../lib/paths.js";
-import { LOADS_CODE, OPTIONS, SESSION, keepOptions, quote, resumeCommand, shellInFront } from "../../lib/claude.js";
+import { LOADS_CODE, OPTIONS, SESSION, configPrefix, keepOptions, quote, resumeCommand, shellInFront, withConfig } from "../../lib/claude.js";
 
 export const ALLOWED = { ...OPTIONS, ...LOADS_CODE };
 export const keepArgs = (argv, cwd) => keepOptions(argv, ALLOWED, cwd);
@@ -72,34 +72,37 @@ export function movedNote({ from, fromBranch, to, toBranch }) {
   return `This session moved from ${from} (${branch(fromBranch)}) to ${to} (${branch(toBranch)}). Work in ${to} from now on; files under ${from} belong to another checkout.`;
 }
 
-export function freshArgv({ args, prompt }) {
-  return typeof prompt === "string" && prompt !== "" ? ["claude", prompt, ...args] : ["claude", ...args];
+export function freshArgv({ args, prompt, config = null }) {
+  return withConfig(typeof prompt === "string" && prompt !== "" ? ["claude", prompt, ...args] : ["claude", ...args], config);
 }
 
 export function freshCommand(note) {
   const folder = quote(note.cwd);
-  if (folder === null) return null;
-  return [`cd ${folder} && claude`, ...note.args.map(quote)].join(" ");
+  const prefix = configPrefix(note.config);
+  if (folder === null || prefix === null) return null;
+  return [`cd ${folder} && ${prefix}claude`, ...note.args.map(quote)].join(" ");
 }
 
-export function resumeArgv({ session, args, note, prompt }) {
+export function resumeArgv({ session, args, note, prompt, config = null }) {
   if (typeof session !== "string" || !SESSION.test(session)) return null;
   const argv = ["claude", "--resume", session, ...args, ...(note ? ["--append-system-prompt", note] : [])];
-  return typeof prompt === "string" && prompt !== "" ? [...argv, prompt] : argv;
+  return withConfig(typeof prompt === "string" && prompt !== "" ? [...argv, prompt] : argv, config);
 }
 
 export function byHand(claudes, space) {
   const commands = claudes.map((claude) =>
-    claude.fresh ? (freshCommand({ cwd: claude.cwd, args: claude.args }) ?? "claude") : (resumeCommand({ cwd: claude.cwd, session: claude.session, args: claude.args }) ?? `claude --resume ${claude.session}`),
+    claude.fresh
+      ? (freshCommand({ cwd: claude.cwd, args: claude.args, config: claude.config }) ?? "claude")
+      : (resumeCommand({ cwd: claude.cwd, session: claude.session, args: claude.args, config: claude.config }) ?? `claude --resume ${claude.session}`),
   );
   const [first] = claudes;
   const how = claudes.every((claude) => claude.fresh) ? "To start Claude again by hand" : "To resume Claude by hand";
-  const argv = first.fresh ? freshArgv({ args: first.args, prompt: null }) : resumeArgv({ session: first.session, args: first.args, note: null });
+  const argv = first.fresh ? freshArgv({ args: first.args, prompt: null, config: first.config }) : resumeArgv({ session: first.session, args: first.args, note: null, config: first.config });
   return { text: `${how}: ${commands.join("; ")}`, action: { name: "tab.new", args: { space, folder: first.cwd, argv } } };
 }
 
 export function cutRecord({ id, at, home, place, claudes }) {
-  return { id, at, home, place, claudes: claudes.map(({ session, cwd, args, fresh, address, pid }) => ({ session, cwd, args, fresh, address, pid })) };
+  return { id, at, home, place, claudes: claudes.map(({ session, cwd, config, args, fresh, address, pid }) => ({ session, cwd, ...(config ? { config } : {}), args, fresh, address, pid })) };
 }
 
 export function cutNotice(cut, terminals, now, unended = new Set()) {
@@ -114,7 +117,10 @@ export function cutNotice(cut, terminals, now, unended = new Set()) {
   );
   if (left.length === 0) return null;
   const where = typeof cut.place === "string" ? ` to ${cut.place}` : "";
-  const { text, action } = byHand(left, cut.home);
+  const { text, action } = byHand(
+    left.map((claude) => ({ ...claude, config: typeof claude.config === "string" && claude.config.startsWith("/") ? claude.config : null })),
+    cut.home,
+  );
   return { title: "A move was cut off", body: `The move${where} stopped after Claude ended. ${text}`, level: "error", action };
 }
 

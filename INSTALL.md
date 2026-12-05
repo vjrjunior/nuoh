@@ -24,9 +24,9 @@ Before installing, tell them this, as Herdr's guide asks. Mods are trusted code 
 | Files | `sh`, `git`, `find` (in a folder outside git), `open`, or the configured editor | the files of the focused pane's repository, which it watches |
 | Markdown viewer | `open` for links, or the configured editor | the file it shows, its folder (watched), and the files it links to |
 | Markdown picker | `hc read` on the terminal, `sh`, `git`, `ls` | which of the paths on the terminal's screen exist |
-| Move tab | `hc get`, `hc read`, `hc label`, `hc connect` (only to read Herdr's document with `doc.get`), `herdr-app do`, `git`, `ps`, `kill -TERM`, `test`, `sh` | `~/.claude/sessions/<pid>.json`, and which conversations `~/.claude/projects/` holds |
-| Move tab's `schedule.sh` | `hc get`, `hc label`, `jq`, `git`, `herdr-app status` | `~/.claude/sessions/<pid>.json` |
-| Comeback | `hc get`, `hc read`, `hc label`, `hc send`, `ps`, `env`, `sysctl`, `test` | `~/.claude/sessions/`, which conversations `~/.claude/projects/` holds, and `/proc/sys/kernel/random/boot_id` on Linux |
+| Move tab | `hc get`, `hc read`, `hc label`, `hc connect` (only to read Herdr's document with `doc.get`), `herdr-app do`, `git`, `ps`, `kill -TERM`, `test`, `sh` | Claude's environment (for `CLAUDE_CONFIG_DIR`), `~/.claude/sessions/<pid>.json`, and which conversations `~/.claude/projects/` holds, or the same in Claude's own config folder |
+| Move tab's `schedule.sh` | `hc get`, `hc label`, `jq`, `git`, `herdr-app status` | `~/.claude/sessions/<pid>.json`, or the one in `$CLAUDE_CONFIG_DIR` |
+| Comeback | `hc get`, `hc read`, `hc label`, `hc send`, `ps`, `env`, `sysctl`, `test` | Claude's environment (for `CLAUDE_CONFIG_DIR`), `~/.claude/sessions/`, which conversations `~/.claude/projects/` holds, or the same in Claude's own config folder, and `/proc/sys/kernel/random/boot_id` on Linux |
 | Git Graph (adopted whole, its license in its folder) | `git` in the focused repository and in the folders open in other panes, also on other machines; `find` for the repositories up to 5 folders below a folder that isn't one, never from the home folder or above | those folders |
 | Copies of Herdr's `menu`, `tabs` and `palette` | what Herdr's own run: the menu runs `git rev-parse` | nothing more |
 | `nuoh-sync` | `bun scripts/layout.ts apply` in the clone after a Herdr update, for at most 120 s | the clone and the local config |

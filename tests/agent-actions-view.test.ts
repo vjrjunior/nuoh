@@ -16,6 +16,7 @@ let ran: [string, unknown][];
 let notes: Record<string, unknown>[];
 let closed: unknown[];
 let gets: string[][];
+let env: string;
 
 afterEach(removeTempDirs);
 
@@ -28,6 +29,7 @@ beforeEach(() => {
   notes = [];
   closed = [];
   gets = [];
+  env = "claude --model opus PATH=/usr/bin TERM=xterm-256color";
   Object.assign(herdr, {
     props: () => given,
     checking: () => false,
@@ -35,6 +37,7 @@ beforeEach(() => {
     theme: () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? `t.${prop}` : undefined) }),
     exec: async (command: string, args: string[]) => {
       gets.push([command, ...args]);
+      if (command === "ps") return { code: 0, stdout: `${env}\n`, stderr: "" };
       return info ? { code: 0, stdout: JSON.stringify(info), stderr: "" } : { code: 1, stdout: "", stderr: "no such terminal" };
     },
     readTextFile: async (path: string) => (path === `${home}/.claude/sessions/200.json` ? sessionText : null),
@@ -46,8 +49,8 @@ beforeEach(() => {
   });
 });
 
-function sent() {
-  const folder = `${home}/.claude/projects/-w-app`;
+function sent(config = `${home}/.claude`) {
+  const folder = `${config}/projects/-w-app`;
   mkdirSync(folder, { recursive: true });
   writeFileSync(`${folder}/${ID}.jsonl`, "{}\n");
 }
@@ -69,7 +72,10 @@ describe("Claude session…", () => {
     sent();
     const { draw } = await open();
     const root = draw();
-    expect(gets).toEqual([["hc", "get", "t7", "--json"]]);
+    expect(gets).toEqual([
+      ["hc", "get", "t7", "--json"],
+      ["ps", "-E", "-ww", "-o", "command=", "-p", "200"],
+    ]);
     expect(texts(root)).toEqual(["CLAUDE SESSION", "Copy session ID", ID, "Copy resume command", `claude --resume ${ID.slice(0, 23)}…`, "Fork into new tab", "In /w/app"]);
     expect(rows(root).map((row) => calls(row, "text_color")[0])).toEqual(["t.foreground", "t.foreground", "t.foreground"]);
   });
@@ -135,6 +141,38 @@ describe("Claude session…", () => {
     sessionText = null;
     shown = texts((await open()).draw());
     expect(shown).toEqual(["CLAUDE SESSION", "Couldn't find this Claude's session file."]);
+  });
+
+  test("a Claude with its own config folder is read there, and its resume and fork set it", async () => {
+    const config = `${home}/Claude Work`;
+    env = `claude --model opus PATH=/usr/bin TERM=xterm-256color CLAUDE_CONFIG_DIR=${config} HOME=${home}`;
+    herdr.readTextFile = (async (path: string) => (path === `${config}/sessions/200.json` ? sessionText : null)) as never;
+    sent(config);
+    const { draw, cx } = await open();
+    expect(texts(draw())).toContain("In /w/app");
+    click(byKey(draw(), "session-copy-resume"), cx);
+    expect(cx.clipboard).toEqual([`cd /w/app && CLAUDE_CONFIG_DIR='${config}' claude --resume ${ID} --model opus --name login`]);
+    const again = await open();
+    click(byKey(again.draw(), "session-fork"), again.cx);
+    expect(ran).toEqual([["tab.new", { space: "s2", folder: CWD, argv: ["env", `CLAUDE_CONFIG_DIR=${config}`, "claude", "--resume", ID, "--fork-session", "--model", "opus"] }]]);
+  });
+
+  test("a config folder found only in the terminal's argv counts when the environment can't be read", async () => {
+    const config = `${home}/.claude-work`;
+    info = { ...info, argv: ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", "env", `CLAUDE_CONFIG_DIR=${config}`, "claude"] };
+    const exec = herdr.exec as (command: string, args: string[]) => Promise<unknown>;
+    herdr.exec = (async (command: string, args: string[]) => (command === "ps" ? { code: 1, stdout: "", stderr: "" } : exec(command, args))) as never;
+    herdr.readTextFile = (async (path: string) => (path === `${config}/sessions/200.json` ? sessionText : null)) as never;
+    const { draw } = await open();
+    expect(texts(draw())).toContain("Copy session ID");
+  });
+
+  test("the default config folder in the variable reads the default files and sets nothing", async () => {
+    env = `claude PATH=/usr/bin CLAUDE_CONFIG_DIR=${home}/.claude/ HOME=${home}`;
+    sent();
+    const { draw, cx } = await open();
+    click(byKey(draw(), "session-copy-resume"), cx);
+    expect(cx.clipboard).toEqual([`cd /w/app && claude --resume ${ID} --model opus --name login`]);
   });
 
   test("a Claude on another machine isn't read", async () => {

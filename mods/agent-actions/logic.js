@@ -1,9 +1,10 @@
-import { LOADS_CODE, OPTIONS, SESSION, keepOptions, quote, resumeCommand } from "../../lib/claude.js";
+import { LOADS_CODE, OPTIONS, SESSION, configPrefix, keepOptions, quote, resumeCommand, withConfig } from "../../lib/claude.js";
 import { shortFolder } from "../../lib/paths.js";
 
 export const ALLOWED = { ...OPTIONS, ...LOADS_CODE };
 export const SEND_FIRST = "Send it a message first";
 export const NO_PROMPTS = "No permission prompts, like this one";
+export const UNTYPABLE = { folder: "Its folder can't be typed in a shell", config: "Its config folder can't be typed in a shell" };
 export const DESCRIPTION = 40;
 
 export const NOTES = {
@@ -47,18 +48,18 @@ export function skipsPrompts(args) {
 }
 
 export function forkArgv(found) {
-  return ["claude", "--resume", found.session, "--fork-session", ...withoutName(found.args)];
+  return withConfig(["claude", "--resume", found.session, "--fork-session", ...withoutName(found.args)], found.config);
 }
 
 export function sessionItems(found, home) {
   const sent = found.sent === true;
-  const command = resumeCommand({ cwd: found.cwd, session: found.session, args: found.args });
+  const command = resumeCommand({ cwd: found.cwd, session: found.session, args: found.args, config: found.config });
   const shown = [`claude --resume ${found.session}`, ...found.args.map(quote)].join(" ");
   return [
     { id: "copy-id", icon: "copy", label: "Copy session ID", description: found.session, copy: found.session },
     sent && command
       ? { id: "copy-resume", icon: "terminal", label: "Copy resume command", description: clip(shown), copy: command }
-      : { id: "copy-resume", icon: "terminal", label: "Copy resume command", description: sent ? "Its folder can't be typed in a shell" : SEND_FIRST, disabled: true },
+      : { id: "copy-resume", icon: "terminal", label: "Copy resume command", description: sent ? (quote(found.cwd) !== null && configPrefix(found.config) === null ? UNTYPABLE.config : UNTYPABLE.folder) : SEND_FIRST, disabled: true },
     sent && SESSION.test(found.session)
       ? { id: "fork", icon: "git-fork", label: "Fork into new tab", description: skipsPrompts(found.args) ? NO_PROMPTS : `In ${folderTail(shortFolder(found.cwd, home), DESCRIPTION - 3)}`, fork: forkArgv(found) }
       : { id: "fork", icon: "git-fork", label: "Fork into new tab", description: SEND_FIRST, disabled: true },

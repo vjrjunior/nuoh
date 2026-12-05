@@ -1,7 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import { ageOf, loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, keepPlaces, parseWorktrees, placeOf, readPlaces, setPlace } from "../lib/checkouts.js";
-import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
+import {
+  claudeConfig,
+  claudeFolder,
+  claudeInFront,
+  configFolder,
+  configInArgv,
+  configInEnv,
+  findConfig,
+  findTranscript,
+  isShell,
+  parseSession,
+  projectSlug,
+  quote,
+  resumeCommand,
+  sessionFile,
+  sessionsFolder,
+  shellInFront,
+  transcriptFile,
+  withConfig,
+} from "../lib/claude.js";
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { connectSteps, isRebuilt, loginCommand, machineGroups, parseMachines, stopsOnLogout } from "../lib/machines.js";
@@ -157,15 +176,18 @@ describe("what is in front of a terminal", () => {
 });
 
 describe("where a session's files are", () => {
-  test("a running Claude's session file is named after its pid", () => {
-    expect(sessionsFolder("/Users/me")).toBe("/Users/me/.claude/sessions");
-    expect(sessionFile("/Users/me", 5770)).toBe("/Users/me/.claude/sessions/5770.json");
+  test("a running Claude's session file is named after its pid, in its config folder", () => {
+    expect(claudeFolder(null, "/Users/me")).toBe("/Users/me/.claude");
+    expect(claudeFolder("/Users/me/.claude-work", "/Users/me")).toBe("/Users/me/.claude-work");
+    expect(sessionsFolder("/Users/me/.claude")).toBe("/Users/me/.claude/sessions");
+    expect(sessionFile("/Users/me/.claude-work", 5770)).toBe("/Users/me/.claude-work/sessions/5770.json");
   });
 
   test("the transcript's folder is the project's slug, every other character a dash", () => {
     expect(projectSlug("/Users/me/Local Sites/app")).toBe("-Users-me-Local-Sites-app");
     expect(projectSlug("/Users/me/.herdr/worktrees/nuoh/feat-x")).toBe("-Users-me--herdr-worktrees-nuoh-feat-x");
-    expect(transcriptFile("/Users/me", "/Users/me/app", "abc-1")).toBe("/Users/me/.claude/projects/-Users-me-app/abc-1.jsonl");
+    expect(transcriptFile("/Users/me/.claude", "/Users/me/app", "abc-1")).toBe("/Users/me/.claude/projects/-Users-me-app/abc-1.jsonl");
+    expect(transcriptFile("/Users/me/.claude-work", "/Users/me/app", "abc-1")).toBe("/Users/me/.claude-work/projects/-Users-me-app/abc-1.jsonl");
   });
 
   test("a transcript is looked for in its own project first, then in every project", async () => {
@@ -178,13 +200,96 @@ describe("where a session's files are", () => {
       };
     };
     const own = files(["/h/.claude/projects/-w-app/s1.jsonl"]);
-    expect(await findTranscript(own, "/h", "s1", "/w/app")).toBe("/h/.claude/projects/-w-app/s1.jsonl");
+    expect(await findTranscript(own, "/h/.claude", "s1", "/w/app")).toBe("/h/.claude/projects/-w-app/s1.jsonl");
     expect(own.asked).toEqual(["/h/.claude/projects/-w-app/s1.jsonl"]);
     const moved = files(["/h/.claude/projects/-b/s1.jsonl"]);
-    expect(await findTranscript(moved, "/h", "s1", "/w/app")).toBe("/h/.claude/projects/-b/s1.jsonl");
-    expect(await findTranscript(files([]), "/h", "s1")).toBeNull();
+    expect(await findTranscript(moved, "/h/.claude", "s1", "/w/app")).toBe("/h/.claude/projects/-b/s1.jsonl");
+    expect(await findTranscript(files([]), "/h/.claude", "s1")).toBeNull();
+    expect(await findTranscript(files(["/h/.claude-work/projects/-b/s1.jsonl"]), "/h/.claude-work", "s1", "/w/app")).toBe("/h/.claude-work/projects/-b/s1.jsonl");
     const failing = { exists: async () => false, readdir: async () => Promise.reject(new Error("no folder")) };
-    await expect(findTranscript(failing, "/h", "s1")).rejects.toThrow("no folder");
+    await expect(findTranscript(failing, "/h/.claude", "s1")).rejects.toThrow("no folder");
+  });
+});
+
+describe("a Claude's config folder", () => {
+  const HOME = "/Users/me";
+
+  test("is the variable's folder, and none for the default one, so a resume doesn't set it", () => {
+    expect(configFolder("/Users/me/.claude-work", HOME)).toBe("/Users/me/.claude-work");
+    expect(configFolder("~/.claude-work/", HOME)).toBe("/Users/me/.claude-work");
+    expect(configFolder("/Users/me/.claude", HOME)).toBeNull();
+    expect(configFolder("~/.claude/", HOME)).toBeNull();
+    expect(configFolder("relative/dir", HOME)).toBeNull();
+    expect(configFolder("", HOME)).toBeNull();
+    expect(configFolder(null, HOME)).toBeNull();
+  });
+
+  test("is read from the environment as macOS's ps prints it, a value with spaces kept up to the next variable", () => {
+    const ps = "claude --resume abc-1 --model opus TERM=xterm CLAUDE_CONFIG_DIR=/Users/me/Claude Work HOME=/Users/me\n";
+    expect(configInEnv(ps)).toBe("/Users/me/Claude Work");
+    expect(configInEnv("claude TERM=xterm CLAUDE_CONFIG_DIR=/Users/me/.claude-work\n")).toBe("/Users/me/.claude-work");
+    expect(configInEnv("claude TERM=xterm HOME=/Users/me\n")).toBeNull();
+  });
+
+  test("is read from Linux's environ, one variable per NUL", () => {
+    expect(configInEnv("TERM=xterm\0CLAUDE_CONFIG_DIR=/home/me/.claude-work\0HOME=/home/me\0")).toBe("/home/me/.claude-work");
+    expect(configInEnv("TERM=xterm\0HOME=/home/me\0")).toBeNull();
+  });
+
+  test("is read from a terminal's argv, as env's argument or in a shell's command", () => {
+    expect(configInArgv(["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", "env", "CLAUDE_CONFIG_DIR=/Users/me/Claude Work", "claude"])).toBe("/Users/me/Claude Work");
+    expect(configInArgv(["sh", "-c", "CLAUDE_CONFIG_DIR='/Users/me/Claude Work' claude --model opus"])).toBe("/Users/me/Claude Work");
+    expect(configInArgv(["sh", "-c", "cd /w && CLAUDE_CONFIG_DIR=~/.claude-work claude"])).toBe("~/.claude-work");
+    expect(configInArgv(["claude", "--model", "opus"])).toBeNull();
+    expect(configInArgv(null)).toBeNull();
+  });
+
+  test("the environment wins when it was read; the argv counts only when it couldn't be", () => {
+    const argv = ["env", "CLAUDE_CONFIG_DIR=/Users/me/.claude-work", "claude"];
+    expect(claudeConfig({ env: "claude PATH=/usr/bin HOME=/Users/me", argv, home: HOME })).toBeNull();
+    expect(claudeConfig({ env: "PATH=/usr/bin\0HOME=/Users/me\0", argv, home: HOME })).toBeNull();
+    expect(claudeConfig({ env: null, argv, home: HOME })).toBe("/Users/me/.claude-work");
+    expect(claudeConfig({ env: "claude PATH=/usr/bin CLAUDE_CONFIG_DIR=/Users/me/.claude", argv, home: HOME })).toBeNull();
+  });
+
+  test("a ps that shows the command without its environment counts as not read", () => {
+    const argv = ["env", "CLAUDE_CONFIG_DIR=/Users/me/.claude-work", "claude"];
+    expect(claudeConfig({ env: "claude --model opus\n", argv, home: HOME })).toBe("/Users/me/.claude-work");
+  });
+
+  test("reads Linux's environ first, else asks ps, and with neither goes by the argv", async () => {
+    const asked: string[][] = [];
+    const io = (proc: string | null, ps: { code: number; stdout: string } | Error) => ({
+      read: async (path: string) => {
+        asked.push(["read", path]);
+        if (proc === null) throw new Error("no such file");
+        return proc;
+      },
+      exec: async (command: string, args: string[]) => {
+        asked.push([command, ...args]);
+        if (ps instanceof Error) throw ps;
+        return { ...ps, stderr: "" };
+      },
+    });
+    expect(await findConfig(io("PATH=/usr/bin\0CLAUDE_CONFIG_DIR=/home/me/.cw\0", { code: 0, stdout: "" }), 42, [], "/home/me")).toBe("/home/me/.cw");
+    expect(asked).toEqual([["read", "/proc/42/environ"]]);
+    asked.length = 0;
+    expect(await findConfig(io(null, { code: 0, stdout: "claude PATH=/usr/bin CLAUDE_CONFIG_DIR=/Users/me/.cw TERM=x" }), 42, [], HOME)).toBe("/Users/me/.cw");
+    expect(asked).toEqual([
+      ["read", "/proc/42/environ"],
+      ["ps", "-E", "-ww", "-o", "command=", "-p", "42"],
+    ]);
+    const argv = ["env", "CLAUDE_CONFIG_DIR=/Users/me/.cw", "claude"];
+    expect(await findConfig(io(null, { code: 1, stdout: "" }), 42, argv, HOME)).toBe("/Users/me/.cw");
+    expect(await findConfig(io(null, new Error("no ps")), 42, argv, HOME)).toBe("/Users/me/.cw");
+    asked.length = 0;
+    expect(await findConfig(io(null, { code: 0, stdout: "" }), undefined, argv, HOME)).toBe("/Users/me/.cw");
+    expect(asked).toEqual([]);
+  });
+
+  test("a Claude started from Herdr carries it through env only when it isn't the default", () => {
+    expect(withConfig(["claude", "--resume", "abc-1"], "/Users/me/Claude Work")).toEqual(["env", "CLAUDE_CONFIG_DIR=/Users/me/Claude Work", "claude", "--resume", "abc-1"]);
+    expect(withConfig(["claude"], null)).toEqual(["claude"]);
   });
 });
 
@@ -213,6 +318,14 @@ describe("the command", () => {
 
   test("refuses a folder it can't type", () => {
     expect(resumeCommand({ session: SESSION_ID, args: ["--dangerously-skip-permissions"], cwd: "/w/it's" })).toBeNull();
+    expect(resumeCommand({ session: SESSION_ID, args: [], cwd: "/w/app", config: "/Users/me/it's" })).toBeNull();
+  });
+
+  test("sets the config folder for that command only, when the Claude had its own", () => {
+    expect(resumeCommand({ session: SESSION_ID, args: ["--model", "opus"], cwd: "/w/app", config: "/Users/me/Claude Work" })).toBe(
+      `cd /w/app && CLAUDE_CONFIG_DIR='/Users/me/Claude Work' claude --resume ${SESSION_ID} --model opus`,
+    );
+    expect(resumeCommand({ session: SESSION_ID, args: [], cwd: "/w/app", config: null })).toBe(`cd /w/app && claude --resume ${SESSION_ID}`);
   });
 });
 

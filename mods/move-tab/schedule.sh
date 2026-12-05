@@ -50,7 +50,7 @@ program=$(field '.foreground.argv[0]')
 [ -n "$(field '.status.state')" ] || fail "Claude reports no status in this terminal, so nothing can tell when its turn ends."
 
 pid=$(field '.foreground.pid')
-session=$(jq -r '.sessionId // empty' "$HOME/.claude/sessions/$pid.json" 2>/dev/null)
+session=$(jq -r '.sessionId // empty' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions/$pid.json" 2>/dev/null)
 [ -n "$session" ] || session=${CLAUDE_CODE_SESSION_ID:-}
 [ -n "$session" ] || fail "Couldn't find this Claude's conversation."
 cwd=$(field '.foreground.cwd')

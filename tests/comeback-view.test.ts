@@ -29,10 +29,11 @@ let startOf: Record<string, string> = {};
 let dead = new Set<string>();
 let windowNow: { active: boolean; visible: boolean } | null = { active: true, visible: true };
 let sendFails = false;
+let envOf: Record<string, string> = {};
 
-function session(pid: number, data: Record<string, unknown>) {
-  mkdirSync(join(home, ".claude/sessions"), { recursive: true });
-  writeFileSync(join(home, ".claude/sessions", `${pid}.json`), JSON.stringify({ pid, ...data }));
+function session(pid: number, data: Record<string, unknown>, config = join(home, ".claude")) {
+  mkdirSync(join(config, "sessions"), { recursive: true });
+  writeFileSync(join(config, "sessions", `${pid}.json`), JSON.stringify({ pid, ...data }));
 }
 
 function respond(command: string, args: string[]) {
@@ -78,6 +79,7 @@ function respond(command: string, args: string[]) {
   }
   if (command === "test") return { code: existsSync(args[1] as string) ? 0 : 1, stdout: "", stderr: "" };
   if (command === "ps" && args[1] === "pid=") return ok(`${(args[3] ?? "").split(",").join("\n")}\n`);
+  if (command === "ps" && args[0] === "-E") return ok(`${envOf[args.at(-1) as string] ?? "claude PATH=/usr/bin TERM=xterm-256color"}\n`);
   if (command === "ps") {
     const owner = Object.keys(terminal).find((address) => String(terminal[address]?.pid) === args.at(-1));
     return ok(`${START}                  ${(owner && ages[owner]) || "00:30"}\n`);
@@ -109,6 +111,7 @@ beforeEach(() => {
   dead = new Set();
   windowNow = { active: true, visible: true };
   sendFails = false;
+  envOf = {};
   Object.assign(herdr, {
     window: () => windowNow,
     shared: (key: string) => sharedState[key],
@@ -206,6 +209,23 @@ describe("noting", () => {
     expect(labelOf("t4")).toBeUndefined();
   });
 
+  test("records a Claude's own config folder, read from its environment, and its session there", async () => {
+    runningClaude();
+    const config = join(home, "Claude Work");
+    envOf["200"] = `claude --dangerously-skip-permissions PATH=/usr/bin TERM=xterm CLAUDE_CONFIG_DIR=${config} HOME=${home}`;
+    session(200, { sessionId: "abc-cw", cwd: "/w/app" }, config);
+    await newView().check(cx);
+    expect(decodeNote(labelOf("t4"))).toMatchObject({ session: "abc-cw", config });
+  });
+
+  test("a Claude on the default config folder is noted without one", async () => {
+    runningClaude();
+    envOf["200"] = `claude PATH=/usr/bin TERM=xterm CLAUDE_CONFIG_DIR=${home}/.claude HOME=${home}`;
+    await newView().check(cx);
+    expect(decodeNote(labelOf("t4"))).not.toHaveProperty("config");
+    expect(decodeNote(labelOf("t4"))?.session).toBe("abc-1");
+  });
+
   test("leaves remote terminals alone", async () => {
     agentsNow = [{ address: "box/t2", app: "claude-code", seq: 1 }];
     await newView().check(cx);
@@ -268,6 +288,39 @@ describe("resuming", () => {
     await newView().pass(cx, false);
     expect(notices.at(-1)).toMatchObject({ title: "Couldn't resume 1 Claude conversation", level: "warning" });
     expect(String(notices.at(-1)?.body)).toContain("exited right away: Error: no conversation found");
+  });
+
+  test("resumes a conversation in its own config folder with the variable set for that command", async () => {
+    const config = join(home, ".claude-work");
+    lostTerminal("t8");
+    const label = decodeNote(terminal.t8!.labels.comeback);
+    terminal.t8!.labels.comeback = encodeNote({ ...label, session: "abc-cw", config });
+    mkdirSync(join(config, "projects/-w-app"), { recursive: true });
+    writeFileSync(join(config, "projects/-w-app/abc-cw.jsonl"), "{}\n");
+    await newView().pass(cx, false);
+    expect(sendCalls()).toEqual([["send", "t8", `cd ${folder} && CLAUDE_CONFIG_DIR=${config} claude --resume abc-cw --dangerously-skip-permissions`]]);
+  });
+
+  test("a conversation missing from its own config folder isn't resumed from the default one", async () => {
+    lostTerminal("t8");
+    const label = decodeNote(terminal.t8!.labels.comeback);
+    terminal.t8!.labels.comeback = encodeNote({ ...label, config: join(home, ".claude-work") });
+    await newView().pass(cx, true);
+    expect(sendCalls()).toEqual([]);
+    expect(String(notices.at(-1)?.body)).toContain("no saved conversation");
+  });
+
+  test("a conversation open in another terminal with its own config folder is left alone", async () => {
+    const config = join(home, ".claude-work");
+    lostTerminal("t8");
+    const label = decodeNote(terminal.t8!.labels.comeback);
+    terminal.t8!.labels.comeback = encodeNote({ ...label, config });
+    mkdirSync(join(config, "projects/-w-app"), { recursive: true });
+    writeFileSync(join(config, "projects/-w-app/abc-1.jsonl"), "{}\n");
+    session(4242, { sessionId: "abc-1", cwd: folder, procStart: START }, config);
+    await newView().pass(cx, true);
+    expect(sendCalls()).toEqual([]);
+    expect(String(notices.at(-1)?.body)).toContain("open in another terminal");
   });
 
   test("a conversation open in another terminal is left alone", async () => {
@@ -483,6 +536,21 @@ describe("a Claude stopped by its limit or a provider error", () => {
     const entry = { type: "assistant", error: "rate_limit", isApiErrorMessage: true, message: { content: [{ type: "text", text: "You've hit your limit" }] }, quotaLimits: { resetsAt: Math.floor((Date.now() + ms) / 1000) }, timestamp: new Date().toISOString() };
     appendFileSync(transcript(), `${JSON.stringify(entry)}\n`);
   }
+
+  test("is read from the Claude's own config folder", async () => {
+    const config = join(home, ".claude-work");
+    stoppedClaude("limit");
+    terminal.t9!.labels.comeback = encodeNote({ ...decodeNote(terminal.t9!.labels.comeback), config });
+    const file = join(config, "projects", "-w-app", `${SESSION}.jsonl`);
+    mkdirSync(join(config, "projects", "-w-app"), { recursive: true });
+    writeFileSync(file, readFileSync(transcript(), "utf8"));
+    const view = newView();
+    await view.stops(cx);
+    stopNow();
+    await view.stops(cx);
+    expect(tails()).toEqual([["tail", "-n", "5", file]]);
+    expect(stops().t9).toMatchObject({ kind: "limit", file });
+  });
 
   test("is read once, when it turns idle, and offered in one toast that runs Comeback's continue", async () => {
     stoppedClaude("limit");

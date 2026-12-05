@@ -1,4 +1,5 @@
-import { OPTIONS, SESSION, claudeInFront, keepOptions, quote, shellInFront } from "../../lib/claude.js";
+import { OPTIONS, SESSION, claudeInFront, configPrefix, keepOptions, quote, shellInFront } from "../../lib/claude.js";
+import { normalPath } from "../../lib/paths.js";
 
 export const ALLOWED = OPTIONS;
 export const keepArgs = (argv) => keepOptions(argv, ALLOWED);
@@ -44,6 +45,7 @@ export function decodeNote(text) {
   if (typeof raw.boot !== "string" || !validShell(raw.shell) || typeof raw.at !== "number") return null;
   const args = Array.isArray(raw.args) ? keepArgs(["claude", ...raw.args.filter((arg) => typeof arg === "string")]) : [];
   const note = { v: 1, agent: "claude", session: raw.session, cwd: raw.cwd, args, boot: raw.boot, shell: { pid: raw.shell.pid, start: raw.shell.start }, at: raw.at };
+  if (typeof raw.config === "string" && raw.config.startsWith("/") && normalPath(raw.config) === raw.config) note.config = raw.config;
   if (raw.tried && typeof raw.tried.boot === "string" && validShell(raw.tried.shell)) {
     note.tried = { boot: raw.tried.boot, shell: { pid: raw.tried.shell.pid, start: raw.tried.shell.start } };
     if (typeof raw.tried.reason === "string") note.tried.reason = raw.tried.reason;
@@ -98,12 +100,13 @@ export function planPass(terminals, ctx) {
   const skipped = [];
   const taken = new Set();
   for (const terminal of ordered) {
-    const { cwd, session } = terminal.note;
+    const { cwd, session, config } = terminal.note;
     let reason = null;
     if (judge(terminal, ctx.boot) === "busy") reason = "something else is running there";
     else if (quote(cwd) === null) reason = "its folder can't be typed";
+    else if (configPrefix(config) === null) reason = "its config folder can't be typed";
     else if (!ctx.folderOk(cwd)) reason = "its folder is gone";
-    else if (!ctx.transcriptOk(session)) reason = "no saved conversation";
+    else if (!ctx.transcriptOk(session, config ?? null)) reason = "no saved conversation";
     else if (ctx.open.has(session)) reason = "open in another terminal";
     else if (taken.has(session)) reason = "already resumed in this pass";
     if (reason) skipped.push({ terminal, reason });
