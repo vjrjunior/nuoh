@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { bareKey, iconFor, openIcon, RULE_PARTS } from "../kit/icon-rules.js";
+import { bareKey, iconFor, LANGUAGES, openIcon, RULE_PARTS } from "../kit/icon-rules.js";
 
 export const PACKAGE = "material-icon-theme";
 export const VERSION = "5.40.0";
@@ -12,7 +12,7 @@ export const TABLE_FILE = "file-icon-table.js";
 const KIT = join(import.meta.dir, "../kit");
 
 type Names = Record<string, string>;
-type Tables = { fileNames?: Names; fileExtensions?: Names; folderNames?: Names; folderNamesExpanded?: Names };
+type Tables = { fileNames?: Names; fileExtensions?: Names; folderNames?: Names; folderNamesExpanded?: Names; languageIds?: Names };
 
 export type Manifest = Tables & {
   iconDefinitions: Record<string, { iconPath: string }>;
@@ -29,7 +29,8 @@ export type IconTable = {
   fileNames: Names;
   fileExtensions: Names;
   folderNames: Names;
-  light: { fileNames: Names; fileExtensions: Names; folderNames: Names };
+  languageIds: Names;
+  light: { fileNames: Names; fileExtensions: Names; folderNames: Names; languageIds: Names };
 };
 
 function lowered(names: Names = {}, where: string): Names {
@@ -44,6 +45,15 @@ function lowered(names: Names = {}, where: string): Names {
 
 function sorted(names: Names): Names {
   return Object.fromEntries(Object.entries(names).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+}
+
+function spoken(languages: Names = {}, where: string, required: boolean): Names {
+  const result: Names = {};
+  for (const language of LANGUAGES) {
+    if (Object.hasOwn(languages, language)) result[language] = languages[language] as string;
+    else if (required) throw new Error(`${where}: no icon for ${language}`);
+  }
+  return sorted(result);
 }
 
 function withoutSpellings(folders: Names): Names {
@@ -95,10 +105,12 @@ export function iconTable(manifest: Manifest, version: string): IconTable {
     fileNames: lowered(manifest.fileNames, "fileNames"),
     fileExtensions: lowered(manifest.fileExtensions, "fileExtensions"),
     folderNames: withoutSpellings(folders),
+    languageIds: spoken(manifest.languageIds, "languageIds", true),
     light: {
       fileNames: lowered(manifest.light?.fileNames, "light fileNames"),
       fileExtensions: lowered(manifest.light?.fileExtensions, "light fileExtensions"),
       folderNames: withoutSpellings(lightFolders),
+      languageIds: spoken(manifest.light?.languageIds, "light languageIds", false),
     },
   };
   restore(table, folders, false);
@@ -113,7 +125,7 @@ export function iconTable(manifest: Manifest, version: string): IconTable {
 
 export function iconsOf(table: IconTable): string[] {
   const used = new Set([table.file, table.folder, openIcon(table.folder)]);
-  for (const names of [table.fileNames, table.fileExtensions, table.light.fileNames, table.light.fileExtensions]) {
+  for (const names of [table.fileNames, table.fileExtensions, table.languageIds, table.light.fileNames, table.light.fileExtensions, table.light.languageIds]) {
     for (const icon of Object.values(names)) used.add(icon);
   }
   for (const names of [table.folderNames, table.light.folderNames]) {

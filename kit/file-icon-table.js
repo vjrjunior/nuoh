@@ -4495,6 +4495,13 @@ export default {
   "zeabur": "folder-zeabur",
   "zed": "folder-zed"
  },
+ "languageIds": {
+  "dockercompose": "docker",
+  "github-actions-workflow": "github-actions-workflow",
+  "pip-requirements": "python-misc",
+  "ssh_config": "lock",
+  "systemd-unit-file": "systemd"
+ },
  "light": {
   "fileNames": {
    ".autorc": "auto_light",
@@ -4717,6 +4724,9 @@ export default {
    "j2": "folder-jinja_light",
    "jinja": "folder-jinja_light",
    "jinja2": "folder-jinja_light"
+  },
+  "languageIds": {
+   "systemd-unit-file": "systemd_light"
   }
  }
 };

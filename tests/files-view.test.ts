@@ -133,6 +133,23 @@ describe("the tree", () => {
     expect(iconNode(node(view, cx, "file-src/a.ts")).calls.map(([name]) => name)).not.toContain("text_color");
   });
 
+  test("a workflow under .github/workflows shows the GitHub Actions icon, in the tree and in the filter", async () => {
+    folders[ROOT].push([".github", true]);
+    folders[`${ROOT}/.github`] = [["workflows", true]];
+    folders[`${ROOT}/.github/workflows`] = [["ci.yml", false]];
+    allFiles.push(".github/workflows/ci.yml");
+    const { view, cx } = await open();
+    fire(view, cx, "file-.github");
+    await flush();
+    fire(view, cx, "file-.github/workflows");
+    await flush();
+    expect(icons(node(view, cx, "file-.github/workflows/ci.yml"))).toEqual(["mods/kit/file-icons/github-actions-workflow.svg"]);
+    view.input.set_value("ci.yml");
+    view.input.emit("change", cx);
+    await flush();
+    expect(icons(node(view, cx, "match-.github/workflows/ci.yml"))).toEqual(["mods/kit/file-icons/github-actions-workflow.svg"]);
+  });
+
   test("an ignored row's icon is faded", async () => {
     const { view, cx } = await open();
     expect(iconNode(node(view, cx, "file-node_modules")).calls).toContainEqual(["opacity", [0.5]]);

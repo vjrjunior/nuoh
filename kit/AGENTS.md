@@ -27,8 +27,8 @@
 
 ## File type icons
 
-- `fileIcon(path, { dir, open, light })` returns the path of a file's or folder's type icon, for `image()`, which keeps its colors: a rule for the path's last two parts beats its name, its name beats its longest extension, and a light appearance looks in the light tables first ([`mods/files/RECIPE.md`](../mods/files/RECIPE.md)). `menuItem` takes it as `image`, in place of `icon`.
-- `file-icons/`, `file-icon-table.js` and `icon-rules.js` come from `bun run file-icons` ([`scripts/AGENTS.md`](../scripts/AGENTS.md#file-icons-file-iconsts)); the SVGs keep their license, `file-icons/LICENSE-material-icon-theme`. Never edit them by hand.
+- `fileIcon(path, { dir, open, light })` returns the path of a file's or folder's type icon, for `image()`, which keeps its colors: a rule for the path's last two parts beats the language a file's path gives, which beats its name, which beats the language its name gives, which beats its longest extension; a light appearance looks in the light tables first ([`mods/files/RECIPE.md`](../mods/files/RECIPE.md)). `menuItem` takes it as `image`, in place of `icon`.
+- `icon-rules.js` is the resolver, with `LANGUAGE_RULES` (a path or name pattern and the language it gives). `file-icons/` and `file-icon-table.js` come from `bun run file-icons` ([`scripts/AGENTS.md`](../scripts/AGENTS.md#file-icons-file-iconsts)), which reads the rules for the languages to keep; the SVGs keep their license, `file-icons/LICENSE-material-icon-theme`. Never edit those two by hand.
 
 ## Gallery
 

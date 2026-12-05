@@ -52,18 +52,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Pick Files' icon by the language of a file
-
-**What:** Give a file the icon of the language an editor would detect for it where the name alone picks another, as a workflow YAML in `.github/workflows` gets the GitHub Actions icon.
-
-**Why:** Files picks icons by name and extension only, so those files show the plain language's icon.
-
-**Context:** The icon package's `languageIds` table maps language ids to icons; the ids come from an editor's language rules (extensions, file names, first lines), which aren't in the package. A handful of path patterns would cover the common cases.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Spaces
 
 ### Mark merged and local-only worktrees, and clean up the merged ones
