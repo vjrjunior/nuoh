@@ -41,7 +41,7 @@ test("the gallery shows the canvas's nodes in each state, its ports, bars and ru
 
 test("the gallery shows the small segments and the code blocks", () => {
   const root = render();
-  for (const id of ["kit-seg-small", "kit-seg-formatted", "kit-seg-source", "kit-code-blocks", "kit-code", "kit-code-copied"]) {
+  for (const id of ["kit-seg-small", "kit-seg-formatted", "kit-seg-source", "kit-code-blocks", "kit-code", "kit-code-copied", "kit-notice-bars", "kit-notice-conflict", "kit-notice-error"]) {
     expect(byKey(root, id)).toBeDefined();
   }
 });

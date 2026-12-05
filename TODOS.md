@@ -1,19 +1,5 @@
 # TODOS
 
-## Markdown
-
-### Review a plan in the Markdown viewer and hand back the diff
-
-**What:** First, a Source mode in `mods/markdown/` that saves with `writeTextFile(path, text, expected)` and shows a conflict bar (`Keep mine`, `Take the file's`) when the file changed on disk. Then a script an agent runs in the background: it opens a file in the viewer with a **Done** button and, on the click, prints the `diff -u` of what the person changed, which the agent reads as comments.
-
-**Why:** Plans wait in `docs/` and are approved in the chat. Editing the plan where it shows and handing the diff back keeps the review on the file.
-
-**Context:** The viewer reads with `readTextFile` and watches the folder with `watchFolder`; `EditorState` with `language: "markdown"` is the editor (guide › UI). The script reaches the window with `herdr-app do`. Editing block by block and tables as a grid come later.
-
-**Effort:** M, then L
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Files
 
 ### Show a space on another machine in Files

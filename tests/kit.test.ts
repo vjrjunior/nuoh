@@ -987,6 +987,16 @@ describe("the small segment and the code block", () => {
     expect(codeSyntax(t)).toMatchObject({ keyword: "t.ansi5", string: "t.ansi2", comment: "t.dim" });
     expect(codeSyntax(t, { markdown: true })).toMatchObject({ heading: "t.accent", link: "t.ansi4", quote: "t.dim" });
   });
+
+  test("a notice bar is a full-width strip in its tone, with its text and its actions", async () => {
+    const { noticeBar } = await import("../kit/kit.js");
+    const keep = button("keep", { label: "Keep mine", size: "sm", onClick() {} }, t);
+    const node = noticeBar("n", { text: "The file changed on disk while you edited it.", actions: [keep] }, t) as Node;
+    expect([own(node, "min_h"), own(node, "bg"), own(node, "border_color")]).toEqual([[[34]], [["t.working14"]], [["t.working66"]]]);
+    expect(svgs(node)).toEqual(["mods/kit/icons/triangle-alert.svg"]);
+    expect(texts(node)).toEqual(["The file changed on disk while you edited it.", "Keep mine"]);
+    expect(own(noticeBar("e", { text: "Could not save", tone: "blocked" }, t) as Node, "bg")).toEqual([["t.blocked14"]]);
+  });
 });
 
 const { confirmButton, CONFIRM_MS } = await import("../kit/kit.js");

@@ -1,11 +1,13 @@
+import * as fs from "fs/promises";
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
-import { exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
+import { appHome, checking, exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder, writeTextFile } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
-import { CODE_BLOCK, ICON_SIZE, button, codeBlock, codeSyntax, iconButton, segment, segmentGroup } from "../../kit/kit.js";
-import { anchorIn, lineOf, REQUEST } from "../../lib/open-markdown.js";
+import { CODE_BLOCK, ICON_SIZE, button, codeBlock, codeSyntax, iconButton, noticeBar, segment, segmentGroup } from "../../kit/kit.js";
+import { anchorIn, lineOf, MARKDOWN, REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
-import { anchorLine, linkTarget, markdownBlocks, noHeading } from "./logic.js";
+import { doneFile, parseMarker, reviewsFolder, waitingOn } from "../../lib/review.js";
+import { anchorLine, conflictNote, endingOf, linkTarget, markdownBlocks, noHeading, sameText, withEnding } from "./logic.js";
 import { Picker } from "./picker.js";
 
 const EDITOR = { name: "Open", argv: ["open"] };
@@ -42,12 +44,19 @@ export default class Markdown extends View {
     this.source = null;
     this.copied = null;
     this.copies = 0;
+    this.conflict = null;
+    this.saving = false;
+    this.saveError = null;
+    this.reviews = [];
+    this.sent = new Set();
+    this.closed = false;
     this.dir = null;
     this.watching = null;
     this.file = null;
     this.scroll = ScrollHandle.new();
     if (typeof file === "string" && file) this.show(file, cx, lineOf(start.line), anchorIn(start.anchor));
     this.listen(cx);
+    this.watchReviews(cx);
   }
 
   listen(cx) {
@@ -55,6 +64,10 @@ export default class Markdown extends View {
       for (;;) {
         const command = await nextCommand();
         if (typeof command !== "string") return;
+        if (command === "save") {
+          await this.save(cx);
+          continue;
+        }
         if (command !== "show") continue;
         const request = shared(REQUEST);
         if (!request?.file || request.at === this.taken) continue;
@@ -67,6 +80,7 @@ export default class Markdown extends View {
           else if (line) this.goTo(line, cx);
           continue;
         }
+        if (!(await this.settle(cx))) continue;
         if (anchor || line) this.setMode("formatted", cx);
         if (this.file) this.history.push(this.file);
         this.show(request.file, cx, line, anchor);
@@ -78,6 +92,8 @@ export default class Markdown extends View {
     this.file = file;
     this.raw = undefined;
     this.missing = false;
+    this.conflict = null;
+    this.saveError = null;
     this.anchor = anchor;
     this.line = line;
     this.arrange();
@@ -98,9 +114,22 @@ export default class Markdown extends View {
       try {
         text = await readTextFile(file);
       } catch {}
-      if (ticket !== this.reads || text === this.raw) return;
+      if (ticket !== this.reads || this.file !== file || this.saving) return;
+      if (text === this.raw) {
+        if (this.conflict) {
+          this.conflict = null;
+          cx.notify();
+        }
+        return;
+      }
+      if (this.dirty()) {
+        this.differs(text);
+        cx.notify();
+        return;
+      }
       this.raw = text;
       this.missing = text == null;
+      if (this.source && text != null) this.source.set_value(text);
       if (this.anchor && text != null) this.place();
       this.arrange();
       this.fillSource();
@@ -112,8 +141,29 @@ export default class Markdown extends View {
     });
   }
 
+  differs(text) {
+    if (text != null && sameText(text, this.source.value())) {
+      this.raw = text;
+      this.conflict = null;
+      this.missing = false;
+      this.arrange();
+      return;
+    }
+    this.conflict = { text };
+  }
+
+  dirty() {
+    if (!this.source) return false;
+    return this.raw == null || !sameText(this.source.value(), this.raw);
+  }
+
+  shownText() {
+    return this.source && this.raw != null && this.dirty() ? this.source.value() : this.raw;
+  }
+
   arrange() {
-    const laid = this.raw == null ? null : markdownBlocks(this.raw, this.line);
+    const text = this.shownText();
+    const laid = text == null ? null : markdownBlocks(text, this.line);
     this.blocks = laid?.blocks ?? null;
     this.mark = laid?.mark ?? null;
     this.fitCode();
@@ -148,19 +198,153 @@ export default class Markdown extends View {
   }
 
   fillSource() {
+    if (this.raw != null && this.dirty()) return;
     if (this.mode !== "source" || this.raw == null) return this.dropSource();
-    if (this.source) {
-      if (this.source.value() !== this.raw) this.source.set_value(this.raw);
-      return;
-    }
+    if (this.source) return;
     this.source = EditorState.new({
       language: "markdown",
       value: this.raw,
-      readonly: true,
       soft_wrap: true,
       font_family: codeFont(),
       font_size: CODE_BLOCK.text,
       syntax: codeSyntax(theme(), { markdown: true }),
+    });
+    this.source.on("change", (_event, cx) => cx.notify());
+  }
+
+  async save(cx, base = this.raw) {
+    if (!this.source || this.saving || this.conflict) return false;
+    if (base === this.raw && !this.dirty()) return true;
+    const file = this.file;
+    const text = withEnding(this.source.value(), endingOf(base ?? this.raw));
+    this.saving = true;
+    this.saveError = null;
+    cx.notify();
+    let saved = false;
+    try {
+      await writeTextFile(file, text, base ?? null);
+      saved = true;
+    } catch (error) {
+      let now;
+      try {
+        now = await readTextFile(file);
+      } catch {}
+      if (now !== undefined && now !== base) this.conflict = { text: now };
+      else this.saveError = `Could not save ${nameOf(file)}: ${error?.message ?? error}`;
+    }
+    this.saving = false;
+    if (this.file === file) {
+      if (saved) {
+        this.raw = text;
+        this.missing = false;
+        this.arrange();
+      }
+      this.reload(cx);
+    }
+    cx.notify();
+    return saved;
+  }
+
+  saveNow(cx) {
+    cx.spawn(async (cx) => {
+      await this.save(cx);
+    });
+  }
+
+  async settle(cx) {
+    return !this.dirty() || (await this.save(cx));
+  }
+
+  leave(cx, go) {
+    if (!this.dirty()) return go(cx);
+    cx.spawn(async (cx) => {
+      if (await this.save(cx)) go(cx);
+    });
+  }
+
+  keepMine(cx) {
+    const conflict = this.conflict;
+    if (!conflict) return;
+    this.conflict = null;
+    cx.spawn(async (cx) => {
+      await this.save(cx, conflict.text);
+    });
+    cx.notify();
+  }
+
+  takeFile(cx) {
+    const conflict = this.conflict;
+    if (!conflict) return;
+    this.conflict = null;
+    this.raw = conflict.text;
+    this.missing = conflict.text == null;
+    if (conflict.text == null || this.mode !== "source") this.dropSource();
+    else this.source.set_value(conflict.text);
+    this.arrange();
+    cx.notify();
+  }
+
+  watchReviews(cx) {
+    const root = appHome();
+    if (!root || checking()) return;
+    this.reviewDir = reviewsFolder(root, MARKDOWN.name);
+    cx.spawn(async (cx) => {
+      try {
+        await fs.mkdir(this.reviewDir, { recursive: true });
+      } catch {}
+      for (;;) {
+        await this.readReviews(cx);
+        if (this.closed) return;
+        try {
+          const watch = watchFolder(this.reviewDir);
+          this.reviewWatch = watch;
+          await watch;
+        } catch {
+          return;
+        }
+        if (this.closed) return;
+      }
+    });
+  }
+
+  async readReviews(cx) {
+    const dir = this.reviewDir;
+    let names = [];
+    try {
+      names = await fs.readdir(dir);
+    } catch {}
+    const markers = [];
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      let text = null;
+      try {
+        text = await readTextFile(`${dir}/${name}`);
+      } catch {}
+      const marker = text == null ? null : parseMarker(name, text);
+      if (marker) markers.push(marker);
+    }
+    const before = JSON.stringify(this.reviews);
+    this.reviews = markers;
+    for (const id of this.sent) if (!markers.some((marker) => marker.id === id)) this.sent.delete(id);
+    if (JSON.stringify(markers) !== before) cx.notify();
+  }
+
+  waiting() {
+    return this.file ? waitingOn(this.reviews, this.file, this.sent) : [];
+  }
+
+  done(cx) {
+    const waiting = this.waiting();
+    if (!waiting.length || this.saving) return;
+    cx.spawn(async (cx) => {
+      if (!(await this.settle(cx))) return;
+      for (const review of waiting) {
+        try {
+          await writeTextFile(doneFile(this.reviewDir, review.id), `${JSON.stringify({ at: Date.now() })}\n`, null);
+        } catch {}
+        this.sent.add(review.id);
+      }
+      cx.notify();
     });
   }
 
@@ -173,6 +357,7 @@ export default class Markdown extends View {
     if (this.mode === mode) return;
     this.mode = mode;
     this.fillSource();
+    this.arrange();
     cx.notify();
   }
 
@@ -188,13 +373,18 @@ export default class Markdown extends View {
     cx.notify();
   }
 
-  close() {
+  async close() {
     if (this.picker) return;
+    this.closed = true;
     this.watching?.cancel();
+    this.reviewWatch?.cancel();
     this.watches += 1;
     for (const left of this.codes?.values() ?? []) for (const state of left) state.release();
     this.codes = new Map();
+    const { file, raw } = this;
+    const draft = raw != null && !this.conflict && !this.saving && this.dirty() ? withEnding(this.source.value(), endingOf(raw)) : null;
     this.dropSource();
+    if (draft != null) await writeTextFile(file, draft, raw).catch(() => {});
   }
 
   place() {
@@ -215,7 +405,7 @@ export default class Markdown extends View {
       this.anchor = anchor;
       return;
     }
-    const line = anchorLine(this.raw, anchor);
+    const line = anchorLine(this.shownText(), anchor);
     if (line) this.goTo(line, cx);
     else notify(noHeading(anchor, this.file));
   }
@@ -276,14 +466,20 @@ export default class Markdown extends View {
     else if (target.kind === "anchor") this.jump(target.anchor, cx);
     else if (target.kind === "markdown" && target.anchor && target.path === this.file) this.jump(target.anchor, cx);
     else if (target.kind === "markdown") {
-      this.history.push(this.file);
-      this.show(target.path, cx, null, target.anchor ?? null);
+      this.leave(cx, (cx) => {
+        this.history.push(this.file);
+        this.show(target.path, cx, null, target.anchor ?? null);
+      });
     }
   }
 
   back(cx) {
-    const previous = this.history.pop();
-    if (previous) this.show(previous, cx);
+    const previous = this.history.at(-1);
+    if (!previous) return;
+    this.leave(cx, (cx) => {
+      this.history.pop();
+      this.show(previous, cx);
+    });
   }
 
   render(cx) {
@@ -305,6 +501,12 @@ export default class Markdown extends View {
       .when(Boolean(file), (el) => el.child(image(fileIcon(file, { light: settings().dark === false })).size(ICON_SIZE.lg).flex_none()))
       .child(div().flex_none().text_size(12).font_semibold().text_color(t.foreground).child(file ? nameOf(file) : "Markdown"))
       .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11).text_color(t.dim).child(file ? shortFolder(folderOf(file), home()) : ""))
+      .when(this.waiting().length > 0, (el) =>
+        el.child(button("md-done", { label: "Done", icon: "check", variant: "primary", size: "sm", loading: this.saving, tooltip: "Hand your changes back to the agent waiting on this file", onClick: (cx) => this.done(cx) }, t)),
+      )
+      .when(Boolean(file) && (this.mode === "source" || this.dirty()), (el) =>
+        el.child(button("md-save", { label: "Save", size: "sm", disabled: !this.dirty() || Boolean(this.conflict), loading: this.saving, tooltip: "Save  ⌘S", onClick: (cx) => this.saveNow(cx) }, t)),
+      )
       .when(Boolean(file), (el) =>
         el
           .child(
@@ -361,7 +563,26 @@ export default class Markdown extends View {
                 .child(this.block(file, block, index, t)),
             ),
           );
-    return v_flex().id("root").size_full().bg(t.background).text_color(t.foreground).child(head).child(body);
+    let bar = null;
+    if (this.conflict) {
+      bar = noticeBar(
+        "md-conflict",
+        {
+          text: conflictNote(this.conflict),
+          tone: "working",
+          actions: [button("md-keep-mine", { label: "Keep mine", size: "sm", onClick: (cx) => this.keepMine(cx) }, t), button("md-take-file", { label: "Take the file's", size: "sm", onClick: (cx) => this.takeFile(cx) }, t)],
+        },
+        t,
+      );
+    } else if (this.saveError) bar = noticeBar("md-save-error", { text: this.saveError, tone: "blocked" }, t);
+    return v_flex()
+      .id("root")
+      .size_full()
+      .bg(t.background)
+      .text_color(t.foreground)
+      .child(head)
+      .when(bar != null, (el) => el.child(bar))
+      .child(body);
   }
 
   block(file, block, index, t) {

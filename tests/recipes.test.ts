@@ -860,8 +860,14 @@ describe("markdown viewer", () => {
   test("installs the viewer without placing it", () => {
     const copy = "nuoh-markdown";
     const generated = generate();
-    expect(Object.keys(generated.mods[copy] ?? {}).sort()).toEqual(["file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "link.js", "logic.js", "main.js", "mod.json", "open-markdown.js", "paths.js", "picker.js"]);
+    expect(Object.keys(generated.mods[copy] ?? {}).sort()).toEqual(["file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "link.js", "logic.js", "main.js", "mod.json", "open-markdown.js", "paths.js", "picker.js", "review.js"]);
     expect(modsIn(JSON.parse(generated.layoutText))).not.toContain(copy);
+  });
+
+  test("the viewer looks for reviews in its own data folder, the one the review script writes to", () => {
+    const generated = generate();
+    expect(generated.mods["nuoh-markdown"]?.["open-markdown.js"]).toContain('export const MARKDOWN = { name: "nuoh-markdown" };');
+    expect(generated.mods["nuoh-markdown"]?.["main.js"]).toContain("reviewsFolder(root, MARKDOWN.name)");
   });
 
   test("a Cmd-click on a Markdown path goes to the layout's own viewer", () => {

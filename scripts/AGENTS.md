@@ -65,6 +65,14 @@ A new kind of step touches, in order: `lib/workflow.js` (`KINDS`, and `TRIGGERS`
 
 Installs and drives the test panel; its commands and the run format are in [`tests/AGENTS.md`](../tests/AGENTS.md).
 
+## Review: `review.ts`
+
+`bun run review <file>` is how an agent hands a plan to the person and gets their edits back. Run it in the background from a terminal inside Herdr: it reads the file, writes `<pid>.json` (`{ file, pid, at }`) in `<Herdr's folder>/data/nuoh-markdown/reviews/` after clearing the markers and done files of processes that are gone, finds its own pane in `herdr-app ls` by `HC_TERMINAL_ID` (a sub-agent's is its parent's), and opens the file with `herdr-app do pane.split` in a new `nuoh-markdown` viewer right of it (of the focused pane when it has none). It then checks for `<pid>.done` every second, which the viewer's `Done` writes ([`mods/markdown/RECIPE.md`](../mods/markdown/RECIPE.md)), and prints `Review done: <file> changed.` with the `diff -u` (labels `a/<file>`, `b/<file>`) between the text it started with and the file now, or `Review done: no changes to <file>.`, removes its two files and exits 0.
+
+- Outside Herdr (no `HC_TERMINAL_ID`) it prints that the review belongs in the chat and exits 2; a missing file, a viewer that can't open or a file deleted before `Done` exit 1; its marker taken away exits 3. Ctrl-C, `SIGTERM` and `SIGHUP` remove its marker, which takes `Done` away.
+- `bun run` runs it from the repo's folder, so a relative path is read from there: give an absolute path, or run `bun <repo>/scripts/review.ts <file>` from the file's folder. The output names a file inside the folder it runs from by its relative path.
+- Everything outside goes through a `ReviewIo` (`localIo()` is the real one: `herdr-app`, the files, `diff`, the clock), so `tests/review.test.ts` drives it with fakes, and runs the script once against the fake `herdr-app` in `tests/fixtures/`.
+
 ## Worktree links: `worktree-links.ts`
 
 `bun scripts/worktree-links.ts link <worktree>` links `node_modules` and each path the main checkout's `.worktreelinks` lists into a worktree, when the main checkout has it, the worktree leaves it free and git ignores it as a file, and `unlink <worktree>` removes the links it recorded that still point into the main checkout; each prints the paths it handled. It refuses the main checkout and a folder outside git. The `/herdr-feature` skill runs `link` after making a feature's worktree and `unlink` before removing it. It runs `lib/worktree-links.js` on this machine, as the copy of Herdr's `worktree` does through `exec` ([`recipes/worktree-links.ts`](../recipes/worktree-links.ts)).

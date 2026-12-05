@@ -14,6 +14,7 @@
     "file-icons": "bun scripts/file-icons.ts",
     "test": "bun test",
     "test-panel": "bun scripts/test-panel.ts",
+    "review": "bun scripts/review.ts",
     "workflow": "bun scripts/workflow.ts"
   }
 }

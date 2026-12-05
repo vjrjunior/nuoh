@@ -143,6 +143,14 @@ describe("apply", () => {
     });
   });
 
+  test("the Markdown viewer saves with cmd-s while it has the keyboard", () => {
+    const { apply, keys } = setup();
+
+    apply();
+
+    expect(keys()["mod:nuoh-markdown"]).toEqual({ "cmd-s": "nuoh-markdown.save" });
+  });
+
   test("apply installs the kit's icons once", () => {
     const { home, apply } = setup();
 
@@ -188,7 +196,7 @@ describe("apply", () => {
 
     expect(apply().code).toBe(0);
 
-    expect(Object.keys(keys())).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
+    expect(Object.keys(keys())).toEqual(["layout:nuoh", "mod:nuoh-markdown", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });
 
   test("never touches shipped files or layout state", () => {
@@ -245,7 +253,7 @@ describe("apply", () => {
     expect(record().version).toBe("0.1.10");
     expect(record().mods).toHaveLength(24);
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
-    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
+    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-markdown", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });
 
   test("names the workflow runner in programs.json and keeps the person's entries", () => {
@@ -374,7 +382,7 @@ describe("apply", () => {
     expect(Object.keys(keys())).not.toContain("layout:retired");
     expect(keys()["layout:nuoh"]).toBeDefined();
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
-    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
+    expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-markdown", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
     expect(log()).toContain('do layout.switch {"name":"nuoh"}');
   });
 

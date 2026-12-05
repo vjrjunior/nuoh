@@ -235,6 +235,21 @@ export function noHeading(anchor, file) {
   return { title: `No heading "#${anchor}" in ${nameOf(file)}`, level: "warning", timeout: 3000 };
 }
 
+const unixLines = (text) => String(text ?? "").replace(/\r\n/g, "\n");
+
+export const endingOf = (text) => (String(text ?? "").includes("\r\n") ? "\r\n" : "\n");
+
+export const sameText = (one, other) => unixLines(one) === unixLines(other);
+
+export function withEnding(text, ending) {
+  const plain = unixLines(text);
+  return ending === "\r\n" ? plain.replace(/\n/g, "\r\n") : plain;
+}
+
+export function conflictNote(conflict) {
+  return conflict?.text == null ? "The file was deleted while you edited it." : "The file changed on disk while you edited it.";
+}
+
 export function anchorLine(text, anchor) {
   const line = lineAnchor(anchor);
   if (line) return line;

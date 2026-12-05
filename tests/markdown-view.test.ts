@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { byKey, calls, click, type FakeEditor, find, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
+import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Markdown } = await import("../mods/markdown/main.js");
 const { handleLink } = await import("../mods/markdown/link.js");
@@ -820,11 +823,12 @@ describe("Formatted and Source", () => {
     expect(byKey(head, "md-mode-source").calls).not.toContainEqual(["font_medium", []]);
   });
 
-  test("Source shows the whole file, front matter too, in a read-only Markdown editor", async () => {
+  test("Source shows the whole file, front matter too, in a Markdown editor you can type in", async () => {
     const { view, cx } = await open();
     click(byKey(view.render(), "md-mode-source"), cx);
     const root = view.render();
-    expect(source(view).options).toMatchObject({ language: "markdown", value: TEXT, readonly: true, soft_wrap: true });
+    expect(source(view).options).toMatchObject({ language: "markdown", value: TEXT, soft_wrap: true });
+    expect(source(view).options.readonly).toBeUndefined();
     expect(Object.keys(source(view).options.syntax as object)).toEqual(expect.arrayContaining(["heading", "strong", "code", "quote", "list", "link"]));
     expect(texts(byKey(root, "md-source"))).toEqual([TEXT]);
     expect(() => byKey(root, "md-blocks")).toThrow();
@@ -882,5 +886,316 @@ describe("Formatted and Source", () => {
     await flush();
     expect(texts(view.render())).toContain("NOTES.md is gone");
     expect(view.source).toBeNull();
+  });
+});
+
+const BODY = "# Plan\n\nBody";
+const DRAFT = "# Plan\n\nEdited";
+
+let writes: [string, string, string | null][];
+let failWrite: string | null;
+
+function fakeWrites() {
+  writes = [];
+  failWrite = null;
+  herdr.writeTextFile = (async (path: string, text: string, expected: string | null) => {
+    writes.push([path, text, expected]);
+    if (failWrite) throw new Error(failWrite);
+    const now = path in files ? files[path] : null;
+    if (now !== expected) throw new Error("The file changed since it was read");
+    files[path] = text;
+    return null;
+  }) as never;
+}
+
+type Viewer = Awaited<ReturnType<typeof open>>["view"];
+const sourceOf = (view: Viewer) => view.source as FakeEditor;
+const toSource = (view: Viewer, cx: unknown) => click(byKey(view.render(), "md-mode-source"), cx);
+const toFormatted = (view: Viewer, cx: unknown) => click(byKey(view.render(), "md-mode-formatted"), cx);
+const type = (view: Viewer, text: string, cx: unknown) => {
+  sourceOf(view).set_value(text);
+  sourceOf(view).emit("change", cx);
+};
+const disabled = (node: Node) => own(node, "opacity").length > 0;
+async function onDisk(text: string | null) {
+  if (text == null) delete files[FILE];
+  else files[FILE] = text;
+  watches.filter((watch) => watch.dir === DIR).at(-1)?.resolve([FILE]);
+  await flush();
+}
+
+describe("editing the source", () => {
+  beforeEach(() => {
+    files[FILE] = BODY;
+    fakeWrites();
+  });
+
+  test("Save shows in Source, turns on once you type, and writes over the text it read", async () => {
+    const { view, cx } = await open();
+    expect(() => byKey(view.render(), "md-save")).toThrow();
+    toSource(view, cx);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+    type(view, DRAFT, cx);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(false);
+    click(byKey(view.render(), "md-save"), cx);
+    await flush();
+    expect(writes).toEqual([[FILE, DRAFT, BODY]]);
+    expect(files[FILE]).toBe(DRAFT);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+  });
+
+  test("cmd-s saves", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    commands.shift()?.("save");
+    await flush();
+    expect(writes).toEqual([[FILE, DRAFT, BODY]]);
+  });
+
+  test("a second save while one is writing writes nothing more", async () => {
+    let finish = () => {};
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    herdr.writeTextFile = ((path: string, text: string, expected: string | null) => {
+      writes.push([path, text, expected]);
+      return new Promise((resolve) => (finish = () => resolve(null)));
+    }) as never;
+    view.saveNow(cx);
+    view.saveNow(cx);
+    await flush();
+    finish();
+    await flush();
+    expect(writes).toHaveLength(1);
+  });
+
+  test("a file with Windows line endings keeps them", async () => {
+    files[FILE] = "# Plan\r\n\r\nBody";
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, "# Plan\n\nBody", cx);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+    type(view, DRAFT, cx);
+    click(byKey(view.render(), "md-save"), cx);
+    await flush();
+    expect(writes).toEqual([[FILE, "# Plan\r\n\r\nEdited", "# Plan\r\n\r\nBody"]]);
+  });
+
+  test("a change on disk while you edit keeps your text and asks, writing nothing", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await onDisk("# Plan\n\nAgent wrote");
+    const bar = byKey(view.render(), "md-conflict");
+    expect(texts(bar)).toEqual(expect.arrayContaining(["The file changed on disk while you edited it.", "Keep mine", "Take the file's"]));
+    expect(sourceOf(view).value()).toBe(DRAFT);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+    expect(writes).toEqual([]);
+  });
+
+  test("Keep mine writes your text over the one on disk", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await onDisk("# Plan\n\nAgent wrote");
+    click(byKey(view.render(), "md-keep-mine"), cx);
+    await flush();
+    expect(writes).toEqual([[FILE, DRAFT, "# Plan\n\nAgent wrote"]]);
+    expect(files[FILE]).toBe(DRAFT);
+    expect(() => byKey(view.render(), "md-conflict")).toThrow();
+  });
+
+  test("Take the file's drops your text for the one on disk", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await onDisk("# Plan\n\nAgent wrote");
+    click(byKey(view.render(), "md-take-file"), cx);
+    expect(sourceOf(view).value()).toBe("# Plan\n\nAgent wrote");
+    expect(writes).toEqual([]);
+    expect(() => byKey(view.render(), "md-conflict")).toThrow();
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+  });
+
+  test("a file deleted while you edit says so, and Keep mine writes it again", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await onDisk(null);
+    expect(texts(byKey(view.render(), "md-conflict"))).toContain("The file was deleted while you edited it.");
+    click(byKey(view.render(), "md-keep-mine"), cx);
+    await flush();
+    expect(writes).toEqual([[FILE, DRAFT, null]]);
+    expect(files[FILE]).toBe(DRAFT);
+  });
+
+  test("the file reaching your text on disk is no conflict", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await onDisk(DRAFT);
+    expect(() => byKey(view.render(), "md-conflict")).toThrow();
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(true);
+  });
+
+  test("a save that finds the file changed asks, and one that fails says why", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    files[FILE] = "# Plan\n\nAgent wrote";
+    click(byKey(view.render(), "md-save"), cx);
+    await flush();
+    expect(byKey(view.render(), "md-conflict")).toBeDefined();
+    click(byKey(view.render(), "md-take-file"), cx);
+    type(view, DRAFT, cx);
+    failWrite = "Permission denied";
+    click(byKey(view.render(), "md-save"), cx);
+    await flush();
+    expect(texts(byKey(view.render(), "md-save-error"))).toContain("Could not save NOTES.md: Permission denied");
+  });
+
+  test("Formatted shows your unsaved text, and Source gets it back", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    const editor = sourceOf(view);
+    toFormatted(view, cx);
+    expect(editor.released).toBe(false);
+    expect(texts(byKey(view.render(), "md-blocks"))).toContain(DRAFT);
+    expect(disabled(byKey(view.render(), "md-save"))).toBe(false);
+    toSource(view, cx);
+    expect(sourceOf(view)).toBe(editor);
+  });
+
+  test("going to another file saves first, and a conflict keeps the pane on yours", async () => {
+    files[`${DIR}/PLAN.md`] = "# Other";
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    files[FILE] = "# Plan\n\nAgent wrote";
+    view.follow("PLAN.md", cx);
+    await flush();
+    expect(view.file).toBe(FILE);
+    expect(byKey(view.render(), "md-conflict")).toBeDefined();
+    click(byKey(view.render(), "md-keep-mine"), cx);
+    await flush();
+    view.follow("PLAN.md", cx);
+    await flush();
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+    expect(files[FILE]).toBe(DRAFT);
+  });
+
+  test("a request for another file saves your text before showing it", async () => {
+    files[`${DIR}/PLAN.md`] = "# Other";
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    sharedState["markdown.request"] = { file: `${DIR}/PLAN.md`, tab: "t1", at: "30" };
+    commands.shift()?.("show");
+    await flush();
+    expect(writes).toEqual([[FILE, DRAFT, BODY]]);
+    expect(view.file).toBe(`${DIR}/PLAN.md`);
+  });
+
+  test("closing the pane saves your text", async () => {
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    await view.close();
+    expect(writes).toEqual([[FILE, DRAFT, BODY]]);
+  });
+});
+
+describe("a review waiting on the file", () => {
+  let appDir: string;
+  let reviews: string;
+  const marker = (id: string, file = FILE) => {
+    mkdirSync(reviews, { recursive: true });
+    writeFileSync(join(reviews, `${id}.json`), JSON.stringify({ file, pid: Number(id), at: 1 }));
+  };
+  const reviewWatch = () => watches.filter((watch) => watch.dir === reviews).at(-1);
+
+  beforeEach(() => {
+    appDir = tempDir();
+    reviews = join(appDir, "data/markdown/reviews");
+    files[FILE] = BODY;
+    fakeWrites();
+    const inFiles = herdr.writeTextFile;
+    herdr.appHome = (() => appDir) as never;
+    herdr.readTextFile = (async (path: string) => {
+      reads.push(path);
+      if (path.startsWith(appDir)) return existsSync(path) ? readFileSync(path, "utf8") : null;
+      return path in files ? files[path] : null;
+    }) as never;
+    herdr.writeTextFile = (async (path: string, text: string, expected: string | null) => {
+      if (!path.startsWith(appDir)) return inFiles(path as never, text as never, expected as never);
+      writes.push([path, text, expected]);
+      if (expected === null && existsSync(path)) throw new Error("The file exists");
+      writeFileSync(path, text);
+      return null;
+    }) as never;
+  });
+
+  afterEach(() => {
+    delete herdr.appHome;
+    delete herdr.checking;
+    removeTempDirs();
+  });
+
+  test("Done shows while a review waits on the shown file, and not for another one", async () => {
+    marker("4242", `${DIR}/OTHER.md`);
+    const { view } = await open();
+    expect(() => byKey(view.render(), "md-done")).toThrow();
+    marker("4343");
+    reviewWatch()?.resolve([join(reviews, "4343.json")]);
+    await flush();
+    expect(texts(byKey(view.render(), "md-done"))).toContain("Done");
+  });
+
+  test("Done tells the waiting script, once, and goes when the script is through", async () => {
+    marker("4242");
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-done"), cx);
+    await flush();
+    expect(JSON.parse(readFileSync(join(reviews, "4242.done"), "utf8"))).toHaveProperty("at");
+    expect(() => byKey(view.render(), "md-done")).toThrow();
+    rmSync(join(reviews, "4242.json"));
+    rmSync(join(reviews, "4242.done"));
+    reviewWatch()?.resolve([reviews]);
+    await flush();
+    expect(view.reviews).toEqual([]);
+    expect(view.sent.size).toBe(0);
+  });
+
+  test("Done saves your text first", async () => {
+    marker("4242");
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    click(byKey(view.render(), "md-done"), cx);
+    await flush();
+    expect(writes.map(([path]) => path)).toEqual([FILE, join(reviews, "4242.done")]);
+    expect(files[FILE]).toBe(DRAFT);
+  });
+
+  test("Done with a text that can't be saved tells nobody", async () => {
+    marker("4242");
+    const { view, cx } = await open();
+    toSource(view, cx);
+    type(view, DRAFT, cx);
+    files[FILE] = "# Plan\n\nAgent wrote";
+    click(byKey(view.render(), "md-done"), cx);
+    await flush();
+    expect(existsSync(join(reviews, "4242.done"))).toBe(false);
+    expect(byKey(view.render(), "md-conflict")).toBeDefined();
+    expect(byKey(view.render(), "md-done")).toBeDefined();
+  });
+
+  test("a check starts no review watch", async () => {
+    herdr.checking = (() => true) as never;
+    await open();
+    expect(existsSync(reviews)).toBe(false);
+    expect(watches.map((watch) => watch.dir)).toEqual([DIR]);
   });
 });

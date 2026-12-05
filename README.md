@@ -27,7 +27,8 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, beside the **Files** ([recipe](mods/files/RECIPE.md)), Changes, Graph and **Ports** ([recipe](mods/ports/RECIPE.md)) panels; Files also walks its tree with the arrows, and Ports lists who listens on a TCP port with the pane that runs it.
-- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
+- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click; its Source edits and saves the file.
+- **Review** (`bun run review <file>`, [scripts](scripts/AGENTS.md#review-reviewts)) opens a plan in the Markdown viewer with a Done button and prints the `diff -u` of what you changed, for the agent that asked.
 - **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **New worktree** links the main checkout's `node_modules` and the folders its `.worktreelinks` lists into the new checkout, and Remove worktree takes the links away first ([recipe](RECIPE.md)).

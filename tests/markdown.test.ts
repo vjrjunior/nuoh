@@ -6,7 +6,9 @@ import {
   anchorLine,
   anchors,
   codeLanguage,
+  conflictNote,
   EXISTING,
+  endingOf,
   fenceLabel,
   LOOKUP,
   lineAnchor,
@@ -20,9 +22,11 @@ import {
   parseRepoMarkdown,
   pickerRows,
   REPO_MARKDOWN,
+  sameText,
   slug,
   sourceOf,
   where,
+  withEnding,
 } from "../mods/markdown/logic.js";
 import { MARKDOWN_FILE } from "../lib/paths.js";
 import { removeTempDirs, tempDir } from "./helpers";
@@ -190,6 +194,23 @@ describe("blocks", () => {
     const { blocks, mark } = markdownBlocks("# Ação 🚀\n\nPrimeiro ✅", 3);
     expect(mark).toEqual({ index: 0, start: 11, end: 21 });
     expect(blocks[0].text.slice(11, 21)).toBe("Primeiro ✅");
+  });
+});
+
+describe("saving the source", () => {
+  test("a file's line endings are found and kept, and texts compare without them", () => {
+    expect(endingOf("a\r\nb")).toBe("\r\n");
+    expect(endingOf("a\nb")).toBe("\n");
+    expect(endingOf(null)).toBe("\n");
+    expect(withEnding("a\nb\r\nc", "\r\n")).toBe("a\r\nb\r\nc");
+    expect(withEnding("a\r\nb", "\n")).toBe("a\nb");
+    expect(sameText("a\r\nb", "a\nb")).toBe(true);
+    expect(sameText("a\nb", "a\nc")).toBe(false);
+  });
+
+  test("the bar says whether the file changed or went", () => {
+    expect(conflictNote({ text: "x" })).toBe("The file changed on disk while you edited it.");
+    expect(conflictNote({ text: null })).toBe("The file was deleted while you edited it.");
   });
 });
 

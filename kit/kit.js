@@ -1337,6 +1337,26 @@ export function codeBlock(id, { label = "", lines = 1, body, copied = false, mar
     .child(div().id(`${id}-body`).w_full().flex_none().h(codeHeight(lines)).px(12).py(CODE_BLOCK.pad).child(body));
 }
 
+export function noticeBar(id, { text, tone = "working", actions = [] }, t) {
+  const color = toneColor(tone, t);
+  return h_flex()
+    .id(id)
+    .flex_none()
+    .w_full()
+    .min_h(34)
+    .pl(12)
+    .pr(6)
+    .py(4)
+    .gap(8)
+    .items_center()
+    .bg(color + "14")
+    .border_b_1()
+    .border_color(color + "66")
+    .child(icon("triangle-alert", { size: ICON_SIZE.md, color }))
+    .child(div().flex_1().min_w(0).text_size(TEXT.base).text_color(t.foreground).child(text))
+    .children(actions);
+}
+
 export function agentAvatar({ name, look, program }, t) {
   const badge = programIcon(program, { size: ICON_SIZE.md }, t);
   return div()

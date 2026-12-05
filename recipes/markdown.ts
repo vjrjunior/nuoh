@@ -13,7 +13,7 @@ export const markdown: Recipe = {
     { name: "markdown", from: "repo" },
     { name: "menu", from: "mods" },
   ],
-  apply({ copies, editor, layout, keys }) {
+  apply({ copies, editor, layout, keys, modKeys }) {
     const viewer = copies.markdown as Copy;
     const menu = copies.menu as Copy;
     if (editor) exact(viewer, DEFAULT_EDITOR, `const EDITOR = ${JSON.stringify({ name: editor.name, argv: editor.argv })};`);
@@ -28,5 +28,6 @@ export const markdown: Recipe = {
     layout.terminal_menu = "menu";
     layout.link_handlers = ["markdown"];
     keys["cmd-shift-o"] = "markdown";
+    modKeys.markdown = { "cmd-s": "save" };
   },
 };

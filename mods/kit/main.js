@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -235,6 +235,11 @@ export default class Kit extends View {
       .items_start()
       .child(div().w(320).child(codeBlock("kit-code", { label: "sh", lines: 2, body: code("bun test\nbun run apply-layout"), onCopy: noop }, t)))
       .child(div().w(320).child(codeBlock("kit-code-copied", { label: "ts", lines: 1, body: code("const done = true;"), copied: true, marked: true, onCopy: noop }, t)));
+    const noticeBars = v_flex()
+      .w(560)
+      .gap(8)
+      .child(noticeBar("kit-notice-conflict", { text: "The file changed on disk while you edited it.", actions: [button("kit-notice-keep", { label: "Keep mine", size: "sm", onClick: noop }, t), button("kit-notice-take", { label: "Take the file's", size: "sm", onClick: noop }, t)] }, t))
+      .child(noticeBar("kit-notice-error", { text: "Could not save plan.md: Permission denied", tone: "blocked" }, t));
     const tags = row()
       .child(tag("kit-tag-branch", { icon: "git-branch", label: "main" }, t))
       .child(tag("kit-tag-date", { icon: "calendar", label: "Wednesday, Nov 25" }, t))
@@ -502,6 +507,7 @@ export default class Kit extends View {
       .child(section("icon-buttons", "Icon buttons", t).child(iconButtons))
       .child(section("segments", "Segments", t).child(segments))
       .child(section("code-blocks", "Code blocks", t).child(codeBlocks))
+      .child(section("notice-bars", "Notice bars", t).child(noticeBars))
       .child(section("tags", "Tags", t).child(tags))
       .child(section("links", "Links", t).child(links))
       .child(section("chips", "Chips", t).child(chips))
