@@ -2,7 +2,7 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, focused, keys, layout, nextCommand, notify, panes, props, run, theme, updates, window } from "herdr";
 import { railTile } from "../../kit/kit.js";
-import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
+import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
@@ -31,7 +31,7 @@ export default class Rail extends View {
     const list = agents() ?? [];
     this.stamp(list);
     const current = focused()?.terminal ?? list.find((agent) => agent.focused)?.address ?? null;
-    const next = nextWaiting(list, { since: (agent) => this.changed[agent.address]?.at ?? 0, current });
+    const next = nextWaiting(list, { since: (agent) => ageOf(agent, this.changed), current });
     if (!next) {
       notify(NOBODY);
       return;

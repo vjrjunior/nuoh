@@ -51,6 +51,7 @@ const app = {
 
 beforeEach(() => {
   store.clear();
+  store.set("idle.open", "true");
   Object.assign(app, { agents: [], terminals: [], shared: {}, runs: [], overlays: [], closed: [], order: [], props: null, sidebar: 268, timers: [] });
   Object.assign(herdr, {
     theme: () => new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }),
@@ -80,6 +81,8 @@ beforeEach(() => {
     },
     props: () => app.props,
     layout: () => ({ id: "root", children: [{ id: "sidebar", size: { px: app.sidebar } }] }),
+    layoutOptions: () => ({}),
+    focused: () => null,
   });
 });
 
@@ -269,7 +272,7 @@ describe("the folded sidebar", () => {
     const a = byKey(root, "ag-a");
     expect(own(a, "justify_center")).toEqual([[]]);
     expect(own(a, "bg")).toEqual([["t.selected"]]);
-    expect(own(a, "tooltip")).toEqual([["web-shop"]]);
+    expect(own(a, "tooltip")).toEqual([["web-shop · lane status panel"]]);
     expect(all(a, "bg")).toContainEqual(["t.blocked"]);
     expect(all(a, "border_color")).toEqual([["t.surface"]]);
     expect(all(byKey(root, "ag-b"), "border_color")).toEqual([]);
@@ -357,4 +360,127 @@ describe("a Claude that stopped", () => {
     expect(texts(byKey(root, "ag-c")).at(-1)).toBe("lane status panel");
     setSystemTime();
   });
+});
+
+describe("sections by priority", () => {
+  const heads = (root: Node) => byKey(root, "ag-list").kids.filter((n) => n.key?.startsWith("section-")).map((n) => texts(n));
+
+  test("Pinned, Needs you, Done, Working and Idle, each with its count, and only the ones with agents", () => {
+    app.agents = [agent("i", "idle"), agent("b", "blocked"), agent("w", "working"), agent("w2", "working"), agent("p", "idle", { pinned: true })];
+    expect(heads(draw(start()))).toEqual([["PINNED", "1"], ["NEEDS YOU", "1"], ["WORKING", "2"], ["IDLE", "1"]]);
+  });
+
+  test("Idle starts folded, and opening it is remembered", () => {
+    store.delete("idle.open");
+    app.agents = [agent("w", "working"), agent("i", "idle")];
+    const view = start();
+    expect(rowKeys(draw(view))).toEqual(["ag-w"]);
+    expect(app.order.at(-1)).toEqual(["w", "i"]);
+    click(byKey(draw(view), "section-idle"), cx);
+    expect(rowKeys(draw(view))).toEqual(["ag-w", "ag-i"]);
+    expect(store.get("idle.open")).toBe("true");
+    expect(rowKeys(draw(start()))).toEqual(["ag-w", "ag-i"]);
+  });
+
+  test("another section folds for this list only", () => {
+    app.agents = [agent("w", "working"), agent("b", "blocked")];
+    const view = start();
+    click(byKey(draw(view), "section-working"), cx);
+    expect(rowKeys(draw(view))).toEqual(["ag-b"]);
+    expect(rowKeys(draw(start()))).toEqual(["ag-b", "ag-w"]);
+  });
+
+  test("Needs you is written in blocked", () => {
+    app.agents = [agent("b", "blocked")];
+    expect(all(byKey(draw(start()), "section-blocked"), "text_color")).toContainEqual(["t.blocked"]);
+  });
+});
+
+describe("grouped by space", () => {
+  beforeEach(() => {
+    app.shared["agents.sort"] = "grouped";
+    herdr.spaces = () => [
+      { id: "s1", name: "web-shop", tabs: [] },
+      { id: "s2", name: "api", tabs: [] },
+    ];
+  });
+
+  test("one head per space with its count, and rows named by their title", () => {
+    app.agents = [agent("a", "working"), agent("b", "idle", { space: "s2", space_name: "api" }), agent("c", "idle")];
+    const root = draw(start());
+    expect(texts(byKey(root, "group-s1"))).toEqual(["W", "web-shop", "2"]);
+    expect(texts(byKey(root, "group-s2"))).toEqual(["A", "api", "1"]);
+    expect(texts(byKey(root, "ag-a"))).toEqual(["W", "lane status panel", "Working", "now", "Claude Code"]);
+  });
+
+  test("a folded space keeps its count and shows its most urgent status as a dot", () => {
+    app.agents = [agent("a", "blocked"), agent("c", "idle")];
+    const view = start();
+    click(byKey(draw(view), "group-s1"), cx);
+    const root = draw(view);
+    expect(rowKeys(root)).toEqual([]);
+    expect(all(byKey(root, "group-s1"), "bg")).toContainEqual(["t.blocked"]);
+  });
+});
+
+describe("helpers", () => {
+  const helper = (status: string) => ({ address: "k", parent: "a", status, state: "live", name: "helper", program: claude });
+
+  test("start folded when Look says so, and each agent's fold is kept across a restart", () => {
+    herdr.layoutOptions = () => ({ helpers: "folded" });
+    app.agents = [agent("a", "working")];
+    app.terminals = [helper("working")];
+    const view = start();
+    expect(rowKeys(draw(view))).toEqual(["ag-a"]);
+    click(byKey(draw(view), "fold-a"), cx);
+    expect(rowKeys(draw(view))).toEqual(["ag-a", "sub-k"]);
+    expect(JSON.parse(store.get("helpers.folded") ?? "{}").a.folded).toBe(false);
+    expect(rowKeys(draw(start()))).toEqual(["ag-a", "sub-k"]);
+  });
+
+  test("a helper that needs you always shows, and its agent's chevron waits", () => {
+    store.set("helpers.folded", JSON.stringify({ a: { folded: true, at: Date.now() } }));
+    app.agents = [agent("a", "working")];
+    app.terminals = [helper("blocked")];
+    const view = start();
+    const root = draw(view);
+    expect(rowKeys(root)).toEqual(["ag-a", "sub-k"]);
+    expect(own(byKey(root, "fold-a"), "tooltip")).toEqual([["A helper needs you"]]);
+    click(byKey(root, "fold-a"), cx);
+    expect(rowKeys(draw(view))).toEqual(["ag-a", "sub-k"]);
+  });
+
+  test("the helper in the focused terminal is lit", () => {
+    herdr.focused = () => ({ terminal: "k" });
+    app.agents = [agent("a", "working")];
+    app.terminals = [helper("working")];
+    expect(own(byKey(draw(start()), "sub-k"), "bg")).toEqual([["t.foreground0F"]]);
+  });
+});
+
+describe("a pin", () => {
+  test("shows at once while Herdr writes it, and is sent again after a restart", () => {
+    app.agents = [agent("a", "working"), agent("b", "working")];
+    const view = start();
+    const root = draw(view);
+    byKey(root, "ag-b").handlers.hover?.[0]?.(true, cx);
+    click(byKey(draw(view), "pin-b"), cx);
+    expect(app.runs).toEqual([["terminal.pin", { terminal: "b", pinned: true }]]);
+    expect(rowKeys(draw(view))).toEqual(["ag-b", "ag-a"]);
+    app.runs = [];
+    start();
+    expect(app.runs).toEqual([["terminal.pin", { terminal: "b", pinned: true }]]);
+    app.agents = [agent("a", "working"), agent("b", "working", { pinned: true })];
+    draw(start());
+    expect(JSON.parse(store.get("pins.pending") ?? "{}")).toEqual({});
+  });
+});
+
+test("a row's tooltip names the space, the title and the machine", () => {
+  app.agents = [agent("vps/t7", "working")];
+  expect(own(byKey(draw(start()), "ag-vps/t7"), "tooltip")).toEqual([["web-shop · lane status panel · vps"]]);
+});
+
+test("an empty list says why an agent may be missing", () => {
+  expect(own(byKey(draw(start()), "ag-empty"), "tooltip")).toEqual([["An agent inside tmux, or an older version of one, may not report its status."]]);
 });

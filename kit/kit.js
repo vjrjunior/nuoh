@@ -1078,6 +1078,49 @@ function counts({ ahead = 0, behind = 0 }, t) {
     .when(behind > 0, (el) => el.child(one("arrow-down", behind)));
 }
 
+export const SECTION_HEAD = 26;
+export const GROUP_HEAD = 30;
+
+export function sectionHead(id, { label, count, open = true, alert = false, onClick }, t) {
+  return h_flex()
+    .id(id)
+    .h(SECTION_HEAD)
+    .flex_none()
+    .pt(4)
+    .px(10)
+    .gap(6)
+    .items_center()
+    .rounded(6)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.foreground + ROW_HOVER))
+    .on_click((_e, cx) => onClick?.(cx))
+    .child(div().flex_none().text_size(TEXT.sm).font_semibold().text_color(alert ? t.blocked : t.unknown).child(label.toUpperCase()))
+    .child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(String(count)))
+    .child(div().flex_1())
+    .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
+}
+
+export function groupHead(id, { name, look, count, open = true, urgent = null, onClick }, t) {
+  return h_flex()
+    .id(id)
+    .h(GROUP_HEAD)
+    .flex_none()
+    .pt(4)
+    .px(8)
+    .gap(8)
+    .items_center()
+    .rounded(6)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.foreground + ROW_HOVER))
+    .on_click((_e, cx) => onClick?.(cx))
+    .child(avatar(name, look, { size: 18, radius: 5, textSize: 10 }))
+    .child(div().min_w(0).truncate().text_size(TEXT.base).font_semibold().text_color(t.muted).child(name))
+    .child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(String(count)))
+    .child(div().flex_1())
+    .when(!open && urgent != null && t[urgent] != null, (el) => el.child(statusDot(t[urgent], { size: 6 })))
+    .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
+}
+
 export function agentAvatar({ name, look, program }, t) {
   const badge = programIcon(program, { size: ICON_SIZE.md }, t);
   return div()

@@ -26,6 +26,17 @@ export const PANE_GAPS = {
   },
 };
 
+export const HELPERS = {
+  kind: "choice",
+  label: "Helpers",
+  description: "Whether an agent's helpers start shown or folded. A helper that needs you always shows.",
+  default: "shown",
+  choices: [
+    { value: "shown", label: "Shown" },
+    { value: "folded", label: "Folded" },
+  ],
+};
+
 export const nuohOptions: Recipe = {
   name: "nuoh-options",
   mods: [],
@@ -33,6 +44,6 @@ export const nuohOptions: Recipe = {
     findNode(layout, "sheet");
     findNode(layout, "main");
     layout.title = TITLE;
-    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS } as LayoutNode;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, helpers: HELPERS } as LayoutNode;
   },
 };

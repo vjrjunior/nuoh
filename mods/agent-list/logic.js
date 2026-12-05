@@ -1,5 +1,5 @@
 import { settled } from "../../lib/agent-since.js";
-import { RANK } from "../../lib/urgency.js";
+import { RANK, URGENCY, mostUrgent } from "../../lib/urgency.js";
 
 export const SORTS = [
   { id: "priority", label: "Priority", icon: "list" },
@@ -51,6 +51,103 @@ export function arrange(agents, terminals, { sort, since, narrow = false }) {
 
 export function needsYou(rows, urgency) {
   return rows.filter((agent) => urgency.get(agent.address) === RANK.blocked).length;
+}
+
+export const SECTIONS = [
+  { id: "pinned", label: "Pinned" },
+  { id: "blocked", label: "Needs you", alert: true },
+  { id: "done", label: "Done" },
+  { id: "working", label: "Working" },
+  { id: "idle", label: "Idle" },
+];
+
+const BY_RANK = Object.fromEntries(URGENCY.map((status) => [RANK[status], status]));
+
+export const statusOf = (agent, urgency) => BY_RANK[urgency.get(agent.address)] ?? "idle";
+
+export function sectionsOf(rows, urgency) {
+  const of = (agent) => (agent.pinned ? "pinned" : statusOf(agent, urgency));
+  return SECTIONS.map((section) => ({ ...section, rows: rows.filter((agent) => of(agent) === section.id) })).filter((section) => section.rows.length > 0);
+}
+
+export function groupsOf(rows, urgency) {
+  const groups = new Map();
+  for (const agent of rows) {
+    if (agent.pinned) continue;
+    if (!groups.has(agent.space)) groups.set(agent.space, { space: agent.space, name: agent.space_name || agent.space, rows: [] });
+    groups.get(agent.space).rows.push(agent);
+  }
+  return [...groups.values()].map((group) => ({ ...group, urgent: mostUrgent(group.rows.map((agent) => statusOf(agent, urgency))) }));
+}
+
+export const HELPERS = { shown: "shown", folded: "folded" };
+export const FOLDS = "helpers.folded";
+export const IDLE_OPEN = "idle.open";
+export const PENDING_PINS = "pins.pending";
+const KEEP_MS = 30 * 86400000;
+
+export function helpersFolded(address, folds, start) {
+  const own = folds[address];
+  return own ? own.folded : start === HELPERS.folded;
+}
+
+export function needsHelp(kids, listed) {
+  return kids.some((kid) => kidStatus(kid.terminal, listed) === "blocked");
+}
+
+export function keepFold(folds, address, folded, now) {
+  return { ...folds, [address]: { folded, at: now } };
+}
+
+export function pruneFolds(folds, listed, now) {
+  const next = { ...folds };
+  let dirty = false;
+  for (const [address, fold] of Object.entries(next)) {
+    if (listed.has(address)) {
+      if (now - (fold.at ?? 0) > KEEP_MS / 2) {
+        next[address] = { ...fold, at: now };
+        dirty = true;
+      }
+      continue;
+    }
+    if (now - (fold.at ?? 0) <= KEEP_MS) continue;
+    delete next[address];
+    dirty = true;
+  }
+  return dirty ? next : folds;
+}
+
+export function settlePins(pending, agents) {
+  const byAddress = new Map(agents.map((agent) => [agent.address, agent]));
+  const next = {};
+  for (const [address, wanted] of Object.entries(pending)) {
+    const agent = byAddress.get(address);
+    if (agent && agent.pinned !== wanted) next[address] = wanted;
+  }
+  return Object.keys(next).length === Object.keys(pending).length ? pending : next;
+}
+
+export function withPending(agents, pending) {
+  return agents.map((agent) => (Object.hasOwn(pending, agent.address) ? { ...agent, pinned: pending[agent.address] } : agent));
+}
+
+export function rowTip({ space, title, machine }) {
+  return [space, title, machine].filter(Boolean).join(" · ");
+}
+
+export function readStore(storage, key, fallback) {
+  try {
+    const value = JSON.parse((storage ?? localStorage).getItem(key) ?? "null");
+    return value ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeStore(storage, key, value) {
+  try {
+    (storage ?? localStorage).setItem(key, JSON.stringify(value));
+  } catch {}
 }
 
 export function crowdedTabs(agents) {

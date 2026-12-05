@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
+import { ageOf, loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, keepPlaces, parseWorktrees, placeOf, readPlaces, setPlace } from "../lib/checkouts.js";
 import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
@@ -338,6 +338,15 @@ describe("the stamps in storage", () => {
     const broken = { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } };
     expect(loadChanged(broken)).toEqual({});
     expect(() => saveChanged({}, broken)).not.toThrow();
+  });
+});
+
+describe("ageOf", () => {
+  test("is Herdr's own time for the agent's state, and the list's stamp when Herdr has none", () => {
+    const changed = { a: { s: "working", at: 500 } };
+    expect(ageOf({ address: "a", since: 900 }, changed)).toBe(900);
+    expect(ageOf({ address: "a", since: null }, changed)).toBe(500);
+    expect(ageOf({ address: "b", since: null }, changed)).toBe(0);
   });
 });
 

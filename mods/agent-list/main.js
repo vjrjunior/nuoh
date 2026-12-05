@@ -1,15 +1,43 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, closeOverlay, layout, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme } from "herdr";
-import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, avatar, cardHeader, icon, iconButton, menuItem, programIcon, statusChip, statusDot } from "../../kit/kit.js";
+import { agents, checking, closeOverlay, focused, layout, layoutOptions, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme } from "herdr";
+import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot } from "../../kit/kit.js";
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
-import { loadChanged, saveChanged, track } from "../../lib/agent-since.js";
+import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { shortAgo } from "../../lib/time.js";
 import { STOPS_KEY, stopLine } from "../../lib/claude-stop.js";
 import { mostUrgent } from "../../lib/urgency.js";
-import { SORTS, SORT_KEY, activity, arrange, crowdedTabs, kidStatus, loadSteps, machineOf, needsYou, saveSteps, sortOf, stepOf, trackSteps } from "./logic.js";
+import {
+  FOLDS,
+  IDLE_OPEN,
+  PENDING_PINS,
+  SORTS,
+  SORT_KEY,
+  activity,
+  arrange,
+  crowdedTabs,
+  groupsOf,
+  helpersFolded,
+  keepFold,
+  kidStatus,
+  loadSteps,
+  machineOf,
+  needsHelp,
+  needsYou,
+  pruneFolds,
+  readStore,
+  rowTip,
+  saveSteps,
+  sectionsOf,
+  settlePins,
+  sortOf,
+  stepOf,
+  trackSteps,
+  withPending,
+  writeStore,
+} from "./logic.js";
 
 const SUB_ROW = 26;
 const AVATAR = 30;
@@ -20,6 +48,7 @@ const DOT = 10;
 const REDRAW = 30000;
 const SORT_POPUP = { width: 200, height: 102 };
 const EMPTY = "No agent status yet. Agents show up here when they report their status.";
+const EMPTY_TIP = "An agent inside tmux, or an older version of one, may not report its status.";
 const STEP_TONE = { fresh: "muted", quiet: "dim", stuck: "blocked" };
 
 export default class AgentList extends View {
@@ -28,14 +57,18 @@ export default class AgentList extends View {
     if (this.menu) return;
     this.changed = loadChanged();
     this.steps = loadSteps();
+    this.folds = readStore(null, FOLDS, {});
+    this.idleOpen = readStore(null, IDLE_OPEN, false) === true;
+    this.pending = readStore(null, PENDING_PINS, {});
+    this.closed = new Set();
     this.doing = new Map();
-    this.folded = new Set();
     this.hovered = null;
+    if (!checking()) for (const [terminal, pinned] of Object.entries(this.pending)) run("terminal.pin", { terminal, pinned });
     cx.timer.every(REDRAW, (cx) => cx.notify());
   }
 
   since(agent) {
-    return this.changed[agent.address]?.at ?? 0;
+    return ageOf(agent, this.changed);
   }
 
   stamp(list, now) {
@@ -51,6 +84,18 @@ export default class AgentList extends View {
       saveSteps(this.steps);
     }
     this.doing = new Map(list.map((agent) => [agent.address, activity({ status: agent.status, step: reports.get(agent.address) ?? null, at: this.steps[agent.address]?.at, now })]));
+    const folds = pruneFolds(this.folds, new Set(list.map((agent) => agent.address)), now);
+    if (folds !== this.folds) {
+      this.folds = folds;
+      writeStore(null, FOLDS, folds);
+    }
+  }
+
+  settle(reported) {
+    const pending = settlePins(this.pending, reported);
+    if (pending === this.pending) return;
+    this.pending = pending;
+    writeStore(null, PENDING_PINS, pending);
   }
 
   sortMenu(t) {
@@ -95,6 +140,8 @@ export default class AgentList extends View {
         size: "xs",
         stop: true,
         onClick: (cx) => {
+          this.pending = { ...this.pending, [agent.address]: !agent.pinned };
+          writeStore(null, PENDING_PINS, this.pending);
           run("terminal.pin", { terminal: agent.address, pinned: !agent.pinned });
           this.hovered = null;
           cx?.notify();
@@ -104,8 +151,13 @@ export default class AgentList extends View {
     );
   }
 
+  folded(agent, kids) {
+    return !needsHelp(kids, this.listed) && helpersFolded(agent.address, this.folds, layoutOptions()?.helpers);
+  }
+
   fold(agent, kids, t) {
-    const open = !this.folded.has(agent.address);
+    const forced = needsHelp(kids, this.listed);
+    const open = !this.folded(agent, kids);
     const top = mostUrgent(kids.map((kid) => kidStatus(kid.terminal, this.listed)));
     return h_flex()
       .id(`fold-${agent.address}`)
@@ -117,22 +169,26 @@ export default class AgentList extends View {
       .rounded(4)
       .text_size(TEXT.sm)
       .text_color(open ? t.dim : (t[top] ?? t.dim))
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(forced ? "A helper needs you" : open ? "Hide helpers" : "Show helpers")
+      .when(forced, (el) => el.opacity(0.4))
+      .when(!forced, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        if (open) this.folded.add(agent.address);
-        else this.folded.delete(agent.address);
+        if (forced) return;
+        this.folds = keepFold(this.folds, agent.address, open, Date.now());
+        writeStore(null, FOLDS, this.folds);
         cx.notify();
       })
       .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm }))
       .when(!open, (el) => el.child(String(kids.length)));
   }
 
-  row(agent, { title, kids, colors, now }, t) {
+  row(agent, { title, kids, colors, now, grouped }, t) {
     const doing = this.doing.get(agent.address) ?? null;
     const stopped = !doing && (agent.status === "idle" || agent.status === "done") ? stopLine((shared(STOPS_KEY) ?? {})[agent.address], now) : null;
     const when = doing?.at ?? this.since(agent);
     const hovered = this.hovered === agent.address;
+    const machine = machineOf(agent.address);
     const aside = [
       ...(kids.length > 0 ? [this.fold(agent, kids, t)] : []),
       ...(hovered ? [this.pin(agent, t)] : agent.pinned ? [icon("pin", { size: ICON_SIZE.sm, color: t.dim })] : []),
@@ -141,18 +197,19 @@ export default class AgentList extends View {
       `ag-${agent.address}`,
       {
         avatar: this.face(agent, colors, t),
-        name: agent.space_name || title,
-        machine: machineOf(agent.address),
+        name: grouped ? title : agent.space_name || title,
+        machine,
         chip: statusChip(agent.status, t),
         aside,
         time: !hovered && when > 0 ? shortAgo(when, now) : null,
         timeColor: doing ? t[STEP_TONE[doing.tone]] : null,
-        title: doing?.line ?? stopped ?? title,
+        title: doing?.line ?? stopped ?? (grouped ? agent.program?.name || title : title),
         titleColor: stopped ? t.blocked : null,
         selected: agent.focused,
       },
       t,
     )
+      .tooltip(rowTip({ space: agent.space_name, title, machine }))
       .on_hover((on, cx) => {
         if (on) this.hovered = agent.address;
         else if (this.hovered === agent.address) this.hovered = null;
@@ -161,10 +218,11 @@ export default class AgentList extends View {
       .on_click(() => run("pane.focus", { pane: agent.pane }));
   }
 
-  subRow({ terminal, lines }, t) {
+  subRow({ terminal, lines }, shown, t) {
     const status = kidStatus(terminal, this.listed);
     const kept = this.listed.has(terminal.address);
     const pic = programIcon(terminal.program, { size: SUB_ICON }, t);
+    const lit = shown === terminal.address;
     return h_flex()
       .id(`sub-${terminal.address}`)
       .h(SUB_ROW)
@@ -174,6 +232,7 @@ export default class AgentList extends View {
       .items_center()
       .rounded(8)
       .text_size(TEXT.lg)
+      .when(lit, (el) => el.bg(t.foreground + "0F"))
       .hover((s) => s.bg(t.hover))
       .on_click(() => (kept ? run("pane.focus", { terminal: terminal.address }) : run("terminal.peek", { terminal: terminal.address })))
       .children(
@@ -190,11 +249,11 @@ export default class AgentList extends View {
         ),
       )
       .when(pic != null, (el) => el.child(div().mr(8).child(pic)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(terminal.name || terminal.template || terminal.program?.name || terminal.address))
+      .child(div().flex_1().min_w(0).truncate().text_color(lit ? t.foreground : t.muted).child(terminal.name || terminal.template || terminal.program?.name || terminal.address))
       .child(statusDot(t[status] ?? t.dim, { size: 7, hollow: status === "idle" }));
   }
 
-  narrowRow(agent, colors, t) {
+  narrowRow(agent, colors, title, t) {
     const dot = agent.status === "idle" ? null : t[agent.status];
     return h_flex()
       .id(`ag-${agent.address}`)
@@ -206,7 +265,7 @@ export default class AgentList extends View {
       .rounded(8)
       .when(agent.focused, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
-      .tooltip(agent.space_name || agent.address)
+      .tooltip(rowTip({ space: agent.space_name || agent.address, title, machine: machineOf(agent.address) }))
       .on_click(() => run("pane.focus", { pane: agent.pane }))
       .child(
         div()
@@ -239,39 +298,94 @@ export default class AgentList extends View {
     );
   }
 
+  sectionOpen(id) {
+    return id === "idle" ? this.idleOpen : !this.closed.has(id);
+  }
+
+  toggleSection(id, cx) {
+    if (id === "idle") {
+      this.idleOpen = !this.idleOpen;
+      writeStore(null, IDLE_OPEN, this.idleOpen);
+    } else if (this.closed.has(id)) this.closed.delete(id);
+    else this.closed.add(id);
+    cx?.notify();
+  }
+
+  blocks(rows, { urgency, trees, sort, tabs, crowded, colors, now }, t) {
+    const shown = focused()?.terminal ?? null;
+    const order = [];
+    const drawRows = (list, grouped) =>
+      list.flatMap((agent) => {
+        order.push(agent.address);
+        const kids = trees.get(agent.address) ?? [];
+        const row = this.row(agent, { title: agentTitle(agent, tabs.get(agent.tab), crowded.has(agent.tab)), kids, colors, now, grouped }, t);
+        return this.folded(agent, kids) ? [row] : [row, ...kids.map((kid) => this.subRow(kid, shown, t))];
+      });
+    const section = (id, head, list, grouped) => {
+      const open = this.sectionOpen(id);
+      if (!open) order.push(...list.map((agent) => agent.address));
+      return [head(open), ...(open ? drawRows(list, grouped) : [])];
+    };
+    if (sort.id === "priority") {
+      const drawn = sectionsOf(rows, urgency).flatMap((part) =>
+        section(part.id, (open) => sectionHead(`section-${part.id}`, { label: part.label, count: part.rows.length, open, alert: part.alert, onClick: (cx) => this.toggleSection(part.id, cx) }, t), part.rows, false),
+      );
+      return { drawn, order };
+    }
+    const pinned = rows.filter((agent) => agent.pinned);
+    const drawn = [
+      ...(pinned.length > 0
+        ? section("pinned", (open) => sectionHead("section-pinned", { label: "Pinned", count: pinned.length, open, onClick: (cx) => this.toggleSection("pinned", cx) }, t), pinned, false)
+        : []),
+      ...groupsOf(rows, urgency).flatMap((group) =>
+        section(
+          `space-${group.space}`,
+          (open) =>
+            groupHead(
+              `group-${group.space}`,
+              { name: group.name, look: avatarLook({ id: group.space }, colors, t), count: group.rows.length, open, urgent: group.urgent, onClick: (cx) => this.toggleSection(`space-${group.space}`, cx) },
+              t,
+            ),
+          group.rows,
+          true,
+        ),
+      ),
+    ];
+    return { drawn, order };
+  }
+
   render() {
     const t = theme();
     if (this.menu) return this.sortMenu(t);
     const narrow = isNarrow(layout());
     const sort = sortOf(shared(SORT_KEY));
-    const list = agents();
     const now = Date.now();
+    const reported = agents() ?? [];
+    this.settle(reported);
+    const list = withPending(reported, this.pending);
     this.stamp(list, now);
     const { rows, trees, listed, urgency } = arrange(list, terminals(), { sort: sort.id, since: (agent) => this.since(agent), narrow });
     this.listed = listed;
-    setAgentOrder(rows.map((agent) => agent.address));
     const colors = shared("space.colors");
+    const tabs = new Map(spaces().flatMap((space) => space.tabs ?? []).map((tab) => [tab.id, tab]));
+    const crowded = crowdedTabs(list);
     if (narrow) {
+      setAgentOrder(rows.map((agent) => agent.address));
       return v_flex()
         .id("agent-list")
         .size_full()
         .min_h(0)
-        .child(v_flex().id("ag-list").flex_1().min_h(0).py(6).gap(2).overflow_y_scrollbar().children(rows.map((agent) => this.narrowRow(agent, colors, t))));
+        .child(v_flex().id("ag-list").flex_1().min_h(0).py(6).gap(2).overflow_y_scrollbar().children(rows.map((agent) => this.narrowRow(agent, colors, agentTitle(agent, tabs.get(agent.tab), crowded.has(agent.tab)), t))));
     }
-    const tabs = new Map(spaces().flatMap((space) => space.tabs ?? []).map((tab) => [tab.id, tab]));
-    const crowded = crowdedTabs(list);
-    const drawn = rows.flatMap((agent) => {
-      const kids = trees.get(agent.address) ?? [];
-      const row = this.row(agent, { title: agentTitle(agent, tabs.get(agent.tab), crowded.has(agent.tab)), kids, colors, now }, t);
-      return this.folded.has(agent.address) ? [row] : [row, ...kids.map((kid) => this.subRow(kid, t))];
-    });
+    const { drawn, order } = this.blocks(rows, { urgency, trees, sort, tabs, crowded, colors, now }, t);
+    setAgentOrder(order);
     return v_flex()
       .id("agent-list")
       .size_full()
       .min_h(0)
       .text_size(TEXT.xl)
       .child(this.header(list.length, needsYou(rows, urgency), sort, t))
-      .when(rows.length === 0, (el) => el.child(div().px(14).text_size(TEXT.base).text_color(t.dim).child(EMPTY)))
+      .when(rows.length === 0, (el) => el.child(div().id("ag-empty").px(14).text_size(TEXT.base).text_color(t.dim).tooltip(EMPTY_TIP).child(EMPTY)))
       .child(v_flex().id("ag-list").flex_1().min_h(0).px(6).pb(6).gap(2).overflow_y_scrollbar().children(drawn));
   }
 }

@@ -5,9 +5,97 @@ import { repo } from "./helpers";
 
 import { RANK } from "../lib/urgency.js";
 
-const { activity, arrange, crowdedTabs, kidStatus, loadSteps, machineOf, needsYou, QUIET_MS, saveSteps, sortOf, stepOf, STUCK_MS, subTree, trackSteps } = await import(
-  "../mods/agent-list/logic.js"
-);
+const {
+  activity,
+  arrange,
+  crowdedTabs,
+  groupsOf,
+  helpersFolded,
+  keepFold,
+  kidStatus,
+  loadSteps,
+  machineOf,
+  needsHelp,
+  needsYou,
+  pruneFolds,
+  QUIET_MS,
+  rowTip,
+  saveSteps,
+  sectionsOf,
+  settlePins,
+  sortOf,
+  stepOf,
+  STUCK_MS,
+  subTree,
+  trackSteps,
+  withPending,
+} = await import("../mods/agent-list/logic.js");
+
+describe("sections and groups", () => {
+  const rank = (pairs: [string, string][]) => new Map(pairs.map(([address, status]) => [address, RANK[status as keyof typeof RANK]]));
+
+  test("sections follow urgency, pinned first, and leave the empty ones out", () => {
+    const rows = [{ address: "p", pinned: true }, { address: "b" }, { address: "w" }, { address: "i" }];
+    const urgency = rank([["p", "idle"], ["b", "blocked"], ["w", "working"], ["i", "idle"]]);
+    expect(sectionsOf(rows, urgency).map((section: { id: string; rows: { address: string }[] }) => [section.id, section.rows.map((row) => row.address)])).toEqual([
+      ["pinned", ["p"]],
+      ["blocked", ["b"]],
+      ["working", ["w"]],
+      ["idle", ["i"]],
+    ]);
+  });
+
+  test("groups keep the order spaces first appear in, without the pinned, with each group's most urgent status", () => {
+    const rows = [{ address: "p", pinned: true, space: "s1" }, { address: "a", space: "s2", space_name: "api" }, { address: "b", space: "s1", space_name: "web" }, { address: "c", space: "s2", space_name: "api" }];
+    const urgency = rank([["a", "idle"], ["b", "working"], ["c", "done"]]);
+    expect(groupsOf(rows, urgency).map((group: { space: string; name: string; urgent: string; rows: { address: string }[] }) => [group.space, group.name, group.urgent, group.rows.map((row) => row.address)])).toEqual([
+      ["s2", "api", "done", ["a", "c"]],
+      ["s1", "web", "working", ["b"]],
+    ]);
+  });
+});
+
+describe("helpers' folds", () => {
+  test("a fold someone chose wins over Look's start, and Look decides otherwise", () => {
+    expect(helpersFolded("a", {}, "folded")).toBe(true);
+    expect(helpersFolded("a", {}, "shown")).toBe(false);
+    expect(helpersFolded("a", {}, undefined)).toBe(false);
+    expect(helpersFolded("a", keepFold({}, "a", false, 1), "folded")).toBe(false);
+  });
+
+  test("a helper that needs you is one blocked, or one in error", () => {
+    const listed = new Map();
+    expect(needsHelp([{ terminal: { address: "k", status: "working" } }], listed)).toBe(false);
+    expect(needsHelp([{ terminal: { address: "k", status: "blocked" } }], listed)).toBe(true);
+    expect(needsHelp([{ terminal: { address: "k", status: "error" } }], listed)).toBe(true);
+  });
+
+  test("folds of agents gone for 30 days are forgotten, and listed ones keep theirs", () => {
+    const day = 86400000;
+    const folds = { a: { folded: true, at: 0 }, b: { folded: true, at: 0 }, c: { folded: false, at: 20 * day } };
+    const kept = pruneFolds(folds, new Set(["a"]), 31 * day);
+    expect(Object.keys(kept).sort()).toEqual(["a", "c"]);
+    expect(pruneFolds({ c: { folded: false, at: 20 * day } }, new Set(), 21 * day)).toEqual({ c: { folded: false, at: 20 * day } });
+  });
+});
+
+describe("pins", () => {
+  test("a pin waits until Herdr reports it, and goes with its agent", () => {
+    const pending = { a: true, b: false, gone: true };
+    expect(settlePins(pending, [{ address: "a", pinned: false }, { address: "b", pinned: false }])).toEqual({ a: true });
+    const same = { a: true };
+    expect(settlePins(same, [{ address: "a", pinned: false }])).toBe(same);
+  });
+
+  test("the list shows a pending pin as it will be", () => {
+    expect(withPending([{ address: "a", pinned: false }, { address: "b", pinned: true }], { a: true }).map((agent: { pinned: boolean }) => agent.pinned)).toEqual([true, true]);
+  });
+});
+
+test("a row's tooltip joins what it has", () => {
+  expect(rowTip({ space: "web", title: "Fix login", machine: null })).toBe("web · Fix login");
+  expect(rowTip({ space: "web", title: "Fix login", machine: "vps" })).toBe("web · Fix login · vps");
+});
 
 type Agent = { address: string; status: string; pinned?: boolean; seq: number; tab?: string };
 
