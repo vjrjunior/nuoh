@@ -1,12 +1,13 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, agents } from "herdr";
+import { agents, layoutOptions } from "herdr";
 import { LETTER, paint } from "../../lib/space-colors.js";
-import { rowsOf } from "./tree.js";
+import { railTip, rowsOf } from "./tree.js";
 import { folderTail } from "./folders.js";
-import { icon, statusDot } from "../../kit/kit.js";
+import { icon, spaceMark, statusDot } from "../../kit/kit.js";
 
 const COMPACT = 26;
+const MARK = 18;
 
 export const withRail = (Base) =>
   class extends Base {
@@ -44,22 +45,29 @@ export const withRail = (Base) =>
     }
 
     compactSpaces(entries, t) {
-      const all = spaces();
-      const rows = entries.flatMap(rowsOf).filter((row) => row.space);
-      return rows.map((row) => {
+      const kind = layoutOptions()?.space_marks;
+      const rows = entries.flatMap((entry) => rowsOf(entry).filter((row) => row.space).map((row) => ({ entry, row })));
+      return rows.map(({ entry, row }) => {
         const active = Boolean(row.space.active);
+        const loud = row.status === "blocked" || row.status === "done" || row.status === "working";
         return h_flex()
           .id(`compact-${row.key}`)
           .h(COMPACT)
           .flex_none()
           .justify_center()
-          .gap(4)
+          .items_center()
           .when(active, (el) => el.bg(t.raised))
           .hover((s) => s.bg(t.hover))
+          .tooltip(railTip(row.name, row.status))
           .on_mouse_down("left", () => this.endDrag())
+          .on_mouse_down("right", () => this.menu(row.space, entry))
           .on_click(() => this.open(row))
-          .child(div().text_color(active ? t.foreground : t.muted).child(String(all.findIndex((space) => space.id === row.space.id) + 1)))
-          .when(row.status === "blocked" || row.status === "done", (el) => el.child(statusDot(t[row.status], { size: 5 })));
+          .child(
+            div()
+              .relative()
+              .child(spaceMark(row.name, { fill: this.fill(row.space, t), letter: LETTER }, { kind, size: MARK, radius: 5, textSize: 10 }))
+              .when(loud, (el) => el.child(statusDot(t[row.status], { size: 6 }).absolute().top(-2).right(-2).border(1.5).border_color(t.surface))),
+          );
       });
     }
   };

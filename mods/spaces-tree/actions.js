@@ -84,7 +84,8 @@ export const withActions = (Base) =>
       const name = entry.kind === "repo" ? entry.main.name : entry.row.name;
       const height = movePopupHeight(state.folders.length, folderOf(state, entry.key) != null);
       const folder = { unit: entry.key, name, height, pinned: pins.includes(entry.key), pins: togglePin(pins, entry.key) };
-      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: space.id }, folder } });
+      const color = { space: space.id, color: (shared("space.colors") ?? {})[space.id] ?? null };
+      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 292, props: { tab: "space", target: { id: space.id }, folder, color } });
     }
 
     folderMenu(folder) {

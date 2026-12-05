@@ -597,15 +597,15 @@ describe("spaces-tree", () => {
     expect(generate().mods["nuoh-spaces-tree"]?.["tree.js"]).toContain("export function buildTree");
   });
 
-  test("puts Pin to top or Unpin, then Move to folder…, in the space menu, before Close", () => {
+  test("puts Pin to top or Unpin, Move to folder… and Color… in the space menu, before Close", () => {
     const copy = "nuoh-menu";
     const generated = generate();
     const menu = generated.mods[copy]?.["main.js"] ?? "";
     expect(menu).toContain(
-      '        ...(p.folder ? [p.folder.pinned ? ["Unpin", "spaces-unpin", p.folder] : ["Pin to top", "spaces-pin", p.folder], ["Move to folder…", "spaces-folder", p.folder]] : []),\n        ["Close", "space.close", { id: tg.id }],',
+      '        ...(p.folder ? [p.folder.pinned ? ["Unpin", "spaces-unpin", p.folder] : ["Pin to top", "spaces-pin", p.folder], ["Move to folder…", "spaces-folder", p.folder]] : []),\n        ...(p.color ? [["Color…", "spaces-color", p.color]] : []),\n        ["Close", "space.close", { id: tg.id }],',
     );
     expect(menu).toContain(
-      '  if (command === "spaces-pin") return "mods/workspace-chrome/pin.svg";\n  if (command === "spaces-unpin") return "mods/workspace-chrome/pin-off.svg";\n  if (command === "spaces-folder") return "mods/workspace-chrome/folder.svg";\n  const name = command.endsWith(".close")',
+      '  if (command === "spaces-pin") return "mods/workspace-chrome/pin.svg";\n  if (command === "spaces-unpin") return "mods/workspace-chrome/pin-off.svg";\n  if (command === "spaces-folder") return "mods/workspace-chrome/folder.svg";\n  if (command === "spaces-color") return "mods/workspace-chrome/square.svg";\n  const name = command.endsWith(".close")',
     );
   });
 
@@ -674,6 +674,21 @@ describe("nuoh's options", () => {
       sheet: { corners: { radii: [13, 13, 13, 13], outside: "canvas" } },
       main: { background: "border", content: { pane: { gap: 1, corners: null, border: { width: 1, color: "surface" } } } },
     });
+  });
+
+  test("the options come in Settings' order: Pane gaps, Space marks, Helpers", () => {
+    const options = layout().options;
+    expect(Object.keys(options)).toEqual(["pane_gaps", "space_marks", "helpers"]);
+    expect(options.space_marks.default).toBe("letter");
+    expect(options.space_marks.choices.map((choice: { value: string }) => choice.value)).toEqual(["color", "letter"]);
+    expect(options.helpers.default).toBe("shown");
+    expect(options.helpers.choices.map((choice: { value: string }) => choice.value)).toEqual(["shown", "folded"]);
+  });
+
+  test("the space menu's Color… opens the tree's own color popup", () => {
+    expect(generate().mods["nuoh-menu"]?.["main.js"]).toContain(
+      'if (it[1] === "spaces-color") return openOverlay({ mod: "nuoh-spaces-tree", kind: "popup", width: 220, height: 92, props: { ...it[2], role: "color" } });',
+    );
   });
 
   test("every node an option sets is in the layout once", () => {

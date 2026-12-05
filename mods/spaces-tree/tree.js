@@ -3,6 +3,14 @@ import { nameOf } from "../../lib/paths.js";
 import { PALETTE } from "../../lib/space-colors.js";
 import { mostUrgent } from "../../lib/urgency.js";
 
+export const COLOR_POPUP = { width: 220, height: 92 };
+
+const SAYS = { blocked: "needs you", done: "done", working: "working" };
+
+export function railTip(name, status) {
+  return SAYS[status] ? `${name} · ${SAYS[status]}` : name;
+}
+
 export function repoName(common) {
   const folder = common.endsWith("/.git") ? common.slice(0, -5) : common;
   return nameOf(folder).replace(/\.git$/, "");
@@ -124,10 +132,10 @@ export function leastUsed(taken) {
   return PALETTE.reduce((best, color) => (uses(color) < uses(best) ? color : best));
 }
 
-export function assignColors(spaces, stored) {
+export function assignColors(spaces, stored, keepMissing = false) {
   const ids = new Set(spaces.map((space) => space.id));
   const before = stored ?? {};
-  const colors = Object.fromEntries(Object.entries(before).filter(([id]) => ids.has(id)));
+  const colors = Object.fromEntries(Object.entries(before).filter(([id]) => keepMissing || ids.has(id)));
   let changed = Object.keys(colors).length !== Object.keys(before).length;
   for (const space of spaces) {
     if (colors[space.id] || space.name === "~") continue;

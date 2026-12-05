@@ -26,6 +26,17 @@ export const PANE_GAPS = {
   },
 };
 
+export const SPACE_MARKS = {
+  kind: "choice",
+  label: "Space marks",
+  description: "A color dot, or a colored square with the first letter. A leading emoji is the mark in both.",
+  default: "letter",
+  choices: [
+    { value: "color", label: "Color" },
+    { value: "letter", label: "Letter" },
+  ],
+};
+
 export const HELPERS = {
   kind: "choice",
   label: "Helpers",
@@ -44,6 +55,6 @@ export const nuohOptions: Recipe = {
     findNode(layout, "sheet");
     findNode(layout, "main");
     layout.title = TITLE;
-    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, helpers: HELPERS } as LayoutNode;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
   },
 };

@@ -4,6 +4,7 @@ import { checkoutOf, keepPlaces, parseWorktrees, placeOf, readPlaces, setPlace }
 import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
+import { connectSteps, isRebuilt, loginCommand, machineGroups, parseMachines, stopsOnLogout } from "../lib/machines.js";
 import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
 import { longAgo, shortAgo } from "../lib/time.js";
 import { mostUrgent, RANK } from "../lib/urgency.js";
@@ -338,6 +339,47 @@ describe("the stamps in storage", () => {
     const broken = { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } };
     expect(loadChanged(broken)).toEqual({});
     expect(() => saveChanged({}, broken)).not.toThrow();
+  });
+});
+
+describe("machines", () => {
+  const ls = (machines: unknown[]) => ({ code: 0, stdout: JSON.stringify({ machines }), stderr: "" });
+
+  test("reads hc machine ls, leaving out the short-lived ones, and nothing when it fails", () => {
+    expect(parseMachines(ls([{ name: "vps" }, { name: "box", temporary: true }]))).toEqual([{ name: "vps" }]);
+    expect(parseMachines({ code: 1, stdout: "", stderr: "down" })).toBeNull();
+    expect(parseMachines({ code: 0, stdout: "not json", stderr: "" })).toBeNull();
+  });
+
+  test("tells a login, a rebuilt machine and agents that stop on disconnect", () => {
+    expect(loginCommand({ name: "vps", state: "needs_login" })).toBe("hc machine login vps");
+    expect(loginCommand({ name: "vps", state: "connected" })).toBeNull();
+    expect(isRebuilt({ state: "unreachable", why: 'a different core answers there ("x")' })).toBe(true);
+    expect(isRebuilt({ state: "unreachable", why: "timed out" })).toBe(false);
+    expect(stopsOnLogout({ keeps_running_after_logout: false })).toBe(true);
+    expect(stopsOnLogout({})).toBe(false);
+  });
+
+  test("Connect forgets the machine and adds it again the way it was added", () => {
+    expect(connectSteps({ name: "vps", target: "me@vps" })).toEqual([
+      ["machine", "rm", "vps", "--json"],
+      ["machine", "add", "me@vps", "--name", "vps", "--json"],
+    ]);
+    expect(connectSteps({ name: "box", target: "jump", via: true, session: "s1" })[1]).toEqual(["machine", "add", "--via", "jump", "--name", "box", "--session", "s1", "--json"]);
+  });
+
+  test("groups spaces under this computer, then each other machine by name", () => {
+    const spaces = [{ id: "a", machine: null }, { id: "b", machine: "vps" }, { id: "c", machine: "box" }];
+    const groups = machineGroups(spaces, [{ name: "vps", state: "connected" }, { name: "zed", state: "needs_login" }], [{ name: null, layout: "ready" }, { name: "box", layout: "loading" }]);
+    expect(groups?.map((group: { name: string | null }) => group.name)).toEqual([null, "box", "vps", "zed"]);
+    expect(groups?.[0]?.spaces.map((space: { id: string }) => space.id)).toEqual(["a"]);
+    expect(groups?.[1]?.note).toEqual({ text: "loading…", tone: "unknown" });
+    expect(groups?.[3]?.note).toEqual({ text: "needs login", tone: "blocked" });
+    expect(groups?.[2]?.ready).toBe(true);
+  });
+
+  test("with no other machine there are no groups", () => {
+    expect(machineGroups([{ id: "a", machine: null }], [], [{ name: null, layout: "ready" }])).toBeNull();
   });
 });
 

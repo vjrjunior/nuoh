@@ -10,6 +10,11 @@ export const app = {
   closed: [] as unknown[],
   props: null as Record<string, unknown> | null,
   sidebar: 268,
+  machines: [{ name: null, layout: "ready" }] as Record<string, unknown>[],
+  core: [] as Record<string, unknown>[],
+  hcCalls: [] as string[][],
+  hcFails: new Set<string>(),
+  options: {} as Record<string, unknown>,
 };
 
 export function reset() {
@@ -21,7 +26,22 @@ export function reset() {
   app.closed = [];
   app.props = null;
   app.sidebar = 268;
+  app.machines = [{ name: null, layout: "ready" }];
+  app.core = [];
+  app.hcCalls = [];
+  app.hcFails = new Set();
+  app.options = {};
   Object.assign(herdr, {
+    machines: () => app.machines,
+    layoutOptions: () => app.options,
+    checking: () => false,
+    settings: () => ({ zoom: 1, font: "JetBrains Mono" }),
+    hc: async (args: string[]) => {
+      app.hcCalls.push(args);
+      if (args[0] === "machine" && args[1] === "ls") return { code: 0, stdout: JSON.stringify({ machines: app.core }), stderr: "" };
+      if (app.hcFails.has(args[1] ?? "")) return { code: 1, stdout: JSON.stringify({ error: { message: `no ${args[1]}` } }), stderr: "" };
+      return { code: 0, stdout: "{}", stderr: "" };
+    },
     spaces: () => app.spaces,
     agents: () => app.agents,
     props: () => app.props,

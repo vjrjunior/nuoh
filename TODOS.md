@@ -140,18 +140,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Group the Spaces tree's spaces by machine
-
-**What:** Give the Spaces tree a header per machine once a space lives on another one, as Herdr's `spaces` has: the machine's name and state, its `+`, the `hc machine login <name>` line with Copy for one that needs a login, and Connect for one that was rebuilt.
-
-**Why:** The tree lists a space on another machine as a loose row with nothing saying where it runs, and it reads no git for it. Someone who adds a machine loses what Herdr's own sidebar shows them.
-
-**Context:** `current()` in `mods/spaces-tree/main.js` skips spaces whose `machine` is set, so they get no repository and no worktrees. Herdr's `mods/spaces/main.js` is the prior art: it reads `hc machine ls --json`, runs git with `exec(..., { on })`, groups rows by machine and keeps the folded machines in `localStorage`. Folders hold repositories by their git common dir, which is only unique per machine.
-
-**Effort:** L
-**Priority:** P3
-**Depends on:** A second machine in `hc machine ls` to check it against
-
 ## Agents
 
 ### Tell a stuck agent from one that waits

@@ -1,6 +1,6 @@
 import { View } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, exec, theme, shared, setShared, watchFolder, window, nextCommand, layout, props } from "herdr";
+import { spaces, panes, run, exec, theme, shared, setShared, watchFolder, window, nextCommand, layout, props, machines } from "herdr";
 import { PLACES_KEY, parseWorktrees, placeOf as place, readPlaces } from "../../lib/checkouts.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { assignColors, buildTree, canOpen, duePlaces, liveFolds, parseRefs, readLook, repoName } from "./tree.js";
@@ -10,6 +10,7 @@ import { MOVE_DRAG } from "../../lib/move-keys.js";
 import { withActions } from "./actions.js";
 import { withRail } from "./rail.js";
 import { withRows } from "./rows.js";
+import { withMachines } from "./machine-groups.js";
 import { CONTROL, ICON_SIZE, cardHeader, iconButton } from "../../kit/kit.js";
 
 const WAIT = 1500;
@@ -17,7 +18,7 @@ const PLACES = { name: "places" };
 
 const git = (args, cwd) => exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd });
 
-export default class SpacesTree extends withRail(withRows(withActions(View))) {
+export default class SpacesTree extends withMachines(withRail(withRows(withActions(View)))) {
   init(given, cx) {
     this.role = (given && typeof given === "object" ? given.role : null) ?? props()?.role ?? null;
     if (this.role) {
@@ -50,6 +51,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
     this.scroll = ScrollHandle.new();
     this.inView = null;
     this.picked = null;
+    this.initMachines(cx);
     cx.timer.every(250, (cx) => this.tick(cx));
     cx.spawn(async (cx) => {
       for (;;) {
@@ -235,7 +237,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
 
   entries() {
     const time = Date.now();
-    const all = spaces();
+    const all = this.machineGroups() ? spaces().filter((space) => space.machine == null) : spaces();
     const lookOf = (space) => this.looks[this.lastPlaces[space.id]];
     for (const space of all) {
       if (!this.shown.has(space.id) && (this.settled(space) || time - (this.born[space.id] ?? time) > WAIT)) this.shown.add(space.id);
@@ -296,10 +298,20 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
       .child(this.iconButton("space-new", "plus", "New space", () => run("mod.open", PLACES), t));
   }
 
+  listRows(groups, { narrow, blocks, draw }, t) {
+    const local = narrow
+      ? this.compactRows(groups, t)
+      : [...groups.pinned.map((entry) => draw(entry)), ...groups.folders.map((group) => this.folderSection(group, t, draw, blocks)), ...groups.loose.map((entry) => draw(entry))];
+    const byMachine = this.machineGroups();
+    if (!byMachine) return local;
+    if (!narrow) return byMachine.flatMap((group) => this.machineSection(group, t, local));
+    return byMachine.flatMap((group) => [this.compactMachine(group, t), ...(this.machineFolded(group.name) ? [] : group.name == null ? local : this.compactRemote(group, t))]);
+  }
+
   render(cx) {
     if (this.role) return renderPopup(this);
     const t = theme();
-    const { colors, changed } = assignColors(spaces(), shared("space.colors") ?? {});
+    const { colors, changed } = assignColors(spaces(), shared("space.colors") ?? {}, (machines() ?? []).some((machine) => machine.layout !== "ready"));
     if (changed) setShared("space.colors", colors);
     const narrow = this.narrow();
     const groups = arrange(this.entries(), readState(), readPinned());
@@ -340,11 +352,7 @@ export default class SpacesTree extends withRail(withRows(withActions(View))) {
             this.movingFolder = null;
             this.overMove = null;
           })
-          .children(
-            narrow
-              ? this.compactRows(groups, t)
-              : [...groups.pinned.map((entry) => draw(entry)), ...groups.folders.map((group) => this.folderSection(group, t, draw, blocks)), ...groups.loose.map((entry) => draw(entry))],
-          ),
+          .children(this.listRows(groups, { narrow, blocks, draw }, t)),
       );
   }
 }

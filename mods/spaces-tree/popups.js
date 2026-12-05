@@ -3,7 +3,7 @@ import { v_flex, h_flex, InputState } from "gpui-base";
 import { props, theme, shared, setShared, closeOverlay, openOverlay } from "herdr";
 import { createFolder, deleteFolder, fileUnit, folderOf, newFolderId, nextColor, pinFolder, readFolders, readPins, recolorFolder, renameFolder } from "./folders.js";
 import { PALETTE, paint } from "../../lib/space-colors.js";
-import { CONTROL, MENU_ITEM, TEXT, button, input, menuItem } from "../../kit/kit.js";
+import { CONTROL, MENU_ITEM, TEXT, button, input, menuItem, swatch } from "../../kit/kit.js";
 
 export const FOLDERS = "spaces.folders";
 export const PINS = "spaces.pinned";
@@ -33,6 +33,11 @@ export function startPopup(view, cx) {
   const p = props() ?? {};
   view.overlay = p.overlay ?? null;
   view.handle = cx.focus_handle();
+  if (view.role === "color") {
+    view.handle.focus();
+    cx.timer.after(300, () => view.handle.focus());
+    return;
+  }
   if (view.role !== "name") return;
   const state = readState();
   const folder = state.folders.find((known) => known.id === p.folder) ?? null;
@@ -64,18 +69,8 @@ function separator(t) {
   return div().flex_none().mx(4).my(4).h(1).bg(t.border);
 }
 
-function swatch(id, color, current, onClick, t) {
-  return h_flex()
-    .id(id)
-    .size(22)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .rounded(11)
-    .when(current, (el) => el.border(1.5).border_color(t.foreground))
-    .hover((s) => s.bg(t.hover))
-    .on_click((_e, cx) => onClick(cx))
-    .child(div().size(14).rounded(7).bg(paint(color, t)));
+function colorSwatch(id, color, current, onClick, t) {
+  return swatch(id, { fill: paint(color, t), selected: current, onClick }, t);
 }
 
 function moveView(view, t) {
@@ -129,7 +124,7 @@ function folderView(view, t) {
         .px(4)
         .gap(6)
         .items_center()
-        .children(PALETTE.map((color) => swatch(`folder-color-${color}`, color, folder.color === color, () => saveState(state, recolorFolder(state, folder.id, color)), t))),
+        .children(PALETTE.map((color) => colorSwatch(`folder-color-${color}`, color, folder.color === color, () => saveState(state, recolorFolder(state, folder.id, color)), t))),
     )
     .child(separator(t))
     .child(
@@ -206,7 +201,7 @@ function nameView(view, t) {
         .gap(6)
         .children(
           PALETTE.map((color) =>
-            swatch(
+            colorSwatch(
               `name-color-${color}`,
               color,
               view.color === color,
@@ -232,5 +227,44 @@ export function renderPopup(view) {
   const t = theme();
   if (view.role === "name") return nameView(view, t);
   if (view.role === "folder") return folderView(view, t);
+  if (view.role === "color") return colorView(view, t);
   return moveView(view, t);
+}
+
+const COLORS = "space.colors";
+
+function pickColor(view, color) {
+  const { space } = props() ?? {};
+  if (!space) return;
+  setShared(COLORS, { ...(shared(COLORS) ?? {}), [space]: color });
+  closePopup(view);
+}
+
+function colorView(view, t) {
+  const p = props() ?? {};
+  view.at ??= Math.max(0, PALETTE.indexOf(p.color));
+  return v_flex()
+    .id("color-popup")
+    .when(Boolean(view.handle), (el) => el.track_focus(view.handle))
+    .on_key_down((event, cx) => {
+      if (event.key === "escape") closePopup(view);
+      else if (event.key === "left") view.at = (view.at + PALETTE.length - 1) % PALETTE.length;
+      else if (event.key === "right") view.at = (view.at + 1) % PALETTE.length;
+      else if (event.key === "enter") pickColor(view, PALETTE[view.at]);
+      else return;
+      cx.stop_propagation();
+      cx.notify();
+    })
+    .size_full()
+    .p(12)
+    .gap(10)
+    .bg(t.popover)
+    .text_color(t.foreground)
+    .child(
+      h_flex()
+        .items_center()
+        .child(div().flex_1().text_size(TEXT.lg).font_semibold().child("Color"))
+        .child(div().text_size(TEXT.sm).text_color(t.dim).child("Arrows, Enter")),
+    )
+    .child(h_flex().gap(6).children(PALETTE.map((color, index) => colorSwatch(`space-color-${color}`, color, index === view.at, () => pickColor(view, color), t))));
 }

@@ -109,6 +109,7 @@ export const ICONS = [
   "sticky-note",
   "terminal",
   "trash-2",
+  "triangle-alert",
   "type",
   "ungroup",
   "webhook",
@@ -301,7 +302,18 @@ export function link(id, { label, icon: iconName, onClick }, t) {
     .when(iconName != null, (el) => el.child(icon(iconName, { size: ICON_SIZE.md, color: t.unknown })));
 }
 
+const LEADING_EMOJI = /^(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?(?:‍\p{Extended_Pictographic}(?:️|\p{Emoji_Modifier})?)*)/u;
+
+export function markOf(name) {
+  const text = name ?? "";
+  const emoji = LEADING_EMOJI.exec(text)?.[0] ?? null;
+  if (emoji == null) return { emoji: null, letter: [...text][0]?.toUpperCase() ?? "?", name: text };
+  const rest = text.slice(emoji.length).trim();
+  return { emoji, letter: emoji, name: rest || text };
+}
+
 export function avatar(name, { fill, letter }, { size = 22, radius = 6, textSize = 12 } = {}) {
+  const mark = markOf(name);
   return h_flex()
     .size(size)
     .flex_none()
@@ -309,10 +321,38 @@ export function avatar(name, { fill, letter }, { size = 22, radius = 6, textSize
     .bg(fill)
     .items_center()
     .justify_center()
-    .text_size(textSize)
+    .text_size(mark.emoji ? textSize + 2 : textSize)
     .font_bold()
     .text_color(letter)
-    .child([...(name ?? "")][0]?.toUpperCase() ?? "?");
+    .child(mark.letter);
+}
+
+export function swatch(id, { fill, selected = false, onClick }, t) {
+  return h_flex()
+    .id(id)
+    .size(22)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(11)
+    .when(selected, (el) => el.border(1.5).border_color(t.foreground))
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => onClick?.(cx))
+    .child(div().size(14).rounded(7).bg(fill));
+}
+
+export const SPACE_MARKS = { color: "color", letter: "letter" };
+
+export function spaceMark(name, look, { kind = SPACE_MARKS.letter, size = 22, radius = 6, textSize = 12 } = {}) {
+  if (kind !== SPACE_MARKS.color) return avatar(name, look, { size, radius, textSize });
+  const mark = markOf(name);
+  return h_flex()
+    .size(size)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .when(mark.emoji != null, (el) => el.text_size(textSize + 2).child(mark.emoji))
+    .when(mark.emoji == null, (el) => el.child(div().size(9).rounded(3).bg(look.fill)));
 }
 
 const CHIP_FILL = { blocked: "1F", working: "1F", done: "1A", accent: "1F" };
@@ -1121,6 +1161,81 @@ export function groupHead(id, { name, look, count, open = true, urgent = null, o
     .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
 }
 
+export const MACHINE_HEAD = 30;
+
+export function machineHead(id, { name, local = false, note = null, open = true, connect = null, warn = null, onAdd = null, onClick }, t) {
+  return h_flex()
+    .id(id)
+    .h(MACHINE_HEAD)
+    .flex_none()
+    .px(8)
+    .gap(8)
+    .items_center()
+    .rounded(6)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.foreground + ROW_HOVER))
+    .on_click((_e, cx) => onClick?.(cx))
+    .child(icon(local ? "monitor" : "server", { size: ICON_SIZE.md, color: t.muted }))
+    .child(div().min_w(0).truncate().text_size(TEXT.base).font_semibold().text_color(t.muted).child(name))
+    .when(note != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t[note.tone] ?? t.unknown).child(note.text)))
+    .child(div().flex_1())
+    .when(connect != null, (el) =>
+      el.child(
+        h_flex()
+          .id(`${id}-connect`)
+          .flex_none()
+          .h(22)
+          .px(8)
+          .items_center()
+          .rounded(6)
+          .bg(t.accent + "1F")
+          .text_size(TEXT.md)
+          .font_medium()
+          .text_color(connect.error ? t.blocked : t.accent)
+          .when(connect.tooltip != null, (b) => b.tooltip(connect.tooltip))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            connect.onClick?.(cx);
+          })
+          .child(connect.label),
+      ),
+    )
+    .when(warn != null, (el) =>
+      el.child(
+        div()
+          .id(`${id}-warn`)
+          .flex_none()
+          .tooltip(warn.tooltip)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            warn.onClick?.(cx);
+          })
+          .child(icon("triangle-alert", { size: ICON_SIZE.sm, color: t.accent })),
+      ),
+    )
+    .when(onAdd != null, (el) => el.child(iconButton(`${id}-add`, { icon: "plus", tooltip: "New space there", size: "xs", color: t.dim, stop: true, onClick: onAdd }, t)))
+    .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
+}
+
+export function commandRow(id, { text, font = null, onCopy }, t) {
+  return h_flex()
+    .id(id)
+    .h(34)
+    .flex_none()
+    .mx(4)
+    .pl(10)
+    .pr(4)
+    .gap(6)
+    .items_center()
+    .rounded(8)
+    .bg(t.foreground + "08")
+    .child(div().min_w(0).truncate().when(font != null, (el) => el.font_family(font)).text_size(TEXT.md).text_color(t.muted).child(text))
+    .child(div().flex_1())
+    .child(button(`${id}-copy`, { label: "Copy", variant: "secondary", size: "sm", onClick: onCopy }, t));
+}
+
 export function agentAvatar({ name, look, program }, t) {
   const badge = programIcon(program, { size: ICON_SIZE.md }, t);
   return div()
@@ -1179,13 +1294,13 @@ export function spaceRow(id, { avatar: face, name, open = true, branch = "", pin
     .items_center()
     .when(!flat, (el) => el.rounded(8))
     .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + ROW_HOVER)))
-    .child(avatar(face.name, { fill: face.fill, letter: face.letter }, { size: SPACE_AVATAR, radius: 6, textSize: TEXT.sm }))
+    .child(spaceMark(face.name, { fill: face.fill, letter: face.letter }, { kind: face.kind, size: SPACE_AVATAR, radius: 6, textSize: TEXT.sm }))
     .child(
       v_flex()
         .flex_1()
         .min_w(0)
         .gap(1)
-        .child(div().min_w(0).truncate().text_size(TEXT.xl).line_height("18px").font_semibold().text_color(open ? t.foreground : t.unknown).child(name))
+        .child(div().min_w(0).truncate().text_size(TEXT.xl).line_height("18px").font_semibold().text_color(open ? t.foreground : t.unknown).child(markOf(name).name))
         .when(Boolean(branch), (el) => el.child(div().min_w(0).truncate().text_size(TEXT.md).line_height("16px").text_color(t.unknown).child(branch))),
     )
     .when(pinned, (el) => el.child(icon("pin", { size: ICON_SIZE.md, color: t.unknown })))

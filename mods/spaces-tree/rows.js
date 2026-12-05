@@ -1,6 +1,6 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, run, shared } from "herdr";
+import { spaces, agents, layoutOptions, run, shared } from "herdr";
 import { LETTER, paint, spaceColor } from "../../lib/space-colors.js";
 import { branchLabel, foldedTail, holdsActive, isFolded } from "./tree.js";
 import { folderOf, folderOrder, folderTail } from "./folders.js";
@@ -105,7 +105,7 @@ export const withRows = (Base) =>
       const el = spaceRow(
         `head-${entry.key}`,
         {
-          avatar: { name: row.name, fill: this.fill(row.space, t), letter: LETTER },
+          avatar: { name: row.name, fill: this.fill(row.space, t), letter: LETTER, kind: layoutOptions()?.space_marks },
           name: row.name,
           open: row.open,
           branch: summary ? "" : branchLabel(row),
