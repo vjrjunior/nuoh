@@ -449,9 +449,15 @@ describe("nuoh", () => {
 
   test("the tab bar draws on the window's gradient, with no room kept for the traffic lights", () => {
     const tabs = nuohTabs();
-    expect(tabs).toContain("h_flex().size_full().min_w(0).px(10).gap(3).items_center().rounded(7)");
+    expect(tabs).toContain("h_flex().size_full().min_w(0).px(10).gap(3).items_center()\n      .when(Boolean(sidebar?.hidden)");
     expect(tabs).not.toContain(".pl(lightsPadding)");
     expect(tabs).not.toContain(".border_b(1)");
+  });
+
+  test("a hidden sidebar leaves Show sidebar at the start of the tab bar", () => {
+    expect(nuohTabs()).toContain(
+      '.when(Boolean(sidebar?.hidden), el => el.child(button("sidebar-show", svg("mods/workspace-chrome/sidebar.svg").size(15), () => run("layout.show", { id: "sidebar" })).tooltip("Show sidebar")))',
+    );
   });
 
   test("tabs are 32 px pills, and only the active one has a fill and a line", () => {
@@ -676,9 +682,9 @@ describe("nuoh's options", () => {
     });
   });
 
-  test("the options come in Settings' order: Pane gaps, Space marks, Helpers", () => {
+  test("the options come in Settings' order: Pane gaps, Sidebar button, Space marks, Helpers", () => {
     const options = layout().options;
-    expect(Object.keys(options)).toEqual(["pane_gaps", "space_marks", "helpers"]);
+    expect(Object.keys(options)).toEqual(["pane_gaps", "sidebar_button", "space_marks", "helpers"]);
     expect(options.space_marks.default).toBe("letter");
     expect(options.space_marks.choices.map((choice: { value: string }) => choice.value)).toEqual(["color", "letter"]);
     expect(options.helpers.default).toBe("shown");

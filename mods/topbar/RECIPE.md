@@ -17,8 +17,9 @@ The `nuoh` layout's frame and top bar. The window sits on a dark gradient with e
 ## How it behaves
 
 - The title follows the shown space. The branch is the focused pane's when that pane is in the shown space, else the space's own; a space outside git shows no chip.
-- The fold button folds an open sidebar to 44px, keeping its width in shared `sidebar.width`, and opens a folded one to that width (268px if none). It also writes `sidebar.collapsed`, as Herdr's sidebar button does. Its tooltip says `Collapse sidebar` or `Expand sidebar`.
-- The machine pill opens Herdr's Add machine dialog (`mod.open` of `machine-add`); its tooltip says `Add machine`, and under the pointer it turns `raised` with a `foreground + "24"` line and its text in `foreground`.
+- The fold button folds an open sidebar to 44px, keeping its width in shared `sidebar.width.nuoh` (the layout's name after the dot; the old `sidebar.width` is read when that one is missing), and opens a folded one to that width (268px if none). It also writes `sidebar.collapsed`, as Herdr's sidebar button does. Its tooltip says `Collapse sidebar` or `Expand sidebar`.
+- With `Settings › Look › Sidebar button` on Hide, the button runs `layout.hide` on `sidebar` instead, and says `Hide sidebar`. The sidebar's band goes with it, so nuoh's copy of `tabs` starts its bar with a 26px `Show sidebar` button (Herdr's `sidebar.svg`) while `sidebar` is hidden, which runs `layout.show`; `layout.toggle:sidebar` (`cmd-b` here) works either way.
+- The machine pill opens the machines menu, a 250px popup of the top bar itself (`role: "machines"`): `This computer` and each other machine (`monitor` or `server`, what it needs on the right, an `accent` check on the shown space's), then under a line `Add machine…` (`mod.open` of Herdr's `machine-add`) and `Manage machines…` (`app.settings { section: "machines" }`). Picking a machine selects its first space, or runs `space.new { machine }` when it has none. The pill's tooltip says `Machines`; under the pointer it turns `raised` with a `foreground + "24"` line and its text in `foreground`.
 - Dragging the band, the title, the tab bar's empty space or the machine slot moves the window, and a double-click maximizes it. The fold button, the tabs, the panel buttons and the machine pill stop the press.
 - No agent status shows here: the rail's Workspace tile and the Agents card carry it.
 
@@ -33,7 +34,7 @@ The `nuoh` layout's frame and top bar. The window sits on a dark gradient with e
   - the `main` block gets `background: "canvas"`, and its pane frame `corners` of 13px on `canvas` in place of the skeleton's `radius`, `border: { width: 1, color: "#FFFFFF12" }`, `focus: { width: 1, color: "#FFC799B3" }` and `focus_lone: false` ([`mods/pane-header/RECIPE.md`](../pane-header/RECIPE.md));
   - in nuoh's copy of `tabs`, the bar loses its `chrome` fill, its bottom line and the room it kept for the window buttons; tabs grow to 32px with 9px corners and only the active one is filled and lined; panel buttons drop their label for a tooltip; and every `.bg(on ? t.selected : t.chrome)` becomes a fill only while on, the extras' buttons included.
 - **`recipes/cards.ts`** (`nuoh-cards`, last) takes the `chrome` fill off `sidebar-lists`, gives it `gap: 8` and the same hidden divider, and makes `spaces` and `agents` cards (`surface`, the 1px line, `radius: 14`, `shadow: "md"`) with Herdr's equal weights and `min: 90`.
-- **`mods/topbar/`**: `main.js` draws the three roles with the kit's `avatar`, `iconButton`, `tag` and `pill`, the space's color from `lib/space-colors.js`; `logic.js` picks the role, the shown space, its branch and machine, and the fold's next width; `lib/layout-tree.js` reads the sidebar's width and whether it is folded. It reads `props()`, `layout()`, `spaces()`, `focused()`, `panes()` and `shared("space.colors")`, runs `layout.resize` and `mod.open`, and runs no programs and reads no files.
+- **`mods/topbar/`**: `main.js` draws the three roles, and the machines menu as a fourth, with the kit's `avatar`, `iconButton`, `tag`, `pill` and `menuItem`, the space's color from `lib/space-colors.js`; `logic.js` picks the role, the shown space, its branch and machine, the width key, the button's tooltip, the menu's machines and its height, and the fold's next width; `lib/layout-tree.js` reads the sidebar's width and whether it is folded; `lib/machines.js` reads `hc machine ls` for the menu. `recipes/options.ts` declares `sidebar_button` (`fold` or `hide`, `fold` by default), and `recipes/frame.ts` writes `Show sidebar` into nuoh's copy of `tabs`. It reads `props()`, `layout()`, `layoutOptions()`, `machines()`, `spaces()`, `focused()`, `panes()` and `shared("space.colors")`, runs `layout.resize`, `layout.hide`, `space.select`, `space.new`, `app.settings` and `mod.open`, runs `hc machine ls --json` when the menu opens, and reads no files.
 
 ## Watch out
 
@@ -49,5 +50,6 @@ The `nuoh` layout's frame and top bar. The window sits on a dark gradient with e
 - Dragging the line between the two cards resizes them, and it lights up in `accent` under the pointer.
 - Switching spaces changes the avatar, the name and the branch chip.
 - The fold button folds the sidebar to 44px and opens it to its width again.
-- The machine pill opens Add machine; the panel buttons open and close Files, Changes and Graph.
+- The machine pill opens the machines menu, and picking a machine shows its space; the panel buttons open and close Files, Changes and Graph.
+- With Sidebar button on Hide, the button hides the sidebar and `Show sidebar` at the tab bar's start brings it back.
 - Dragging the band moves the window; pressing its buttons doesn't.

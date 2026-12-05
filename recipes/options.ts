@@ -26,6 +26,17 @@ export const PANE_GAPS = {
   },
 };
 
+export const SIDEBAR_BUTTON = {
+  kind: "choice",
+  label: "Sidebar button",
+  description: "Fold Spaces and Agents to a rail, or hide them. Show sidebar in the tab row brings them back.",
+  default: "fold",
+  choices: [
+    { value: "fold", label: "Fold to rail" },
+    { value: "hide", label: "Hide" },
+  ],
+};
+
 export const SPACE_MARKS = {
   kind: "choice",
   label: "Space marks",
@@ -55,6 +66,6 @@ export const nuohOptions: Recipe = {
     findNode(layout, "sheet");
     findNode(layout, "main");
     layout.title = TITLE;
-    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, sidebar_button: SIDEBAR_BUTTON, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
   },
 };

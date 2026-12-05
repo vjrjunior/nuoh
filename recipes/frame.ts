@@ -25,6 +25,8 @@ const TABS_CLASS = "export default class Tabs extends View {";
 const TAB_ITEM = "    const item = (c, i) => {";
 const TAB_INK = ".text_color(c.active ? t.foreground : t.muted)\n        .hover(s => s.bg(t.hover))";
 const TAB_CLOSE = ".child(div().id(`close-${c.id}`).text_color(t.dim)";
+const SHOW_SIDEBAR =
+  '.when(Boolean(sidebar?.hidden), el => el.child(button("sidebar-show", svg("mods/workspace-chrome/sidebar.svg").size(15), () => run("layout.show", { id: "sidebar" })).tooltip("Show sidebar")))';
 const PROGRAM_COLOR = [
   "    const onTab = panes().filter(p => p.tab === shown[active]?.id);",
   "    const programColor = (onTab.find(p => p.zoomed) ?? (onTab.length === 1 ? onTab[0] : null))?.program_background ?? null;",
@@ -99,14 +101,13 @@ function framePanes(layout: LayoutNode): void {
 }
 
 function frameTabs(tabs: Copy): void {
-  exact(tabs, BAR, ".px(10).gap(3).items_center()");
+  exact(tabs, BAR, `.px(10).gap(3).items_center()\n      ${SHOW_SIDEBAR}`);
   exact(tabs, TAB_SIZE, ".h(32).px(12).gap(8).rounded(9).items_center().flex_none().text_size(13)");
   exact(tabs, TABS_CLASS, `${isLight}\n\n${mixColor}\n\n${inkOn}\n\n${TABS_CLASS}`);
   exact(tabs, TAB_ITEM, `${PROGRAM_COLOR}\n${TAB_ITEM}`);
   exact(tabs, TAB_LOOK, ".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
   exact(tabs, TAB_INK, ".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
-  exact(tabs, TAB_CLOSE, ".child(div().id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");
-  exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
+  exact(tabs, TAB_CLOSE, ".child(div().id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");  exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
   exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14));");
   pattern([tabs], BUTTON_FILL, ".when(on, el => el.bg(t.selected))", 1);
 }

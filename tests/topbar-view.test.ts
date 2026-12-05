@@ -10,6 +10,9 @@ let focus: Record<string, unknown> | null = null;
 let paneList: Record<string, unknown>[] = [];
 let store: Record<string, unknown> = {};
 let runs: [string, unknown][] = [];
+let overlays: Record<string, any>[] = [];
+let closed: unknown[] = [];
+let options: Record<string, unknown> = {};
 
 beforeEach(() => {
   role = "title";
@@ -22,7 +25,15 @@ beforeEach(() => {
   paneList = [{ pane: "p1", tab: "t1", branch: "feat/nuoh-frame" }];
   store = { "space.colors": { s1: "ansi4" } };
   runs = [];
+  overlays = [];
+  closed = [];
+  options = {};
   Object.assign(herdr, {
+    layoutOptions: () => options,
+    machines: () => [{ name: null, layout: "ready" }],
+    openOverlay: (spec: Record<string, any>) => overlays.push(spec),
+    closeOverlay: (id: unknown) => closed.push(id),
+    checking: () => true,
     theme: () => new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }),
     props: () => (role == null ? {} : { role }),
     layout: () => ({ id: "root", children: [{ id: "sidebar", size: { px: sidebarPx } }] }),
@@ -95,7 +106,7 @@ describe("the fold button", () => {
     const toggle = byKey(draw(), "sidebar-toggle");
     expect(calls(toggle, "tooltip")).toEqual(["Collapse sidebar"]);
     click(toggle, makeCx());
-    expect(store["sidebar.width"]).toBe(268);
+    expect(store["sidebar.width.nuoh"]).toBe(268);
     expect(store["sidebar.collapsed"]).toBe(true);
     expect(runs).toEqual([["layout.resize", { id: "sidebar", px: 44 }]]);
   });
@@ -128,7 +139,7 @@ describe("the machine pill", () => {
     expect(calls(pill, "h")).toEqual([34]);
     expect(calls(pill, "bg")).toEqual(["t.surface"]);
     expect(calls(pill, "border_color")).toEqual(["t.foreground12"]);
-    expect(calls(pill, "tooltip")).toEqual(["Add machine"]);
+    expect(calls(pill, "tooltip")).toEqual(["Machines"]);
   });
 
   test("names the shown space's machine with a server", () => {
@@ -138,11 +149,11 @@ describe("the machine pill", () => {
     expect(svgs(root)[0]).toBe("mods/kit/icons/server.svg");
   });
 
-  test("a click opens Add machine, and a press never drags the window", () => {
+  test("a click opens the machines menu, and a press never drags the window", () => {
     const pill = byKey(draw(), "machine");
     expect(press(pill)).toBe(true);
     click(pill, makeCx());
-    expect(runs).toEqual([["mod.open", { name: "machine-add" }]]);
+    expect(overlays).toEqual([{ mod: "topbar", kind: "popup", width: 250, height: 118, props: { role: "machines" } }]);
   });
 });
 
@@ -158,5 +169,61 @@ describe("the band under the traffic lights", () => {
   test("is what a block without a role shows", () => {
     role = undefined;
     expect(draw().kids).toEqual([]);
+  });
+});
+
+describe("the sidebar button set to Hide", () => {
+  test("hides the sidebar instead of folding it, and says so", () => {
+    options = { sidebar_button: "hide" };
+    const toggle = byKey(draw(), "sidebar-toggle");
+    expect(calls(toggle, "tooltip")).toEqual(["Hide sidebar"]);
+    click(toggle, makeCx());
+    expect(runs).toEqual([["layout.hide", { id: "sidebar" }]]);
+  });
+
+  test("a width saved before nuoh kept one per layout still opens the sidebar", () => {
+    sidebarPx = 44;
+    store["sidebar.width"] = 300;
+    click(byKey(draw(), "sidebar-toggle"), makeCx());
+    expect(runs).toEqual([["layout.resize", { id: "sidebar", px: 300 }]]);
+  });
+});
+
+describe("the machines menu", () => {
+  const open = () => {
+    role = "machines";
+    const view = new Topbar();
+    view.init({ role: "machines" }, makeCx());
+    return view;
+  };
+
+  beforeEach(() => {
+    spaceList = [...spaceList, { id: "s2", name: "api", active: false, machine: "vps", branch: null, tabs: [] }];
+    herdr.machines = () => [{ name: null, layout: "ready" }, { name: "vps", layout: "ready" }, { name: "box", layout: "ready" }];
+  });
+
+  test("lists this computer with a check, then each machine, then Add and Manage", () => {
+    const root = open().render() as Node;
+    expect(texts(root)).toEqual(["This computer", "box", "vps", "Add machine…", "Manage machines…"]);
+    expect(svgs(byKey(root, "machine-local"))).toContain("mods/kit/icons/check.svg");
+  });
+
+  test("picking a machine shows its first space, or makes one there", () => {
+    const view = open();
+    click(byKey(view.render() as Node, "machine-vps"), makeCx());
+    expect(runs).toEqual([["space.select", { id: "s2" }]]);
+    runs = [];
+    click(byKey(view.render() as Node, "machine-box"), makeCx());
+    expect(runs).toEqual([["space.new", { machine: "box" }]]);
+  });
+
+  test("Add machine and Manage machines open Herdr's own screens", () => {
+    const view = open();
+    click(byKey(view.render() as Node, "machine-add"), makeCx());
+    click(byKey(view.render() as Node, "machine-manage"), makeCx());
+    expect(runs).toEqual([
+      ["mod.open", { name: "machine-add" }],
+      ["app.settings", { section: "machines" }],
+    ]);
   });
 });
