@@ -829,7 +829,7 @@ describe("places", () => {
     const menu = generate().mods["nuoh-menu"]?.["main.js"] ?? "";
     expect(menu).toContain('        ["New tab", "places-tab", {}],');
     expect(menu).toContain('        ["New space", "places-new", {}],');
-    expect(menu).toContain('        ["Change directory…", "places-space", { space: tg.id }],\n        ...(p.folder ?');
+    expect(menu).toContain('        ["Change directory…", "places-space", { space: tg.id }],\n        ...(p.cleanup ?');
     expect(menu).toContain('    if (it[1] === "places-tab") return run(`${PLACES.name}.tab`);\n    if (it[1] === "places-new") return run("mod.open", PLACES);\n');
     expect(menu).toContain('if (it[1] === "places-space") return openOverlay({ mod: "nuoh-places", kind: "popup", width: 560, height: 446, props: it[2] });');
     expect(menu).toContain('const PLACES = { name: "nuoh-places" };');

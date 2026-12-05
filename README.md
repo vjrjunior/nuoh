@@ -24,7 +24,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 
 - **The rail** ([recipe](mods/rail/RECIPE.md)) swaps the window between Search, the Workspace (Herdr's window), Workflows, Canvas, an extra's views and Settings, with a dot for the most urgent agent; a right-click on Settings restarts Herdr or checks for updates.
 - **The top bar** ([recipe](mods/topbar/RECIPE.md)) holds the window buttons, the sidebar's fold, the shown space and branch, the tabs, the panel buttons and the space's machine.
-- **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
+- **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, marks the merged and the local-only ones and cleans up the merged, in folders you name, color and pin.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, beside the **Files** ([recipe](mods/files/RECIPE.md)), Changes, Graph and **Ports** ([recipe](mods/ports/RECIPE.md)) panels; Files also walks its tree with the arrows, changes files (new, rename, duplicate, trash, drag into a folder) and finds text inside them, and Ports lists who listens on a TCP port with the pane that runs it.
 - **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click; its Source edits and saves the file.

@@ -18,6 +18,7 @@ export const app = {
 };
 
 export function reset() {
+  timers.length = 0;
   app.shared = {};
   app.runs = [];
   app.execs = [];
@@ -101,6 +102,8 @@ export function pathTo(node: Node, key: string): Node[] | null {
   return null;
 }
 
+export const timers: { ms: number; work: (cx: unknown) => void }[] = [];
+
 export function fire(path: Node[], kind: string) {
   let stopped = false;
   const context = {
@@ -108,6 +111,12 @@ export function fire(path: Node[], kind: string) {
       stopped = true;
     },
     notify() {},
+    timer: {
+      after(ms: number, work: (cx: unknown) => void) {
+        timers.push({ ms, work });
+      },
+      every() {},
+    },
   };
   for (const node of [...path].reverse()) {
     for (const handler of node.handlers[kind] ?? []) handler({}, context);

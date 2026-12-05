@@ -1522,7 +1522,7 @@ function laneLine(lane, t) {
     .when(Boolean(lane.why), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.unknown).child(`· ${lane.why}`)));
 }
 
-export function worktreeRow(id, { name, node = "closed", color, status = null, ground, above = false, last = false, lane = null, ahead = 0, behind = 0, hovered = false, blocks = false }, t) {
+export function worktreeRow(id, { name, node = "closed", color, status = null, ground, above = false, last = false, lane = null, mark = null, ahead = 0, behind = 0, hovered = false, blocks = false }, t) {
   const height = lane ? WORKTREE_ROW.lane : WORKTREE_ROW.plain;
   const active = node === "active";
   const faded = withAlpha(color, RAIL_FADED);
@@ -1536,6 +1536,7 @@ export function worktreeRow(id, { name, node = "closed", color, status = null, g
       .gap(8)
       .items_center()
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.lg).line_height("18px").when(active, (el) => el.font_medium()).text_color(nameColor).child(name))
+      .when(mark != null, (el) => el.child(div().id(`${id}-mark`).flex_none().when(mark.tooltip != null, (box) => box.tooltip(mark.tooltip)).child(chip(mark.label, { tone: mark.tone, size: "xs" }, t))))
       .when(ahead > 0 || behind > 0, (el) => el.child(counts({ ahead, behind }, t))),
     ...(lane ? [laneLine(lane, t)] : []),
   ];

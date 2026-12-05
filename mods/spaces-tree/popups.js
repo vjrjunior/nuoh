@@ -3,7 +3,8 @@ import { v_flex, h_flex, InputState } from "gpui-base";
 import { props, theme, shared, setShared, closeOverlay, openOverlay } from "herdr";
 import { createFolder, deleteFolder, fileUnit, folderOf, newFolderId, nextColor, pinFolder, readFolders, readPins, recolorFolder, renameFolder } from "./folders.js";
 import { PALETTE, paint } from "../../lib/space-colors.js";
-import { CONTROL, MENU_ITEM, TEXT, button, input, menuItem, swatch } from "../../kit/kit.js";
+import { CONTROL, MENU_ITEM, TEXT, button, confirmButton, input, menuItem, swatch } from "../../kit/kit.js";
+import { cleanupView, startCleanup } from "./cleanup.js";
 
 export const FOLDERS = "spaces.folders";
 export const PINS = "spaces.pinned";
@@ -33,6 +34,7 @@ export function startPopup(view, cx) {
   const p = props() ?? {};
   view.overlay = p.overlay ?? null;
   view.handle = cx.focus_handle();
+  if (view.role === "cleanup") return startCleanup(view, cx);
   if (view.role === "color") {
     view.handle.focus();
     cx.timer.after(300, () => view.handle.focus());
@@ -157,13 +159,26 @@ function folderView(view, t) {
     )
     .child(separator(t))
     .child(
-      menuItem(
+      confirmButton(
         "folder-delete",
         {
-          icon: "x",
           label: "Delete folder",
-          danger: true,
-          onClick: () => {
+          armedLabel: "Delete, keep its spaces",
+          icon: "x",
+          variant: "ghost",
+          size: "md",
+          full: true,
+          armed: view.armed ?? null,
+          onArm: (cx, token) => {
+            view.armed = token;
+            cx.notify();
+          },
+          onDisarm: (cx, token) => {
+            if (view.armed !== token) return;
+            view.armed = null;
+            cx.notify();
+          },
+          onConfirm: () => {
             saveState(state, deleteFolder(state, folder.id));
             closePopup(view);
           },
@@ -228,6 +243,7 @@ export function renderPopup(view) {
   if (view.role === "name") return nameView(view, t);
   if (view.role === "folder") return folderView(view, t);
   if (view.role === "color") return colorView(view, t);
+  if (view.role === "cleanup") return cleanupView(view, t);
   return moveView(view, t);
 }
 

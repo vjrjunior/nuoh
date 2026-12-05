@@ -927,6 +927,16 @@ describe("the sidebar's rows and the rail, at the design system's sizes", () => 
     expect(own(closed, "pl")).toEqual([[40]]);
   });
 
+  test("a worktree row's mark is a small chip in its tone between the name and the counts, with its tooltip", () => {
+    const row = worktreeRow("w", { name: "feat/a", node: "closed", color: "#8b7cf6", ahead: 2, mark: { label: "merged", tone: "done", tooltip: "Merged into origin/main" } }, t) as Node;
+    const mark = byKey(row, "w-mark");
+    expect(own(mark, "tooltip")).toEqual([["Merged into origin/main"]]);
+    expect([own(mark.kids[0], "h"), own(mark.kids[0], "text_color"), own(mark.kids[0], "bg")]).toEqual([[[16]], [["t.done"]], [["t.done1A"]]]);
+    expect(texts(row)).toEqual(["feat/a", "merged", "2"]);
+    expect(texts(worktreeRow("w", { name: "feat/a", node: "open", color: "#8b7cf6", blocks: true, mark: { label: "local", tone: "neutral" } }, t) as Node)).toEqual(["feat/a", "local"]);
+    expect(walk(worktreeRow("w", { name: "feat/a", color: "#8b7cf6" }, t) as Node).some((one) => one.key === "w-mark")).toBe(false);
+  });
+
   test("a folder band is 28 px with a fill only under the pointer, and folded with someone waiting shows the alert in its color", () => {
     const band = folderBand("f", { color: "#d9649a", name: "Clients", count: 2 }, t) as Node;
     expect([own(band, "h"), own(band, "bg"), own(band, "rounded")]).toEqual([[[FOLDER_BAND]], [], [[8]]]);

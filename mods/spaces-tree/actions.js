@@ -3,6 +3,7 @@ import { MOVE_DRAG, MOVE_REQUEST } from "../../lib/move-keys.js";
 import { accepts, DRAG_GRACE, dropTarget } from "./tree.js";
 import { canMoveFolder, fileUnit, folderOf, moveFolder, toggleFolder, togglePin } from "./folders.js";
 import { FOLDER_MENU, movePopupHeight, readPinned, readState, saveState } from "./popups.js";
+import { cleanupHeight, MENU_ROW } from "./merged.js";
 
 
 export const withActions = (Base) =>
@@ -85,7 +86,18 @@ export const withActions = (Base) =>
       const height = movePopupHeight(state.folders.length, folderOf(state, entry.key) != null);
       const folder = { unit: entry.key, name, height, pinned: pins.includes(entry.key), pins: togglePin(pins, entry.key) };
       const color = { space: space.id, color: (shared("space.colors") ?? {})[space.id] ?? null };
-      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 292, props: { tab: "space", target: { id: space.id }, folder, color } });
+      const cleanup = this.cleanupProps(entry, name);
+      openOverlay({ mod: "menu", kind: "popup", width: 200, height: 292 + (cleanup ? MENU_ROW : 0), props: { tab: "space", target: { id: space.id }, folder, color, ...(cleanup ? { cleanup } : {}) } });
+    }
+
+    cleanupProps(entry, name) {
+      if (entry.kind !== "repo") return null;
+      const repo = this.repos[entry.key];
+      const rows = entry.kids
+        .filter((row) => row.branch && this.markOf(entry.key, row) === "merged")
+        .map((row) => ({ path: row.path, branch: row.branch, sha: repo?.refs?.[row.branch]?.sha ?? null }));
+      if (!rows.length) return null;
+      return { common: entry.key, name, base: repo?.base?.name ?? null, height: cleanupHeight(rows.length), rows };
     }
 
     folderMenu(folder) {

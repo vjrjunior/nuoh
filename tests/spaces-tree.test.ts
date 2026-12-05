@@ -57,20 +57,40 @@ const repos = { [common]: appRepo };
 const look = (top: string) => ({ top, common });
 
 describe("parseRefs", () => {
-  const refs = parseRefs(["main\t\t30", "one\t[ahead 3]\t20", "two\t[behind 1]\t10", "three\t[ahead 2, behind 4]\t5", "old\t[gone]\t1"].join("\n"));
+  const parsed = parseRefs(
+    [
+      "refs/heads/main\t\t30\taaa\trefs/remotes/origin/main\t",
+      "refs/heads/one\t[ahead 3]\t20\tbbb\trefs/remotes/origin/one\t",
+      "refs/heads/two\t[behind 1]\t10\tccc\trefs/remotes/origin/two\t",
+      "refs/heads/three\t[ahead 2, behind 4]\t5\tddd\trefs/remotes/origin/three\t",
+      "refs/heads/old\t[gone]\t1\teee\trefs/remotes/origin/old\t",
+      "refs/heads/solo\t\t2\tfff\t\t",
+      "refs/remotes/origin/HEAD\t\t30\taaa\t\trefs/remotes/origin/main",
+      "refs/remotes/origin/main\t\t30\taaa\t\t",
+      "refs/tags/v1\t\t30\taaa\t\t",
+    ].join("\n"),
+  );
+  const refs = parsed.heads;
 
-  test("reads ahead, behind and the commit date", () => {
-    expect(refs.three).toEqual({ ahead: 2, behind: 4, at: 5 });
+  test("reads ahead, behind, the commit date, the tip and the upstream", () => {
+    expect(refs.three).toEqual({ ahead: 2, behind: 4, at: 5, sha: "ddd", upstream: "refs/remotes/origin/three", gone: false });
   });
 
-  test("a branch with no upstream or a gone one counts zero", () => {
-    expect(refs.main).toEqual({ ahead: 0, behind: 0, at: 30 });
-    expect(refs.old).toEqual({ ahead: 0, behind: 0, at: 1 });
+  test("a branch with no upstream or a gone one counts zero, and a gone one says so", () => {
+    expect(refs.main).toMatchObject({ ahead: 0, behind: 0, at: 30 });
+    expect(refs.old).toMatchObject({ ahead: 0, behind: 0, at: 1, gone: true });
+    expect(refs.solo).toMatchObject({ upstream: "", gone: false });
   });
 
   test("reads one side alone", () => {
     expect(refs.one?.ahead).toBe(3);
     expect(refs.two?.behind).toBe(1);
+  });
+
+  test("keeps remote branches apart from local ones, and a remote's HEAD as where it points", () => {
+    expect(Object.keys(refs)).toEqual(["main", "one", "two", "three", "old", "solo"]);
+    expect(parsed.remotes).toEqual({ "refs/remotes/origin/main": "aaa" });
+    expect(parsed.symrefs).toEqual({ "refs/remotes/origin/HEAD": "refs/remotes/origin/main" });
   });
 });
 

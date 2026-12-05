@@ -1,9 +1,11 @@
 import { View } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, exec, theme, shared, setShared, watchFolder, window, nextCommand, layout, props, machines } from "herdr";
+import { spaces, panes, run, theme, shared, setShared, watchFolder, window, nextCommand, layout, props, machines } from "herdr";
 import { PLACES_KEY, parseWorktrees, placeOf as place, readPlaces } from "../../lib/checkouts.js";
 import { isNarrow } from "../../lib/layout-tree.js";
-import { assignColors, buildTree, canOpen, duePlaces, liveFolds, parseRefs, readLook, repoName } from "./tree.js";
+import { assignColors, buildTree, canOpen, duePlaces, liveFolds, parseRefs, readLook, REFS_FORMAT, repoName } from "./tree.js";
+import { baseOf, dueMarks, judge, markFor, remotesKey } from "./merged.js";
+import { git } from "./git.js";
 import { activeChild, arrange, entryOfSpace, revealFor } from "./folders.js";
 import { openNameDialog, readPinned, readState, renderPopup, saveState, startPopup } from "./popups.js";
 import { MOVE_DRAG } from "../../lib/move-keys.js";
@@ -15,8 +17,6 @@ import { CONTROL, ICON_SIZE, cardHeader, iconButton } from "../../kit/kit.js";
 
 const WAIT = 1500;
 const PLACES = { name: "places" };
-
-const git = (args, cwd) => exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args], { cwd });
 
 export default class SpacesTree extends withMachines(withRail(withRows(withActions(View)))) {
   init(given, cx) {
@@ -32,6 +32,8 @@ export default class SpacesTree extends withMachines(withRail(withRows(withActio
     this.pending = new Set();
     this.refreshing = false;
     this.watching = new Map();
+    this.marks = {};
+    this.judging = new Map();
     this.lastPlaces = {};
     this.lastBusy = {};
     this.shown = new Set(spaces().map((space) => space.id));
@@ -199,12 +201,44 @@ export default class SpacesTree extends withMachines(withRail(withRows(withActio
     try {
       const [list, refs] = await Promise.all([
         git(["worktree", "list", "--porcelain"], common),
-        git(["for-each-ref", "--format=%(refname:short)%09%(upstream:track)%09%(committerdate:unix)", "refs/heads"], common),
+        git(["for-each-ref", `--format=${REFS_FORMAT}`, "refs/heads", "refs/remotes"], common),
       ]);
       if (list.code !== 0) return;
-      this.repos[common] = { common, name: repoName(common), checkouts: parseWorktrees(list.stdout), refs: refs.code === 0 ? parseRefs(refs.stdout) : {} };
+      const parsed = refs.code === 0 ? parseRefs(refs.stdout) : {};
+      const remotes = remotesKey(parsed);
+      this.repos[common] = { common, name: repoName(common), checkouts: parseWorktrees(list.stdout), refs: parsed.heads ?? {}, base: baseOf(parsed), remotes, hasRemotes: remotes !== "" };
       this.watch(common, cx);
+      this.judgeRepo(common, cx);
     } catch {}
+  }
+
+  judgeRepo(common, cx) {
+    if (this.judging.has(common)) {
+      this.judging.set(common, true);
+      return;
+    }
+    this.judging.set(common, false);
+    cx.spawn(async (cx) => {
+      try {
+        do {
+          this.judging.set(common, false);
+          const repo = this.repos[common];
+          const due = dueMarks(repo, this.marks[common]);
+          for (const one of due) {
+            const mark = await judge(one.head, repo.base, repo.hasRemotes, (args) => git(args, common));
+            this.marks[common] = { ...this.marks[common], [one.branch]: { key: one.key, sha: one.head.sha, mark } };
+          }
+          if (due.length) cx.notify();
+        } while (this.judging.get(common));
+      } catch {
+      } finally {
+        this.judging.delete(common);
+      }
+    });
+  }
+
+  markOf(common, row) {
+    return row?.path ? markFor(this.repos[common], this.marks[common], row.branch) : null;
   }
 
   watch(common, cx) {

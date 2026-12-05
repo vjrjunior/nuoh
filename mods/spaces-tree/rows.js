@@ -5,6 +5,7 @@ import { LETTER, paint, spaceColor } from "../../lib/space-colors.js";
 import { branchLabel, foldedTail, holdsActive, isFolded } from "./tree.js";
 import { folderOf, folderOrder, folderTail } from "./folders.js";
 import { readState } from "./popups.js";
+import { markLook } from "./merged.js";
 import { folderBand, iconButton, spaceRow, withAlpha, worktreeRow } from "../../kit/kit.js";
 
 const CARD = 4;
@@ -86,6 +87,10 @@ export const withRows = (Base) =>
 
     iconButton(id, name, tooltip, action, t) {
       return iconButton(id, { icon: name, tooltip, color: t.dim, size: "xs", stop: true, onPress: () => this.endDrag(), onClick: action }, t);
+    }
+
+    rowMark(entry, row) {
+      return markLook(this.markOf(entry.key, row), this.repos[entry.key]?.base);
     }
 
     lane(row, t) {
@@ -188,6 +193,7 @@ export const withRows = (Base) =>
           above,
           last,
           lane: this.lane(row, t),
+          mark: this.rowMark(entry, row),
           ahead: row.ahead ?? 0,
           behind: row.behind ?? 0,
           hovered: !selected && this.kidHover === row.key,
@@ -228,6 +234,7 @@ export const withRows = (Base) =>
           node: selected ? "active" : row.open ? "open" : "closed",
           status: row.status,
           lane: this.lane(row, t),
+          mark: this.rowMark(entry, row),
           ahead: row.ahead ?? 0,
           behind: row.behind ?? 0,
           hovered: !selected && this.kidHover === row.key,

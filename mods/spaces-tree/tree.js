@@ -16,18 +16,30 @@ export function repoName(common) {
   return nameOf(folder).replace(/\.git$/, "");
 }
 
+export const REFS_FORMAT = "%(refname)%09%(upstream:track)%09%(committerdate:unix)%09%(objectname)%09%(upstream)%09%(symref)";
+
 export function parseRefs(text) {
-  const out = {};
+  const heads = {};
+  const remotes = {};
+  const symrefs = {};
   for (const line of text.split("\n")) {
-    const [name, track = "", at = "0"] = line.split("\t");
-    if (!name) continue;
-    out[name] = {
+    const [ref, track = "", at = "0", sha = "", upstream = "", symref = ""] = line.split("\t");
+    if (ref?.startsWith("refs/remotes/")) {
+      if (symref) symrefs[ref] = symref;
+      else if (sha) remotes[ref] = sha;
+      continue;
+    }
+    if (!ref?.startsWith("refs/heads/")) continue;
+    heads[ref.slice(11)] = {
       ahead: Number(/ahead (\d+)/.exec(track)?.[1] ?? 0),
       behind: Number(/behind (\d+)/.exec(track)?.[1] ?? 0),
       at: Number(at) || 0,
+      sha,
+      upstream,
+      gone: track === "[gone]",
     };
   }
-  return out;
+  return { heads, remotes, symrefs };
 }
 
 export function readLook(result) {

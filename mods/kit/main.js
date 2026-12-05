@@ -400,9 +400,9 @@ export default class Kit extends View {
           .child(folderBand("kit-folder-band", { color: t.ansi5, name: "Clients", count: 2 }, t))
           .child(folderBand("kit-folder-band-alert", { color: t.ansi5, name: "Clients", alert: { text: "1 needs you", color: t.blocked }, folded: true }, t))
           .child(spaceRow("kit-space-row", { avatar: { name: "app", fill: tree, letter: t.accent_foreground }, name: "app", behind: 10, status: "working", chevron: iconButton("kit-space-row-fold", { icon: "chevron-down", size: "xs", color: t.dim, onClick: noop }, t), rail: tree }, t))
-          .child(worktreeRow("kit-worktree-open", { name: "feat/open", node: "open", color: tree, above: true }, t))
+          .child(worktreeRow("kit-worktree-open", { name: "feat/open", node: "open", color: tree, above: true, mark: { label: "local", tone: "neutral", tooltip: "Not pushed anywhere: only on this computer" } }, t))
           .child(worktreeRow("kit-worktree-active", { name: "feat/active", node: "active", color: tree, status: "working", lane: { text: "Task", why: "next: review" } }, t))
-          .child(worktreeRow("kit-worktree-closed", { name: "feat/closed", node: "closed", color: tree, last: true }, t)),
+          .child(worktreeRow("kit-worktree-closed", { name: "feat/closed", node: "closed", color: tree, last: true, mark: { label: "merged", tone: "done", tooltip: "Merged into origin/main" } }, t)),
       )
       .child(
         v_flex()

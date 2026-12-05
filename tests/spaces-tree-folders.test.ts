@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { herdr, type Node, texts, walk } from "./app-mocks";
-import { reset, SpacesTree, app, click, common, cx, fire, onMain, pathTo, setup, space, style } from "./spaces-tree-harness";
+import { reset, SpacesTree, app, click, common, cx, fire, onMain, pathTo, setup, space, style, timers } from "./spaces-tree-harness";
 
 beforeEach(reset);
 
@@ -578,7 +578,40 @@ describe("folder popups", () => {
     press(view, "folder-rename");
     expect(app.overlays.at(-1)).toMatchObject({ mod: "spaces-tree", kind: "dialog", props: { role: "name", folder: "f1" } });
     press(view, "folder-delete");
+    expect(saved().folders).toHaveLength(1);
+    press(view, "folder-delete");
     expect(saved()).toEqual({ folders: [], members: {} });
+  });
+
+  test("Delete folder asks twice: the first click says what it does, the second deletes", () => {
+    const view = open("folder", { folder: "f1" });
+    const button = () => pathTo(view.render(), "folder-delete")?.at(-1) as Node;
+    expect(texts(button())).toEqual(["Delete folder"]);
+    press(view, "folder-delete");
+    expect(saved().folders).toHaveLength(1);
+    expect(app.closed).toEqual([]);
+    expect(texts(button())).toEqual(["Delete, keep its spaces"]);
+    expect(timers.map(({ ms }) => ms)).toEqual([4000]);
+    press(view, "folder-delete");
+    expect(saved()).toEqual({ folders: [], members: {} });
+    expect(app.closed).toEqual(["o1"]);
+  });
+
+  test("Delete folder disarms when its time runs out or a press lands elsewhere", () => {
+    const view = open("folder", { folder: "f1" });
+    const button = () => pathTo(view.render(), "folder-delete")?.at(-1) as Node;
+    press(view, "folder-delete");
+    timers[0]?.work({ notify() {} });
+    expect(texts(button())).toEqual(["Delete folder"]);
+    press(view, "folder-delete");
+    button().handlers.down_out?.[0]?.({}, { notify() {} });
+    expect(texts(button())).toEqual(["Delete folder"]);
+    timers[0]?.work({ notify() {} });
+    press(view, "folder-delete");
+    timers[0]?.work({ notify() {} });
+    expect(texts(button())).toEqual(["Delete, keep its spaces"]);
+    press(view, "folder-delete");
+    expect(saved().folders).toEqual([]);
   });
 
   test("the folder popup pins the folder and unpins it", () => {

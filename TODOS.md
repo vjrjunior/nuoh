@@ -14,20 +14,6 @@
 **Priority:** P3
 **Depends on:** A second machine in `hc machine ls`
 
-## Spaces
-
-### Mark merged and local-only worktrees, and clean up the merged ones
-
-**What:** In the Spaces tree, mark the worktrees already merged, squash merges included (`git merge-tree` against the default branch), and the local-only ones (no upstream, with commits of their own). A `Clean up merged` entry in a repository's menu removes only what loses nothing, confirmed by a second click.
-
-**Why:** Worktrees pile up and are removed one at a time, with nothing saying which are safe to drop.
-
-**Context:** `mods/spaces-tree/tree.js` already reads ahead and behind from `git for-each-ref`. Removing a worktree that another space still shows deletes the folder under both, so look for other spaces on the checkout first. The second-click button goes in the kit, since `Delete folder` would use it too. Runs `git merge-tree`, `git rev-list` and `git worktree remove`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## nuoh frame
 
 ### Inset nuoh's terminal well
