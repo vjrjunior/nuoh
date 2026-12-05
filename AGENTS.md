@@ -53,7 +53,7 @@ No file in the repo names or credits another repository, not even as the source 
 - For a mod or a recipe, `bun run apply-layout` passes (it runs `herdr-app check` on every changed mod and installs nothing if one fails) and `herdr-app status` shows no errors. Then a `herdr-app shot` shows the change in `nuoh`.
 - A change people can see updates the recipe that owns its detail, the mod's `RECIPE.md` or `RECIPE.md` for the layout, in the order Herdr's guide gives, and gets at most one line in `README.md`.
 - A check only a person in the window can make (a drag, a toast, a key) goes in one test panel run for the change, written in Brazilian Portuguese; [`tests/AGENTS.md`](tests/AGENTS.md) has the format. Never post steps in the chat and wait.
-- Work left for later goes in `TODOS.md`, in its What, Why, Context, Effort, Priority and Depends on shape.
+- `TODOS.md` holds only work that waits on something outside the repo (a Herdr release, a decision of the user's), in its What, Why, Context, Effort, Priority and Depends on shape. Anything else a change needs is built in it or dropped.
 
 What belongs to one person (their editor, a mod for their own workflow) stays out of this repo: it goes in the local config and its extras, whose contract is in [`recipes/AGENTS.md`](recipes/AGENTS.md).
 

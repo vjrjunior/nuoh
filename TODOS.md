@@ -26,31 +26,7 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Draw Mermaid diagrams in the Markdown viewer
-
-**What:** Draw ` ```mermaid ` blocks as diagrams in `mods/markdown/` instead of showing their source.
-
-**Why:** Plans and specs use Mermaid for flows, and the pane shows them as code.
-
-**Context:** `TextView.markdown` shows a ` ```mermaid ` block as code. Drawing it needs a renderer in the mod that turns the diagram into an SVG under `data/<copy>/`, the only place `image()` loads from, cached by the block's text.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Canvas
-
-### Draw by hand on a canvas
-
-**What:** A Pen tool (`P`) in `mods/canvas/` that draws a free stroke, kept so other editors still open the board.
-
-**Why:** A quick circle or underline is the one mark the Canvas view can't make; Workflows' notes have ink.
-
-**Context:** JSON Canvas 1.0 has no paths, and a node type of our own would break the file in other editors. Options: a stroke saved as an SVG file beside the board and shown as a file node, or a `styleAttributes`-like key on a bare text node that other editors ignore. `lib/canvas/geometry.js` has no `simplify` yet; Workflows keeps its own in `mods/workflows/canvas.js`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
 
 ### Export a canvas as a picture, and paste an image onto it
 
@@ -205,29 +181,3 @@
 **Effort:** S
 **Priority:** P3
 **Depends on:** A pane frame field in Herdr that insets the terminal
-
-## Publish
-
-### Publish comeback on herdr.dev
-
-**What:** Publish `mods/comeback/` as a community mod: a public repo or folder in Herdr's format with `mods/comeback/`, its `RECIPE.md` and a `preview.png`, and the `herdr-mod` topic.
-
-**Why:** Comeback stands on its own, with no hooks, on macOS and Linux, so it is useful outside nuoh.
-
-**Context:** `RECIPE.md` is written. The mod imports `lib/claude.js` and `lib/paths.js`, so the package needs them copied in and the imports changed to `./`, as `apply-layout` does. Missing: the package folder; `mods/comeback/preview.png` is drawn on the sketch's Previews page. The install step asks people to add a floating block to a cloned layout.
-
-**Effort:** S
-**Priority:** P3
-**Depends on:** Nothing
-
-### Publish on herdr.dev
-
-**What:** Add a command that writes one build into a package folder in Herdr's format, and publish it with the `herdr-layout` topic.
-
-**Why:** The repo follows the community's conventions, but its mods are generated on the machine, so it can't be installed with `cp`.
-
-**Context:** `INSTALL.md` already lets an agent install the repo from a prompt, by cloning it and running `apply-layout`; a package would add herdr.dev's listing and a `cp` install. The build must drop the local `repo` and `bun` props of `nuoh-sync`, and leave out anything that comes from the local config. Herdr's code is Apache-2.0, so a package with copies of it needs a `NOTICE`. `preview.png` needs a window with no private data, such as an isolated demo home.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing

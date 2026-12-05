@@ -20,7 +20,7 @@ The loop: **frame → prior art → plan → worktree and move → build → Don
 
 ## 3. Plan
 
-Name the branch (`feat/`, `fix/`, `chore/`, `docs/` or `refactor/` plus a topic) and write `$MAIN/docs/plans/<YYYY-MM-DD>-<topic>.md`: **Goal** (what the person sees and does), **Prior art** (the searches run, each candidate with its link, verdict and what we take; "nothing fits" counts), **Herdr's guide** (the sections the change relies on), **In nuoh** (how it looks there), **Decisions** (what you chose without asking, so the user can overturn it), **Changes** (the files, in the order they'll be touched), **Done → proof** (each behavior and its proof: a `tests/` case, a shot or a test-panel step), **Out of scope** and what goes to `TODOS.md`.
+Name the branch (`feat/`, `fix/`, `chore/`, `docs/` or `refactor/` plus a topic) and write `$MAIN/docs/plans/<YYYY-MM-DD>-<topic>.md`: **Goal** (what the person sees and does), **Prior art** (the searches run, each candidate with its link, verdict and what we take; "nothing fits" counts), **Herdr's guide** (the sections the change relies on), **In nuoh** (how it looks there), **Decisions** (what you chose without asking, so the user can overturn it), **Changes** (the files, in the order they'll be touched), **Done → proof** (each behavior and its proof: a `tests/` case, a shot or a test-panel step), **Out of scope** (what won't be built, each with its reason), and for `TODOS.md` only what waits on something outside the repo.
 
 ## 4. Worktree and move, in the approval turn
 
