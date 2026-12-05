@@ -16,6 +16,7 @@ const BLOCK_SHOWN = `const blockShown = (node, id) => {
 };
 `;
 const CHANGES_BUTTON = '.when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))';
+export const GRAPH_BUTTON = '.child(panelButton("graph", "Graph", "git-graph"))';
 
 export const gitGraphPanel: Recipe = {
   name: "git-graph-panel",
@@ -32,7 +33,7 @@ export const gitGraphPanel: Recipe = {
       'const enabled = shared("workspace.panels") ?? ["files", "changes"];',
       'const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "graph"];',
     );
-    exact(tabs, CHANGES_BUTTON, `${CHANGES_BUTTON}\n      .child(panelButton("graph", "Graph", "${icons}graph.svg"))`);
+    exact(tabs, CHANGES_BUTTON, `${CHANGES_BUTTON}\n      ${GRAPH_BUTTON}`);
     const panel = findNode(layout, "panel-body");
     (panel.children as LayoutNode[]).push({ id: BLOCK, type: "block", content: { mod: GIT_GRAPH.name } });
   },

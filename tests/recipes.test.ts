@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findNode } from "../lib/layout-tree.js";
 import { addView, addWorker, railViews } from "../recipes/rail";
-import type { LayoutNode, Recipe } from "../recipes/recipe";
+import { type Copy, exact, kitImport, type LayoutNode, type Recipe } from "../recipes/recipe";
 import { type Generated, generate as generateLayout } from "../scripts/generate-layout";
 import { editFile, modsIn, removeTempDirs, repo, tempDir } from "./helpers";
 import { makeHerdrHome } from "./herdr-home";
@@ -120,10 +120,11 @@ describe("palette", () => {
 });
 
 describe("git-graph-panel", () => {
-  test("shows a Graph button", () => {
+  test("shows a Graph button with the kit's git-graph icon, which the kit carries", () => {
     const tabs = "nuoh-tabs";
     const generated = generate();
-    expect(generated.mods[tabs]?.["main.js"]).toContain('panelButton("graph", "Graph", "mods/nuoh-git-graph/icons/graph.svg")');
+    expect(generated.mods[tabs]?.["main.js"]).toContain('panelButton("graph", "Graph", "git-graph")');
+    expect(generated.mods["nuoh-kit"]?.["icons/git-graph.svg"]).toContain("<svg");
     expect(generated.mods[tabs]?.["main.js"]).toContain('[...(shared("workspace.panels") ?? ["files", "changes"]), "graph"]');
   });
 
@@ -147,7 +148,7 @@ describe("git-graph-panel", () => {
 
   test("the Graph button comes right after Changes", () => {
     expect(generate().mods["nuoh-tabs"]?.["main.js"]).toContain(
-      'panelButton("changes", "Changes", "mods/changes/changes.svg")))\n      .child(panelButton("graph"',
+      'panelButton("changes", "Changes", "git-compare")))\n      .child(panelButton("graph"',
     );
   });
 
@@ -171,7 +172,7 @@ describe("ports", () => {
 
   test("its button comes right after Graph, with the kit's listening icon, and the tab bar remembers it per space", () => {
     const tabs = nuohTabs();
-    expect(tabs).toContain('panelButton("graph", "Graph", "mods/nuoh-git-graph/icons/graph.svg"))\n      .child(panelButton("ports", "Ports", "mods/nuoh-kit/icons/radio.svg"))');
+    expect(tabs).toContain('panelButton("graph", "Graph", "git-graph"))\n      .child(panelButton("ports", "Ports", "radio"))');
     expect(tabs).toContain('want = [...enabled, "ports"].includes(stored) ? stored : null;');
     expect(tabs.indexOf('panelButton("ports"')).toBeLessThan(tabs.indexOf(")\n      .when(w?.buttons,"));
   });
@@ -510,14 +511,21 @@ describe("nuoh", () => {
     expect(tabs).not.toContain("t.chrome");
   });
 
-  test("panel buttons name themselves in a tooltip, and beside the icon as Panel names says", () => {
+  test("panel buttons are the kit's segment, with the design system's icons, named in a tooltip and beside the icon as Panel names says", () => {
+    const generated = generate();
     const tabs = nuohTabs();
-    expect(tabs).toContain("h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
+    expect(tabs).toContain('import { View } from "gpui-kit";\nimport { segment } from "./kit.js";\n');
+    expect(generated.mods["nuoh-tabs"]?.["kit.js"]).toContain('{ name: "nuoh-kit" }');
+    expect(tabs).toContain("      return segment(`panel-${id}`, { icon, label: showPanelNames ? label : null, selected: Boolean(on), tooltip: label, onClick: () => {\n");
+    expect(tabs).toContain('          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }\n        } }, t);\n    };');
+    expect(tabs).not.toContain("h_flex().id(`panel-${id}`)");
+    expect(tabs).not.toContain("svg(icon)");
+    expect(tabs).toContain('panelButton("files", "Files", "file-text")');
+    expect(tabs).toContain('panelButton("changes", "Changes", "git-compare")');
+    for (const name of ["file-text", "git-compare", "git-graph", "radio"]) expect(generated.mods["nuoh-kit"]?.[`icons/${name}.svg`]).toContain("<svg");
     expect(tabs).toContain('settings, setShared, layoutOptions } from "herdr";');
     expect(tabs).toContain('    const panelNames = layoutOptions()?.panel_names, showPanelNames = panelNames === "always" || (panelNames === "room" && this.roomy === true);\n    const item = (c, i) => {');
-    expect(tabs).toContain(".child(svg(icon).size(14)).when(showPanelNames, el => el.child(label));");
     expect(tabs).toContain('.id("tab-bar").on_size_change((size, cx) => { const roomy = size.width / (settings().zoom || 1) >= 900;');
-    expect(tabs).toContain(".when(on, el => el.bg(t.selected))");
   });
 
   test("a zoomed tab shows the unzoom mark in accent, and + and × say what they do", () => {
@@ -536,19 +544,34 @@ describe("nuoh", () => {
     expect(tabs).not.toContain('"−"');
   });
 
-  test("an extra's button filled like a panel button loses the chrome fill too", () => {
-    const toggle = {
+  test("an extra's button drawn with the kit shares the panel buttons' import of it", () => {
+    const toggle: Recipe = {
       name: "toggle",
-      mods: [{ name: "tabs", from: "mods" as const }],
-      apply({ copies }: { copies: Record<string, { files: Record<string, string> }> }) {
-        const tabs = copies.tabs as { files: Record<string, string> };
-        tabs.files["main.js"] = (tabs.files["main.js"] ?? "").replace(".child(div().size(6).rounded(3))", '.child(h_flex().id("toggle").bg(on ? t.selected : t.chrome))');
+      mods: [{ name: "tabs", from: "mods" }],
+      apply({ copies }) {
+        kitImport(copies.tabs as Copy, ["statusDot", "segment"]);
       },
     };
     const home = tempDir();
     makeHerdrHome(home);
     const tabs = generateIn(home, [toggle]).mods["nuoh-tabs"]?.["main.js"] ?? "";
-    expect(tabs).toContain('.child(h_flex().id("toggle").when(on, el => el.bg(t.selected)))');
+    expect(tabs).toContain('import { View } from "gpui-kit";\nimport { statusDot, segment } from "./kit.js";\n');
+    expect(tabs.split('"./kit.js"').length - 1).toBe(1);
+  });
+
+  test("a Files or Changes button whose icon changed fails the frame recipe", () => {
+    for (const icon of ['"mods/files/file.svg"', '"mods/changes/changes.svg"']) {
+      const moved: Recipe = {
+        name: "moved",
+        mods: [{ name: "tabs", from: "mods" }],
+        apply({ copies }) {
+          exact(copies.tabs as Copy, icon, '"mods/files/other.svg"');
+        },
+      };
+      const home = tempDir();
+      makeHerdrHome(home);
+      expect(() => generateIn(home, [moved])).toThrow(`recipe nuoh-frame: tabs: expected 1 of ${JSON.stringify(icon)}, found 0`);
+    }
   });
 
   test("the rail opens nuoh's own palette, and the top bar Herdr's Add machine", () => {
@@ -584,9 +607,10 @@ describe("nuoh", () => {
       ".pl(lightsPadding).gap(3).items_center().bg(t.chrome)",
       ".h(29).px(10).gap(7)",
       ".border_color(c.active ? t.border : t.chrome)",
-      ".h(26).px(8).gap(5).flex_none().items_center().rounded(6)",
+      'import { View } from "gpui-kit";',
+      "h_flex().id(`panel-${id}`)",
+      "\n        .on_click(() => {",
       ".child(svg(icon).size(14)).child(label)",
-      ".bg(on ? t.selected : t.chrome)",
       "export default class Tabs extends View {",
       "    const item = (c, i) => {",
       "\n        .hover(s => s.bg(t.hover))",

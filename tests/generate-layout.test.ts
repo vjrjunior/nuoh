@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Copy, exact, pattern, type Recipe, RecipeError } from "../recipes/recipe";
+import { type Copy, exact, kitImport, pattern, type Recipe, RecipeError, span } from "../recipes/recipe";
 import { generateWith } from "../scripts/generate-layout";
 import { modsIn, removeTempDirs, repo as realRepo, tempDir } from "./helpers";
 import { makeHerdrHome } from "./herdr-home";
@@ -248,6 +248,69 @@ describe("exact and pattern", () => {
 
   test("pattern without a minimum accepts no matches", () => {
     expect(pattern([sample()], /missing/g, "x")).toBe(0);
+  });
+});
+
+describe("kitImport", () => {
+  const herdrTabs = (): Copy => ({ name: "tabs", files: { "main.js": 'import { View, div } from "gpui-kit";\nimport { h_flex } from "gpui-base";\nconst a = 1;\n' }, meta: {} });
+
+  test("puts the kit's import right after the copy's gpui-kit import", () => {
+    const copy = herdrTabs();
+    kitImport(copy, ["segment"]);
+    expect(copy.files["main.js"]).toBe('import { View, div } from "gpui-kit";\nimport { segment } from "../../kit/kit.js";\nimport { h_flex } from "gpui-base";\nconst a = 1;\n');
+  });
+
+  test("merges new names into the import a recipe before it wrote, so no name comes twice", () => {
+    const copy = herdrTabs();
+    kitImport(copy, ["segment", "statusDot"]);
+    kitImport(copy, ["segment"]);
+    kitImport(copy, ["icon", "statusDot", "icon"]);
+    const text = copy.files["main.js"] ?? "";
+    expect(text).toContain('import { View, div } from "gpui-kit";\nimport { segment, statusDot, icon } from "../../kit/kit.js";\nimport { h_flex }');
+    expect(text.split("kit/kit.js").length - 1).toBe(1);
+  });
+
+  test("reads a kit import written over several lines", () => {
+    const copy: Copy = { name: "tabs", files: { "main.js": 'import { View } from "gpui-kit";\nimport {\n  segment,\n  icon,\n} from "../../kit/kit.js";\n' }, meta: {} };
+    kitImport(copy, ["icon", "chip"]);
+    expect(copy.files["main.js"]).toBe('import { View } from "gpui-kit";\nimport { segment, icon, chip } from "../../kit/kit.js";\n');
+  });
+
+  test("patches the file it is given, main.js by default", () => {
+    const copy: Copy = { name: "menu", files: { "main.js": "const a = 1;\n", "list.js": 'import { div } from "gpui-kit";\n' }, meta: {} };
+    kitImport(copy, ["menuItem"], "list.js");
+    expect(copy.files["list.js"]).toBe('import { div } from "gpui-kit";\nimport { menuItem } from "../../kit/kit.js";\n');
+    expect(copy.files["main.js"]).toBe("const a = 1;\n");
+  });
+
+  test("a copy without one gpui-kit import, or with two kit imports, fails the recipe", () => {
+    const none: Copy = { name: "tabs", files: { "main.js": 'import { View } from "gpui";\n' }, meta: {} };
+    expect(() => kitImport(none, ["segment"])).toThrow(new RecipeError('tabs/main.js: expected 1 import from "gpui-kit", found 0'));
+    const two: Copy = { name: "tabs", files: { "main.js": 'import { View } from "gpui-kit";\nimport { div } from "gpui-kit";\n' }, meta: {} };
+    expect(() => kitImport(two, ["segment"])).toThrow(RecipeError);
+    const kits: Copy = { name: "tabs", files: { "main.js": 'import { a } from "../../kit/kit.js";\nimport { b } from "../../kit/kit.js";\n' }, meta: {} };
+    expect(() => kitImport(kits, ["segment"])).toThrow("expected at most 1 import from the kit, found 2");
+    expect(() => kitImport(herdrTabs(), ["segment"], "other.js")).toThrow("tabs: no other.js");
+  });
+});
+
+describe("span", () => {
+  test("replaces from the first anchor through the first end after it", () => {
+    const copy: Copy = { name: "sample", files: { "main.js": "a.on_click(); start .x().on_click(go).y()" }, meta: {} };
+    span(copy, "start", ".on_click(", "new(");
+    expect(copy.files["main.js"]).toBe("a.on_click(); new(go).y()");
+  });
+
+  test("keeps dollar signs in the replacement", () => {
+    const copy: Copy = { name: "sample", files: { "main.js": "start middle end" }, meta: {} };
+    span(copy, "start", "end", "$&");
+    expect(copy.files["main.js"]).toBe("$&");
+  });
+
+  test("fails unless the start is there once and the end follows it", () => {
+    expect(() => span({ name: "sample", files: { "main.js": "start start end" }, meta: {} }, "start", "end", "x")).toThrow('sample: expected 1 of "start", found 2');
+    expect(() => span(sample(), "missing", "beta", "x")).toThrow(RecipeError);
+    expect(() => span({ name: "sample", files: { "main.js": "end start" }, meta: {} }, "start", "end", "x")).toThrow('sample: expected "end" after "start"');
   });
 });
 

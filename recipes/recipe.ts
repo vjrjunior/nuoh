@@ -37,10 +37,43 @@ function search(node: LayoutNode, id: string): LayoutNode | null {
   return null;
 }
 
+const count = (copy: Copy, text: string): number => Object.values(copy.files).reduce((total, file) => total + file.split(text).length - 1, 0);
+
 export function exact(copy: Copy, from: string, to: string, expected = 1): void {
-  const found = Object.values(copy.files).reduce((total, text) => total + text.split(from).length - 1, 0);
+  const found = count(copy, from);
   if (found !== expected) throw new RecipeError(`${copy.name}: expected ${expected} of ${JSON.stringify(from)}, found ${found}`);
   for (const [name, text] of Object.entries(copy.files)) copy.files[name] = text.replaceAll(from, () => to);
+}
+
+const KIT_IMPORT = /^import \{([^}]*)\} from "\.\.\/\.\.\/kit\/kit\.js";$/gm;
+const GPUI_IMPORT = /^import [^\n]* from "gpui-kit";$/gm;
+
+export function kitImport(copy: Copy, names: string[], file = "main.js"): void {
+  const text = copy.files[file];
+  if (text === undefined) throw new RecipeError(`${copy.name}: no ${file}`);
+  const kit = [...text.matchAll(KIT_IMPORT)];
+  if (kit.length > 1) throw new RecipeError(`${copy.name}/${file}: expected at most 1 import from the kit, found ${kit.length}`);
+  const have = (kit[0]?.[1] ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+  const line = `import { ${[...new Set([...have, ...names])].join(", ")} } from "../../kit/kit.js";`;
+  if (kit.length === 1) {
+    copy.files[file] = text.replace(KIT_IMPORT, () => line);
+    return;
+  }
+  const gpui = [...text.matchAll(GPUI_IMPORT)].length;
+  if (gpui !== 1) throw new RecipeError(`${copy.name}/${file}: expected 1 import from "gpui-kit", found ${gpui}`);
+  copy.files[file] = text.replace(GPUI_IMPORT, (found) => `${found}\n${line}`);
+}
+
+export function span(copy: Copy, from: string, until: string, to: string): void {
+  const found = count(copy, from);
+  if (found !== 1) throw new RecipeError(`${copy.name}: expected 1 of ${JSON.stringify(from)}, found ${found}`);
+  for (const [name, text] of Object.entries(copy.files)) {
+    const start = text.indexOf(from);
+    if (start < 0) continue;
+    const end = text.indexOf(until, start + from.length);
+    if (end < 0) throw new RecipeError(`${copy.name}: expected ${JSON.stringify(until)} after ${JSON.stringify(from)}`);
+    copy.files[name] = `${text.slice(0, start)}${to}${text.slice(end + until.length)}`;
+  }
 }
 
 export function pattern(copies: Copy[], regex: RegExp, to: string | ((...groups: string[]) => string), minimum = 0): number {

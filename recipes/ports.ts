@@ -1,12 +1,11 @@
-import { GIT_GRAPH } from "./git-graph-panel";
-import { type Copy, exact, findNode, type LayoutNode, PREFIX, type Recipe } from "./recipe";
+import { GRAPH_BUTTON } from "./git-graph-panel";
+import { type Copy, exact, findNode, type LayoutNode, type Recipe } from "./recipe";
 
 export const PORTS = { name: "ports", from: "repo" } as const;
-export const PORTS_ICON = `mods/${PREFIX}kit/icons/radio.svg`;
+const PORTS_ICON = "radio";
 
 const BLOCK = "ports";
 const RESTORE = "enabled.includes(stored)";
-const GRAPH_BUTTON = `.child(panelButton("graph", "Graph", "mods/${PREFIX}${GIT_GRAPH.name}/icons/graph.svg"))`;
 
 export const ports: Recipe = {
   name: "ports",

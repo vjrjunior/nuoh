@@ -64,6 +64,7 @@ export const ICONS = [
   "git-branch",
   "git-compare",
   "git-fork",
+  "git-graph",
   "git-pull-request",
   "github",
   "grip-vertical",

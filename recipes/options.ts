@@ -40,7 +40,7 @@ export const SIDEBAR_BUTTON = {
 export const PANEL_NAMES = {
   kind: "choice",
   label: "Panel names",
-  description: "The panel buttons in the tab row (Files, Changes, Graph): the icon alone, its name too while the row is at least 900px wide, or always. A tooltip names each either way.",
+  description: "The panel buttons in the tab row (Files, Changes, Graph, Ports): the icon alone, its name too while the row is at least 900px wide, or always. A tooltip names each either way.",
   default: "icons",
   choices: [
     { value: "icons", label: "Icons" },
