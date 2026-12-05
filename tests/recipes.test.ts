@@ -478,10 +478,12 @@ describe("nuoh", () => {
     expect(tabs).not.toContain("t.chrome");
   });
 
-  test("panel buttons show their name beside the icon while the bar has room, and in a tooltip always", () => {
+  test("panel buttons name themselves in a tooltip, and beside the icon as Panel names says", () => {
     const tabs = nuohTabs();
     expect(tabs).toContain("h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
-    expect(tabs).toContain(".child(svg(icon).size(14)).when(this.roomy === true, el => el.child(label));");
+    expect(tabs).toContain('settings, setShared, layoutOptions } from "herdr";');
+    expect(tabs).toContain('    const panelNames = layoutOptions()?.panel_names, showPanelNames = panelNames === "always" || (panelNames === "room" && this.roomy === true);\n    const item = (c, i) => {');
+    expect(tabs).toContain(".child(svg(icon).size(14)).when(showPanelNames, el => el.child(label));");
     expect(tabs).toContain('.id("tab-bar").on_size_change((size, cx) => { const roomy = size.width / (settings().zoom || 1) >= 900;');
     expect(tabs).toContain(".when(on, el => el.bg(t.selected))");
   });
@@ -709,9 +711,12 @@ describe("nuoh's options", () => {
     });
   });
 
-  test("the options come in Settings' order: Pane gaps, Sidebar button, Space marks, Helpers", () => {
+  test("the options come in Settings' order: Pane gaps, Sidebar button, Panel names, Space marks, Helpers", () => {
     const options = layout().options;
-    expect(Object.keys(options)).toEqual(["pane_gaps", "sidebar_button", "space_marks", "helpers"]);
+    expect(Object.keys(options)).toEqual(["pane_gaps", "sidebar_button", "panel_names", "space_marks", "helpers"]);
+    expect(options.panel_names.default).toBe("icons");
+    expect(options.panel_names.choices.map((choice: { value: string }) => choice.value)).toEqual(["icons", "room", "always"]);
+    expect(options.panel_names.set).toBeUndefined();
     expect(options.space_marks.default).toBe("letter");
     expect(options.space_marks.choices.map((choice: { value: string }) => choice.value)).toEqual(["color", "letter"]);
     expect(options.helpers.default).toBe("shown");
@@ -1100,7 +1105,7 @@ describe("move-tab", () => {
     const tabs = "nuoh-tabs";
     const generated = generate();
     const text = generated.mods[tabs]?.["main.js"] ?? "";
-    expect(text).toContain('import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, setShared } from "herdr";');
+    expect(text).toContain('import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, setShared');
     expect(text).toContain(
       '.on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; this.from = e.position; setShared("move-tab.drag", { tab: c.id, space: space.id, at: Date.now() });',
     );

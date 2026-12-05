@@ -37,6 +37,18 @@ export const SIDEBAR_BUTTON = {
   ],
 };
 
+export const PANEL_NAMES = {
+  kind: "choice",
+  label: "Panel names",
+  description: "The panel buttons in the tab row (Files, Changes, Graph): the icon alone, its name too while the row is at least 900px wide, or always. A tooltip names each either way.",
+  default: "icons",
+  choices: [
+    { value: "icons", label: "Icons" },
+    { value: "room", label: "When there's room" },
+    { value: "always", label: "Always" },
+  ],
+};
+
 export const SPACE_MARKS = {
   kind: "choice",
   label: "Space marks",
@@ -66,6 +78,6 @@ export const nuohOptions: Recipe = {
     findNode(layout, "sheet");
     findNode(layout, "main");
     layout.title = TITLE;
-    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, sidebar_button: SIDEBAR_BUTTON, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, sidebar_button: SIDEBAR_BUTTON, panel_names: PANEL_NAMES, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
   },
 };

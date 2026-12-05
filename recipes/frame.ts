@@ -20,6 +20,8 @@ const TAB_SIZE = ".h(29).px(10).gap(7).rounded(7).items_center().flex_none().tex
 const TAB_LOOK = ".border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome)";
 const PANEL_BUTTON = "h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)";
 const PANEL_LABEL = ".child(svg(icon).size(14)).child(label);";
+const HERDR_IMPORT = ' } from "herdr";';
+const PANEL_NAMED = '    const panelNames = layoutOptions()?.panel_names, showPanelNames = panelNames === "always" || (panelNames === "room" && this.roomy === true);';
 const BUTTON_FILL = /\.bg\(on \? t\.selected : t\.chrome\)/g;
 const TABS_CLASS = "export default class Tabs extends View {";
 const TAB_ITEM = "    const item = (c, i) => {";
@@ -115,12 +117,13 @@ function frameTabs(tabs: Copy): void {
   exact(tabs, WINDOW_CLOSE, 'svg("mods/tabs/win-close.svg").size(16), () => run("window.close")).tooltip("Close"))');
   exact(tabs, TAB_SIZE, ".h(32).px(12).gap(8).rounded(9).items_center().flex_none().text_size(13)");
   exact(tabs, TABS_CLASS, `${isLight}\n\n${mixColor}\n\n${inkOn}\n\n${TABS_CLASS}`);
-  exact(tabs, TAB_ITEM, `${PROGRAM_COLOR}\n${TAB_ITEM}`);
+  exact(tabs, HERDR_IMPORT, ', layoutOptions } from "herdr";');
+  exact(tabs, TAB_ITEM, `${PROGRAM_COLOR}\n${PANEL_NAMED}\n${TAB_ITEM}`);
   exact(tabs, TAB_LOOK, ".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
   exact(tabs, TAB_INK, ".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
   exact(tabs, TAB_CLOSE, '.child(div().id(`close-${c.id}`).tooltip("Close tab").text_color(programInk?.dim ?? t.dim)');
   exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
-  exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14)).when(this.roomy === true, el => el.child(label));");
+  exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14)).when(showPanelNames, el => el.child(label));");
   pattern([tabs], BUTTON_FILL, ".when(on, el => el.bg(t.selected))", 1);
 }
 
