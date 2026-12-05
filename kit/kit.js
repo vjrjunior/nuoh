@@ -330,15 +330,15 @@ export function avatar(name, { fill, letter }, { size = 22, radius = 6, textSize
 export function swatch(id, { fill, selected = false, onClick }, t) {
   return h_flex()
     .id(id)
-    .size(22)
+    .size(16)
     .flex_none()
     .items_center()
     .justify_center()
-    .rounded(11)
-    .when(selected, (el) => el.border(1.5).border_color(t.foreground))
+    .rounded(8)
+    .when(selected, (el) => el.border(1).border_color(t.foreground))
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => onClick?.(cx))
-    .child(div().size(14).rounded(7).bg(fill));
+    .child(div().size(10).rounded(5).bg(fill));
 }
 
 export const SPACE_MARKS = { color: "color", letter: "letter" };
