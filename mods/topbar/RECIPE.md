@@ -30,7 +30,6 @@ The `nuoh` layout's frame and top bar. The window sits on a dark gradient with e
   - `workspace` gets `gap: 8` and `divider: { width: 1, color: "#00000000", hover: "accent" }`;
   - `sidebar` hands its `chrome` background to `sidebar-lists`, gets `gap: 8`, and opens with `space-title` (a 46px `block`, `window_drag`, `topbar` with `role: "title"`);
   - `work` gets `gap: 8`; `tabs` moves into `work-top`, a 46px `row` with `window_drag` and `resizable: false`, beside `machine` (a 160px `block`, `window_drag`, `topbar` with `role: "machine"`); `work-body` loses its padding;
-  - `brand`, `sidebar-footer` and `status` go;
   - the `main` pane frame gets `radius: 14`, `border: { width: 1, color: "#FFFFFF12" }` and `focus: { width: 1, color: "#FFC799B3" }`;
   - in nuoh's copy of `tabs`, the bar loses its `chrome` fill, its bottom line and the room it kept for the window buttons; tabs grow to 32px with 9px corners and only the active one is filled and lined; panel buttons drop their label for a tooltip; and every `.bg(on ? t.selected : t.chrome)` becomes a fill only while on, the extras' buttons included.
 - **`recipes/cards.ts`** (`nuoh-cards`, last) takes the `chrome` fill off `sidebar-lists`, gives it `gap: 8` and the same hidden divider, and makes `spaces` and `agents` cards (`surface`, the 1px line, `radius: 14`, `shadow: "md"`) with Herdr's equal weights and `min: 90`.
@@ -45,7 +44,7 @@ The `nuoh` layout's frame and top bar. The window sits on a dark gradient with e
 
 ## Done when
 
-- `bun run apply-layout` installs `nuoh-topbar` and a `nuoh` without `brand`, `sidebar-footer` and `status`, and `herdr-app status` shows no errors.
+- `bun run apply-layout` installs `nuoh-topbar`, and `herdr-app status` shows no errors.
 - The window shows the gradient, the rail card, the band with the window buttons over the rail, the title, the tabs and the machine pill, and the Spaces and Agents cards with the gradient around them and no sidebar fill behind.
 - Dragging the line between the two cards resizes them, and it lights up in `accent` under the pointer.
 - Switching spaces changes the avatar, the name and the branch chip.

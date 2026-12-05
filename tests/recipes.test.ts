@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findNode } from "../lib/layout-tree.js";
 import { addView, addWorker, railViews } from "../recipes/rail";
@@ -10,9 +10,19 @@ import { makeHerdrHome } from "./herdr-home";
 
 afterEach(removeTempDirs);
 
-function generateIn(home: string, extras: Recipe[] = []) {
-  return generateLayout(extras, { home, version: "0.1.10", repo, bun: "/bin/bun" });
+function generateIn(home: string, extras: Recipe[] = [], skeleton?: string) {
+  return generateLayout(extras, { home, version: "0.1.10", repo, bun: "/bin/bun", skeleton });
 }
+
+function generateOn(edit: (text: string) => string): Generated {
+  const home = tempDir();
+  makeHerdrHome(home);
+  const skeleton = join(tempDir(), "skeleton.json");
+  writeFileSync(skeleton, edit(readFileSync(join(repo, "recipes/skeleton.json"), "utf8")));
+  return generateIn(home, [], skeleton);
+}
+
+const renamed = (id: string) => (text: string) => text.replace(`"id": "${id}"`, `"id": "${id}-renamed"`);
 
 let plain: Generated | undefined;
 
@@ -132,7 +142,7 @@ describe("git-graph-panel", () => {
   });
 
   test("a layout without panel-body fails the recipe", () => {
-    expect(() => generate({ "layouts/main.json": '{ "id": "root", "children": [] }' })).toThrow(/recipe git-graph-panel:/);
+    expect(() => generateOn(() => '{ "id": "root", "children": [] }')).toThrow(/recipe git-graph-panel:/);
   });
 
   test("a tab bar that changed fails the recipe", () => {
@@ -282,8 +292,9 @@ describe("nuoh", () => {
   test("Spaces and Agents are cards like the rail, with the tree and our own Agents list", () => {
     const lists = findNode(nuohLayout(), "sidebar-lists");
     const card = { background: "surface", border: { width: 1, color: "#FFFFFF12" }, radius: 14, shadow: "md" };
-    expect(findNode(lists, "spaces")).toEqual({ id: "spaces", type: "block", ...card, content: { mod: "nuoh-spaces-tree" } });
-    expect(findNode(lists, "agents")).toEqual({ id: "agents", type: "block", ...card, content: { mod: "nuoh-agent-list" } });
+    const share = { size: { weight: 1 }, min: 90 };
+    expect(findNode(lists, "spaces")).toEqual({ id: "spaces", type: "block", ...share, ...card, content: { mod: "nuoh-spaces-tree" } });
+    expect(findNode(lists, "agents")).toEqual({ id: "agents", type: "block", ...share, ...card, content: { mod: "nuoh-agent-list" } });
     expect(modsIn(nuohLayout())).not.toContain("agents");
   });
 
@@ -297,10 +308,7 @@ describe("nuoh", () => {
 
   test("a window without the sidebar's lists fails the cards recipe", () => {
     for (const id of ["spaces", "agents"]) {
-      const home = tempDir();
-      makeHerdrHome(home);
-      editFile(join(home, "layouts/main.json"), `"id": "${id}"`, `"id": "${id}-renamed"`);
-      expect(() => generateIn(home)).toThrow(/layout node (spaces|agents) not found/);
+      expect(() => generateOn(renamed(id))).toThrow(/layout node (spaces|agents) not found/);
     }
   });
 
@@ -505,12 +513,9 @@ describe("nuoh", () => {
     }
   });
 
-  test("a window without the blocks the frame moves or removes fails the frame recipe", () => {
-    for (const id of ["brand", "sidebar-footer", "status", "sidebar-lists", "tabs", "work-body"]) {
-      const home = tempDir();
-      makeHerdrHome(home);
-      editFile(join(home, "layouts/main.json"), `"id": "${id}"`, `"id": "${id}-renamed"`);
-      expect(() => generateIn(home)).toThrow(`recipe nuoh-frame: layout node ${id} not found`);
+  test("a window without the blocks the frame moves fails the frame recipe", () => {
+    for (const id of ["sidebar-lists", "tabs", "work-body"]) {
+      expect(() => generateOn(renamed(id))).toThrow(`recipe nuoh-frame: layout node ${id} not found`);
     }
   });
 
@@ -588,7 +593,7 @@ describe("spaces-tree", () => {
   test("makes Pin to top and Unpin write the pins the tree worked out", () => {
     const generated = generate();
     const menu = generated.mods["nuoh-menu"]?.["main.js"] ?? "";
-    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, setShared } from "herdr";');
+    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, setShared } from "herdr";');
     expect(menu).toContain('    closeOverlay(props()?.overlay);\n    if (it[1] === "spaces-pin" || it[1] === "spaces-unpin") return setShared("spaces.pinned", it[2].pins);\n');
   });
 
@@ -621,9 +626,20 @@ describe("spaces-tree", () => {
     const home = tempDir();
     makeHerdrHome(home);
     const menu = readFileSync(join(home, "mods/menu/main.js"), "utf8");
-    const anchor = 'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";';
+    const anchor = 'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";';
     expect(menu).toContain(anchor);
     expect(() => generate({ "mods/menu/main.js": menu.replace(anchor, "") })).toThrow(/recipe spaces-tree:/);
+  });
+});
+
+describe("the skeleton", () => {
+  test("builds nuoh from its own tree, whatever Herdr's main layout holds", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    expect(readFileSync(join(home, "layouts/main.json"), "utf8")).toContain("sheet-side");
+    const layout = generateIn(home).layoutText;
+    expect(modsIn(JSON.parse(layout))).toEqual(expect.arrayContaining(["nuoh-spaces-tree", "nuoh-agent-list", "nuoh-tabs", "nuoh-files"]));
+    expect(layout).not.toContain("sheet-");
   });
 });
 
@@ -654,8 +670,8 @@ describe("places", () => {
     const newMenu = generated.mods["nuoh-new-menu"]?.["main.js"] ?? "";
     expect(newMenu).toContain('function placesTab(args) {\n  setShared("places.tab", { ...args, at: Date.now() });\n  run(`${PLACES.name}.tab`);\n}');
     expect(newMenu).toContain("const terminal = () => placesTab({ space: space?.id });");
-    expect(newMenu).toContain("const pick = (agent) => placesTab({ name: agent.name, space: space?.id, argv: agent.run });");
-    expect(newMenu).toContain("() => placesTab({ name: a.name, space: space?.id, argv: a.run })");
+    expect(newMenu).toContain("const startAgent = agent => placesTab({ space: space?.id, argv: agent.run });");
+    expect(newMenu).not.toContain("name: agent.name");
     expect(newMenu).toContain('const newSpace = () => run("mod.open", PLACES);');
     expect(newMenu).not.toContain('run("tab.new"');
     expect(generated.mods["nuoh-tabs"]?.["main.js"]).toContain('openOverlay({ mod: "nuoh-new-menu"');
@@ -675,6 +691,8 @@ describe("places", () => {
     expect(() => generate({ "mods/menu/main.js": menu })).toThrow(/recipe places: menu/);
     const newMenu = read("mods/new-menu/main.js").replace("run(\"tab.new\", { space: space?.id })", "run(\"tab.new\", {})");
     expect(() => generate({ "mods/new-menu/main.js": newMenu })).toThrow(/recipe places: new-menu/);
+    const namedAgents = read("mods/new-menu/main.js").replace("const startAgent = agent => run(\"tab.new\", { space: space?.id,", "const startAgent = agent => run(\"tab.new\", { name: agent.name, space: space?.id,");
+    expect(() => generate({ "mods/new-menu/main.js": namedAgents })).toThrow(/recipe places: new-menu/);
     const palette = read("frame/palette/main.js").replace("    const NAMED = [];\n", "");
     expect(() => generate({ "frame/palette/main.js": palette })).toThrow(/recipe places: palette/);
   });
@@ -747,7 +765,7 @@ describe("markdown picker", () => {
 
   test("a menu without Close pane fails the recipe", () => {
     const withoutPane = [
-      'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";',
       '        ["New tab", "tab.new", { space: tg.space }],',
       '        ["New space", "space.new", {}],',
       "function menuIcon(command, args) {",
@@ -812,12 +830,13 @@ describe("files", () => {
   });
 
   test("a layout without a files block fails the recipe", () => {
-    const home = tempDir();
-    makeHerdrHome(home);
-    const layout = JSON.parse(readFileSync(join(home, "layouts/main.json"), "utf8"));
-    const body = findNode(layout, "panel-body") as Record<string, any>;
-    body.children = body.children.filter((child: { id: string }) => child.id !== "files");
-    expect(() => generate({ "layouts/main.json": JSON.stringify(layout) })).toThrow(/recipe files: layout node files not found/);
+    const withoutFiles = (text: string) => {
+      const layout = JSON.parse(text);
+      const body = findNode(layout, "panel-body") as Record<string, any>;
+      body.children = body.children.filter((child: { id: string }) => child.id !== "files");
+      return JSON.stringify(layout);
+    };
+    expect(() => generateOn(withoutFiles)).toThrow(/recipe files: layout node files not found/);
   });
 });
 
@@ -859,7 +878,7 @@ describe("agent-actions", () => {
 
   test("a menu that changed fails the recipe", () => {
     const withoutRun = [
-      'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";',
       '        ["New tab", "tab.new", { space: tg.space }],',
       '        ["New space", "space.new", {}],',
       '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
@@ -922,7 +941,7 @@ describe("move-tab", () => {
 
   test("a menu that changed fails the recipe", () => {
     const onlyFolders = [
-      'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";',
+      'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";',
       '        ["New tab", "tab.new", { space: tg.space }],',
       '        ["New space", "space.new", {}],',
       '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',

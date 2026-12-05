@@ -12,7 +12,7 @@ bun --version          # https://bun.sh
 git --version
 ```
 
-If one is missing, say which and stop: installing Herdr or Bun is the person's call. Built and tested on macOS with herdr-app 0.1.18.
+If one is missing, say which and stop: installing Herdr or Bun is the person's call. Built and tested on macOS with herdr-app 0.1.20.
 
 ## 2. Tell the person what it runs
 

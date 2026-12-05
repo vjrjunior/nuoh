@@ -7,62 +7,9 @@ const LAYOUT = {
   id: "root",
   type: "row",
   titlebar: "none",
-  divider: { width: 1, color: "border" },
   children: [
-    {
-      id: "sidebar",
-      type: "column",
-      background: "chrome",
-      children: [
-        { id: "brand", type: "block", content: { mod: "workspace-chrome" } },
-        {
-          id: "sidebar-lists",
-          type: "column",
-          children: [
-            { id: "spaces", type: "block", content: { mod: "spaces" } },
-            { id: "agents", type: "block", content: { mod: "agents" } },
-          ],
-        },
-        { id: "sidebar-footer", type: "block", content: { mod: "workspace-chrome", props: { footer: true } } },
-      ],
-    },
-    {
-      id: "work",
-      type: "column",
-      children: [
-        { id: "tabs", type: "block", size: { px: 42 }, window_drag: true, content: { mod: "tabs" } },
-        {
-          id: "work-body",
-          type: "row",
-          padding: 8,
-          gap: 8,
-          children: [
-            {
-              id: "main",
-              type: "block",
-              content: { tab: "active", pane: { radius: 10, header: { content: { mod: "pane" }, height: 30 } } },
-            },
-            {
-              id: "panel",
-              type: "column",
-              hidden: true,
-              children: [
-                {
-                  id: "panel-body",
-                  type: "stack",
-                  active: "files",
-                  children: [
-                    { id: "files", type: "block", content: { mod: "files" } },
-                    { id: "changes", type: "block", content: { mod: "changes" } },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        { id: "status", type: "block", content: { mod: "workspace-status" } },
-      ],
-    },
+    { id: "side", type: "column", children: [{ id: "side-lists", type: "block", content: { mod: "sheet-side" } }] },
+    { id: "sheet", type: "column", children: [{ id: "sheet-tabs", type: "block", content: { mod: "sheet-tabs" } }] },
   ],
 };
 
@@ -123,7 +70,7 @@ export default class Tabs extends View {
   "mods/changes/main.js": script("    return div().rounded(10);"),
   "mods/workspace-status/main.js": script(`    return div().rounded(3).on_click(() => run("app.palette"));`),
   "mods/pane/main.js": script("    return div().rounded(4);"),
-  "mods/menu/main.js": 'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: {} });
+  "mods/menu/main.js": 'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: {} });
     const items = [
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
@@ -145,9 +92,10 @@ export default class Tabs extends View {
     else run(it[1], it[2]);
     return v_flex().bg(t.popover).rounded(7);`),
   "mods/new-menu/main.js": 'import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 460, height: 280, props: {} });
-    const pick = (agent) => run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });
+    const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });
+    const pick = (agent) => startAgent(agent);
     const terminal = () => run("tab.new", { space: space?.id });
-    const rows = choices.map((a) => () => run("tab.new", { name: a.name, space: space?.id, argv: a.run }));
+    const rows = choices.map((a) => () => startAgent(a));
     const newSpace = () => run("space.new");
     return v_flex().bg(t.popover).rounded(7);`),
   "mods/picker/main.js": script(`    return v_flex().bg(t.popover).rounded(9).child(st === "idle" ? "○" : st ? "●" : "·");`),

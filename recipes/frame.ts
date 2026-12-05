@@ -11,7 +11,6 @@ const FOCUS_LINE = "#FFC799B3";
 export const HIDDEN_LINE = "#00000000";
 const RAIL_RADIUS = 16;
 export const PANE_RADIUS = 14;
-const GONE = ["brand", "sidebar-footer", "status"];
 
 const BAR = ".px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)";
 const TAB_SIZE = ".h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)";
@@ -31,13 +30,11 @@ function parentOf(node: LayoutNode, id: string): LayoutNode | null {
   return null;
 }
 
-function replaceNode(root: LayoutNode, id: string, next: LayoutNode | null): void {
+function replaceNode(root: LayoutNode, id: string, next: LayoutNode): void {
   const parent = parentOf(root, id);
   if (!parent) throw new RecipeError(`layout node ${id} not found`);
   const children = parent.children as LayoutNode[];
-  const at = children.findIndex((child) => child.id === id);
-  if (next) children.splice(at, 1, next);
-  else children.splice(at, 1);
+  children.splice(children.findIndex((child) => child.id === id), 1, next);
 }
 
 function frameRail(layout: LayoutNode): void {
@@ -98,7 +95,6 @@ export const nuohFrame: Recipe = {
     { name: "tabs", from: "mods" },
   ],
   apply({ copies, layout }) {
-    for (const id of GONE) replaceNode(layout, id, null);
     delete layout.divider;
     Object.assign(layout, { background: GRADIENT, padding: GAP, gap: GAP, traffic_lights: TRAFFIC_LIGHTS });
     Object.assign(findNode(layout, WORKSPACE), { gap: GAP, divider: { width: 1, color: HIDDEN_LINE, hover: "accent" } });

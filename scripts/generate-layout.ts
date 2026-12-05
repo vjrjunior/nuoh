@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { recipesWith } from "../recipes/order";
 import { type Copy, type Editor, type KeyCommand, LAYOUT, type LayoutNode, type ModCommand, type ModSource, PREFIX, type Recipe, RecipeError, type RecipeContext } from "../recipes/recipe";
 
-export type GenerateOptions = { home: string; version: string; repo: string; bun: string; editor?: Editor };
+export type GenerateOptions = { home: string; version: string; repo: string; bun: string; editor?: Editor; skeleton?: string };
 export type Generated = {
   layoutText: string;
   mods: Record<string, Record<string, string>>;
@@ -184,7 +184,7 @@ function finishLayout(layout: LayoutNode, options: GenerateOptions): LayoutNode 
 }
 
 export function generateWith(recipes: Recipe[], options: GenerateOptions): Generated {
-  const main: LayoutNode = JSON.parse(readFileSync(join(options.home, "layouts/main.json"), "utf8"));
+  const main: LayoutNode = JSON.parse(readFileSync(options.skeleton ?? join(options.repo, "recipes/skeleton.json"), "utf8"));
   const copies: Record<string, Copy> = {};
   for (const source of [...recipes.flatMap((recipe) => recipe.mods), SYNC]) {
     copies[source.name] ??= readCopy(source, options);

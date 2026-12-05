@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Copy, exact, pattern, type Recipe, RecipeError } from "../recipes/recipe";
 import { generateWith } from "../scripts/generate-layout";
-import { modsIn, removeTempDirs, tempDir } from "./helpers";
+import { modsIn, removeTempDirs, repo as realRepo, tempDir } from "./helpers";
 import { makeHerdrHome } from "./herdr-home";
 
 afterEach(removeTempDirs);
@@ -40,6 +40,8 @@ function setup(overrides: Record<string, string> = {}) {
   const home = tempDir();
   const repo = tempDir();
   makeHerdrHome(home, overrides);
+  mkdirSync(join(repo, "recipes"), { recursive: true });
+  copyFileSync(join(realRepo, "recipes/skeleton.json"), join(repo, "recipes/skeleton.json"));
   mkdirSync(join(repo, "mods/git-graph"), { recursive: true });
   writeFileSync(join(repo, "mods/git-graph/main.js"), "export default class Graph {}\n");
   writeFileSync(join(repo, "mods/git-graph/graph.js"), "export const graph = 1;\n");

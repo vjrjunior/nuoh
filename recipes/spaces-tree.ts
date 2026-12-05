@@ -1,7 +1,7 @@
 import { type Copy, exact, findNode, type LayoutNode, type Recipe } from "./recipe";
 
 const SPACE_CLOSE = '        ["Close", "space.close", { id: tg.id }],';
-const MENU_IMPORT = 'import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";';
+const MENU_IMPORT = 'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";';
 const CHOSEN = "    closeOverlay(props()?.overlay);\n";
 const ICON_NAME = '  const name = command.endsWith(".close")';
 const MOVE_POPUP_WIDTH = 240;

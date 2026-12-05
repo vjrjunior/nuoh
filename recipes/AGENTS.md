@@ -1,17 +1,17 @@
 # recipes/
 
-A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: `from: "mods"` or `from: "frame"` for Herdr's shipped mods and screens, `from: "repo"` for a folder of this repo's `mods/` (or an extra's). `apply(context)` edits the copies' files, the layout (a copy of Herdr's `layouts/main.json`), `replacements` and `keys`. `scripts/generate-layout.ts` reads each source once, runs the recipes in order, and installs every copy as `nuoh-<name>`; [`scripts/AGENTS.md`](../scripts/AGENTS.md) covers what apply does next.
+A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: `from: "mods"` or `from: "frame"` for Herdr's shipped mods and screens, `from: "repo"` for a folder of this repo's `mods/` (or an extra's). `apply(context)` edits the copies' files, the layout (a copy of `skeleton.json`), `replacements` and `keys`. `scripts/generate-layout.ts` reads each source once, runs the recipes in order, and installs every copy as `nuoh-<name>`; [`scripts/AGENTS.md`](../scripts/AGENTS.md) covers what apply does next.
 
 ## Order
 
 `recipesWith` in `order.ts` runs `OWN`, `rail`, `VIEWS`, the extras, `rail-keys`, `nuoh-frame`, `nuoh-cards`. A new recipe goes in `OWN`, or in `VIEWS` when it adds a view of this repo's to the rail. Each one gets the copies and the tree as the recipes before it left them:
 
-- `OWN` sees Herdr's tree as shipped: `spaces`, `agents`, `tabs`, `main`, `panel-body`, `files`.
+- `OWN` sees the tree of `skeleton.json`: `sidebar` with `sidebar-lists` (`spaces`, `agents`), and `work` with `tabs` and `work-body` (`main`, and `panel` with `panel-body`: `files`, `changes`), on Herdr's retained `spaces`, `agents`, `tabs`, `files`, `changes` and `pane` mods. The build never reads Herdr's `layouts/main.json`: Herdr redesigns its own layout from release to release, and the ids nuoh builds on stay here.
 - `rail` moves the root's `children`, `divider`, `gap`, `padding` and `resizable` into `workspace`, the first child of the `views` stack, beside the `rail` block. Every id inside keeps its name.
 - `VIEWS` (`workflows-view`, `canvas-view`) puts this repo's views after `workspace` in the stack and after its tile on the rail. Its recipes get `repo` and `bun` in the context, for mods that run this repo's scripts.
 - The extras find Herdr's blocks inside `workspace`. A view, this repo's or an extra's, goes in with `addView(layout, { id, label, icon, props }, place)` from `rail.ts`: a column of a 46px bar and a body, each the `id` mod with its `role`, in the `views` stack, and its tile (`icon` is a kit icon's name) on the rail, both at `place`: `"last"` (the default), `"first"`, which makes it the first view, or `{ after: "<id>" }`.
 - `rail-keys` gives each view `ctrl-cmd-<n>` in the rail's order, bound to `layout.select` on `views`. It fails on a view the stack doesn't have and on more than 9 views.
-- `nuoh-frame` (`frame.ts`) removes `brand`, `sidebar-footer` and `status`, wraps `rail` in `rail-column` under a 46px band, opens the sidebar with `space-title`, moves `tabs` into `work-top` beside `machine`, and draws the pane frame's corners and lines. A missing id fails it.
+- `nuoh-frame` (`frame.ts`) wraps `rail` in `rail-column` under a 46px band, opens the sidebar with `space-title`, moves `tabs` into `work-top` beside `machine`, and draws the pane frame's corners and lines. A missing id fails it.
 - `nuoh-cards` (`cards.ts`) makes `spaces`, `agents` and every child of `work-body` but `main` a card, so a block an extra puts there becomes one too, swaps `agents` for `agent-list`, and gives panes their fill, veil and `pane-header`.
 
 ## Names

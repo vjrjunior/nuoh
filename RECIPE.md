@@ -33,7 +33,7 @@ Left to right, at zoom 1. Every block sits 8px from the next and from the window
 
 ## Built from
 
-`scripts/generate-layout.ts` reads Herdr's `layouts/main.json` and copies of the mods the recipes name, runs the recipes on them, and names every copy `nuoh-<name>` for `scripts/layout.ts` to install. The tree it makes:
+`scripts/generate-layout.ts` reads nuoh's own tree, `recipes/skeleton.json` (Herdr's default window as it was before Herdr redesigned it, without its brand, footer and status row), and copies of the mods the recipes name, runs the recipes on them, and names every copy `nuoh-<name>` for `scripts/layout.ts` to install. The tree it makes:
 
 ```
 root                row, gradient, padding 8, gap 8
@@ -77,7 +77,7 @@ The art is `layouts/nuoh.svg`; the theme is `themes/vjr.json`, generated from `p
 
 - `bun run apply-layout` prints `applied`, and running it again prints `unchanged`.
 - `herdr-app do layout.switch '{"name":"nuoh"}'` shows the layout, and `herdr-app status` lists no errors.
-- `~/.config/herdr-app/layouts/nuoh.json` has `rail-column` and `views` as the root's children, `views` shows `workspace` and holds `workflows` after it, and it has no `brand`, `sidebar-footer` or `status` node.
+- `~/.config/herdr-app/layouts/nuoh.json` has `rail-column` and `views` as the root's children, `views` shows `workspace` and holds `workflows` after it, and no block uses Herdr's `sheet-*` mods.
 - The `layout:nuoh` section of `keys.json` binds `ctrl-cmd-1` to `layout.select` of `workspace`, `ctrl-cmd-2` to `layout.select` of `workflows`, `ctrl-cmd-3` to `layout.select` of `canvas`, `cmd-n` to `mod.open:nuoh-places`, `cmd-t` to `nuoh-places.tab`, `cmd-shift-o` to `mod.open:nuoh-markdown`, `cmd-shift-m` to `mod.open:nuoh-move-tab` and `cmd-shift-j` to `nuoh-rail.waiting`; a `mod:nuoh-workflows` section binds `cmd-d`, `cmd-a`, `cmd-g`, `cmd-shift-g`, `cmd-=`, `cmd-+` and `cmd--` to the canvas's own commands, and a `mod:nuoh-canvas` section binds `cmd-=`, `cmd-+` and `cmd--` to the board's zoom.
 - `herdr-app shot` shows the gradient, the rail card, the band with the window buttons, the Spaces and Agents cards, and the panes as cards with their header, the focused one lined in `#FFC799B3`.
 - `herdr-app do layout.select '{"stack":"panel-body","child":"graph"}'` and then `herdr-app do layout.show '{"id":"panel"}'` show the focused repository's history in a card beside the panes.

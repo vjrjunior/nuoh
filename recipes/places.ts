@@ -13,9 +13,8 @@ const MENU_ICON = "function menuIcon(command, args) {";
 const SHORTCUT = "function shortcut(name, args) {";
 
 const NEW_MENU_IMPORT = 'import { theme, spaces, panes, knownAgents, run, openOverlay, closeOverlay, props, window, keys, shared, setShared } from "herdr";';
-const KEY_AGENT = 'run("tab.new", { name: agent.name, space: space?.id, argv: agent.run });';
+const START_AGENT = 'const startAgent = agent => run("tab.new", { space: space?.id, argv: agent.run });';
 const TERMINAL_ROW = '() => run("tab.new", { space: space?.id })';
-const AGENT_ROW = '() => run("tab.new", { name: a.name, space: space?.id, argv: a.run })';
 const SPACE_ROW = '() => run("space.new")';
 
 const PALETTE_NAMED = "const NAMED = [";
@@ -56,9 +55,8 @@ export const places: Recipe = {
       NEW_MENU_IMPORT,
       `${NEW_MENU_IMPORT}\n\n${PLACES}\n\nfunction placesTab(args) {\n  setShared("${TAB_REQUEST}", { ...args, at: Date.now() });\n  run(${TAB});\n}`,
     );
-    exact(newMenu, KEY_AGENT, "placesTab({ name: agent.name, space: space?.id, argv: agent.run });");
+    exact(newMenu, START_AGENT, "const startAgent = agent => placesTab({ space: space?.id, argv: agent.run });");
     exact(newMenu, TERMINAL_ROW, "() => placesTab({ space: space?.id })");
-    exact(newMenu, AGENT_ROW, "() => placesTab({ name: a.name, space: space?.id, argv: a.run })");
     exact(newMenu, SPACE_ROW, '() => run("mod.open", PLACES)');
 
     const palette = copies.palette as Copy;
