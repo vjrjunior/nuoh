@@ -354,7 +354,7 @@ describe("nuoh", () => {
     expect(tabs).toContain("const programColor = (onTab.find(p => p.zoomed) ?? (onTab.length === 1 ? onTab[0] : null))?.program_background ?? null;");
     expect(tabs).toContain(".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
     expect(tabs).toContain(".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
-    expect(tabs).toContain(".id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");
+    expect(tabs).toContain('.id(`close-${c.id}`).tooltip("Close tab").text_color(programInk?.dim ?? t.dim)');
   });
 
   test("each pane opens with our own 42 px header, painted in a program's color, which carries the kit, the title cleaner and the ink", () => {
@@ -449,7 +449,7 @@ describe("nuoh", () => {
 
   test("the tab bar draws on the window's gradient, with no room kept for the traffic lights", () => {
     const tabs = nuohTabs();
-    expect(tabs).toContain("h_flex().size_full().min_w(0).px(10).gap(3).items_center()\n      .when(Boolean(sidebar?.hidden)");
+    expect(tabs).toContain('h_flex().size_full().min_w(0).px(10).gap(3).items_center().id("tab-bar")');
     expect(tabs).not.toContain(".pl(lightsPadding)");
     expect(tabs).not.toContain(".border_b(1)");
   });
@@ -467,12 +467,28 @@ describe("nuoh", () => {
     expect(tabs).not.toContain("t.chrome");
   });
 
-  test("panel buttons show only their icon and name themselves in a tooltip", () => {
+  test("panel buttons show their name beside the icon while the bar has room, and in a tooltip always", () => {
     const tabs = nuohTabs();
     expect(tabs).toContain("h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
-    expect(tabs).toContain(".child(svg(icon).size(14));");
-    expect(tabs).not.toContain(".child(label)");
+    expect(tabs).toContain(".child(svg(icon).size(14)).when(this.roomy === true, el => el.child(label));");
+    expect(tabs).toContain('.id("tab-bar").on_size_change((size, cx) => { const roomy = size.width / (settings().zoom || 1) >= 900;');
     expect(tabs).toContain(".when(on, el => el.bg(t.selected))");
+  });
+
+  test("a zoomed tab shows the unzoom mark in accent, and + and × say what they do", () => {
+    const tabs = nuohTabs();
+    expect(tabs).toContain('.child(div().max_w(170).truncate().child(name))\n        .when(Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))');
+    expect(tabs).not.toContain("${name} Z");
+    expect(tabs).toContain('.id(`close-${c.id}`).tooltip("Close tab")');
+    expect(tabs).toContain('width: 250, height: 512 })).tooltip("New tab"))');
+  });
+
+  test("the window buttons where the system draws none are vector icons with tooltips", () => {
+    const tabs = nuohTabs();
+    expect(tabs).toContain('button("minimize", svg("mods/tabs/win-min.svg").size(16), () => run("window.minimize")).tooltip("Minimize"))');
+    expect(tabs).toContain('.tooltip(w.maximized ? "Restore" : "Maximize"))');
+    expect(tabs).toContain('button("close-window", svg("mods/tabs/win-close.svg").size(16), () => run("window.close")).tooltip("Close"))');
+    expect(tabs).not.toContain('"−"');
   });
 
   test("an extra's button filled like a panel button loses the chrome fill too", () => {

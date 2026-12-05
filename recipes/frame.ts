@@ -25,6 +25,13 @@ const TABS_CLASS = "export default class Tabs extends View {";
 const TAB_ITEM = "    const item = (c, i) => {";
 const TAB_INK = ".text_color(c.active ? t.foreground : t.muted)\n        .hover(s => s.bg(t.hover))";
 const TAB_CLOSE = ".child(div().id(`close-${c.id}`).text_color(t.dim)";
+const TAB_NAME = ".child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))";
+const UNZOOM = '.when(Boolean(c.zoomed), el => el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)))';
+const ROOMY_PX = 900;
+const BAR_SIZE = `.id("tab-bar").on_size_change((size, cx) => { const roomy = size.width / (settings().zoom || 1) >= ${ROOMY_PX}; if (roomy !== this.roomy) { this.roomy = roomy; cx.notify(); } })`;
+const WINDOW_MIN = 'w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))';
+const WINDOW_MAX = 'w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))';
+const WINDOW_CLOSE = 'w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close")))';
 const SHOW_SIDEBAR =
   '.when(Boolean(sidebar?.hidden), el => el.child(button("sidebar-show", svg("mods/workspace-chrome/sidebar.svg").size(15), () => run("layout.show", { id: "sidebar" })).tooltip("Show sidebar")))';
 const PROGRAM_COLOR = [
@@ -101,14 +108,19 @@ function framePanes(layout: LayoutNode): void {
 }
 
 function frameTabs(tabs: Copy): void {
-  exact(tabs, BAR, `.px(10).gap(3).items_center()\n      ${SHOW_SIDEBAR}`);
+  exact(tabs, BAR, `.px(10).gap(3).items_center()${BAR_SIZE}\n      ${SHOW_SIDEBAR}`);
+  exact(tabs, TAB_NAME, `.child(div().max_w(170).truncate().child(name))\n        ${UNZOOM}`);
+  exact(tabs, WINDOW_MIN, 'svg("mods/tabs/win-min.svg").size(16), () => run("window.minimize")).tooltip("Minimize"))');
+  exact(tabs, WINDOW_MAX, 'svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16), () => run("window.maximize")).tooltip(w.maximized ? "Restore" : "Maximize"))');
+  exact(tabs, WINDOW_CLOSE, 'svg("mods/tabs/win-close.svg").size(16), () => run("window.close")).tooltip("Close"))');
   exact(tabs, TAB_SIZE, ".h(32).px(12).gap(8).rounded(9).items_center().flex_none().text_size(13)");
   exact(tabs, TABS_CLASS, `${isLight}\n\n${mixColor}\n\n${inkOn}\n\n${TABS_CLASS}`);
   exact(tabs, TAB_ITEM, `${PROGRAM_COLOR}\n${TAB_ITEM}`);
   exact(tabs, TAB_LOOK, ".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
   exact(tabs, TAB_INK, ".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
-  exact(tabs, TAB_CLOSE, ".child(div().id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");  exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
-  exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14));");
+  exact(tabs, TAB_CLOSE, '.child(div().id(`close-${c.id}`).tooltip("Close tab").text_color(programInk?.dim ?? t.dim)');
+  exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
+  exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14)).when(this.roomy === true, el => el.child(label));");
   pattern([tabs], BUTTON_FILL, ".when(on, el => el.bg(t.selected))", 1);
 }
 

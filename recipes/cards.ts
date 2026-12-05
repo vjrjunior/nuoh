@@ -39,7 +39,7 @@ function cardPanels(layout: LayoutNode): void {
 function groupPanelButtons(tabs: Copy): void {
   exact(tabs, TAB_SCROLL, 'h_flex().id("tab-scroll").flex_initial()');
   exact(tabs, TAB_SCROLLBAR, ".overflow_x_scroll().track_scroll(this.scroll)");
-  exact(tabs, NEW_TAB, `${NEW_TAB}\n      ${PANEL_GROUP}`);
+  exact(tabs, NEW_TAB, `${NEW_TAB.slice(0, -1)}.tooltip("New tab"))\n      ${PANEL_GROUP}`);
   exact(tabs, WINDOW_BUTTONS, `)\n      ${WINDOW_BUTTONS}`);
 }
 
