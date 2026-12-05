@@ -5,9 +5,12 @@ const MARKDOWN = /\.(md|markdown)$/i;
 const FENCE = /^(---|\.\.\.)\s*$/;
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
-const CODE_FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
-const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
+const FENCE_OPEN = /^(`{3,}(?=[^`]*$)|~{3,})/;
+const FENCE_CLOSE = /^(`{3,}|~{3,})\s*$/;
+const LIST_MARK = /^([-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+const RULE = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const DEEP = /^( {4}|\t)/;
+const NO_FRAME = { base: 0, depth: 0 };
 
 function frontMatterEnd(lines) {
   if (lines[0]?.replace(/\r$/, "") !== "---") return 0;
@@ -15,23 +18,85 @@ function frontMatterEnd(lines) {
   return end < 0 ? 0 : end + 1;
 }
 
+function indentOf(line) {
+  let column = 0;
+  for (const char of line) {
+    if (char === " ") column += 1;
+    else if (char === "\t") column += 4 - (column % 4);
+    else break;
+  }
+  return column;
+}
+
+function dedent(line, columns) {
+  let column = 0;
+  let index = 0;
+  while (index < line.length && column < columns) {
+    if (line[index] === " ") column += 1;
+    else if (line[index] === "\t") column += 4 - (column % 4);
+    else break;
+    index += 1;
+  }
+  return line.slice(index);
+}
+
+function within(open, indent) {
+  let depth = 0;
+  while (depth < open.length && open[depth] <= indent) depth += 1;
+  return { base: depth ? open[depth - 1] : 0, depth };
+}
+
+function itemIndent(rest, indent) {
+  if (RULE.test(rest)) return null;
+  const mark = LIST_MARK.exec(rest);
+  if (!mark) return null;
+  const after = rest.slice(mark[1].length);
+  const gap = indentOf(after);
+  return indent + mark[1].length + (!after.trim() || gap > 4 ? 1 : gap);
+}
+
 function kindsOf(lines) {
   const kinds = [];
+  let open = [];
   let fence = null;
+  let previous = "blank";
   lines.forEach((raw, index) => {
     const line = raw.replace(/\r$/, "");
+    const indent = indentOf(line);
+    const blank = !line.trim();
+    if (fence && !blank && indent < fence.base) fence = null;
     if (fence) {
-      const close = CODE_CLOSE.exec(line);
+      const close = indent - fence.base <= 3 ? FENCE_CLOSE.exec(line.trimStart()) : null;
       const closing = Boolean(close && close[1][0] === fence.char && close[1].length >= fence.size);
       kinds.push({ kind: "code", from: fence.from, ...(closing ? { close: true } : {}) });
       if (closing) fence = null;
+      previous = "code";
       return;
     }
-    const open = CODE_FENCE.exec(line);
-    if (open) {
-      fence = { char: open[1][0], size: open[1].length, from: index };
-      kinds.push({ kind: "code", from: index });
-    } else kinds.push({ kind: HEADING.test(line) ? "heading" : line.trim() ? "text" : "blank" });
+    if (blank) {
+      kinds.push({ kind: "blank" });
+      previous = "blank";
+      return;
+    }
+    const before = open;
+    const here = within(open, indent);
+    const rest = line.trimStart();
+    const near = indent - here.base <= 3;
+    const opening = near ? FENCE_OPEN.exec(rest) : null;
+    if (opening) {
+      fence = { char: opening[1][0], size: opening[1].length, from: index, base: here.base };
+      open = open.slice(0, here.depth);
+      kinds.push({ kind: "code", from: index, indent, open: before, base: here.base, depth: here.depth });
+      previous = "code";
+      return;
+    }
+    const item = near ? itemIndent(rest, indent) : null;
+    const heading = HEADING.test(line);
+    const lazy = previous === "text" && item == null && !heading;
+    if (!lazy) open = open.slice(0, here.depth);
+    if (item != null) open = [...open, item];
+    kinds.push({ kind: heading ? "heading" : "text", indent, open: before, lazy });
+    previous = heading ? "heading" : "text";
   });
   return kinds;
 }
@@ -110,16 +175,34 @@ export function codeLanguage(info) {
 function fencesOf(lines, kinds) {
   const fences = new Map();
   kinds.forEach((kind, index) => {
-    if (kind.kind !== "code" || kind.from !== index || /^[ \t]/.test(lines[index])) return;
+    if (kind.kind !== "code" || kind.from !== index) return;
     let last = index;
     while (kinds[last + 1]?.kind === "code" && kinds[last + 1].from === index) last += 1;
     const closed = last > index && kinds[last].close === true;
-    const inner = lines.slice(index + 1, closed ? last : last + 1).map((one) => one.replace(/\r$/, ""));
+    const inner = lines.slice(index + 1, closed ? last : last + 1).map((one) => dedent(one.replace(/\r$/, ""), kind.indent));
     if (!closed) while (inner.length && !inner.at(-1).trim()) inner.pop();
-    const info = lines[index].replace(/\r$/, "").replace(/^(`{3,}|~{3,})/, "").trim();
-    fences.set(index, { end: last + 1, code: { info, label: fenceLabel(info), language: codeLanguage(info), text: inner.join("\n") } });
+    const info = lines[index].replace(/\r$/, "").trimStart().replace(/^(`{3,}|~{3,})/, "").trim();
+    fences.set(index, { end: last + 1, base: kind.base, depth: kind.depth, code: { info, label: fenceLabel(info), language: codeLanguage(info), text: inner.join("\n") } });
   });
   return fences;
+}
+
+function framesOf(kinds, fences) {
+  const ends = new Map([...fences.values()].map((fence) => [fence.end, fence]));
+  const frames = [];
+  const drops = [];
+  let frame = NO_FRAME;
+  kinds.forEach((kind, index) => {
+    const ended = ends.get(index);
+    if (ended) frame = ended.depth ? { base: ended.base, depth: ended.depth } : NO_FRAME;
+    const starts = kind.kind === "code" ? kind.from === index : kind.kind !== "blank";
+    if (frame.base && starts && !kind.lazy && kind.indent < frame.base) {
+      frame = within(kind.open, kind.indent);
+      drops.push(index);
+    }
+    frames.push(frame);
+  });
+  return { frames, drops };
 }
 
 export function markdownBlocks(text, line = null) {
@@ -128,7 +211,8 @@ export function markdownBlocks(text, line = null) {
   const lines = all.slice(offset);
   const kinds = kindsOf(lines);
   const fences = fencesOf(lines, kinds);
-  const starts = new Set([0]);
+  const { frames, drops } = framesOf(kinds, fences);
+  const starts = new Set([0, ...drops]);
   kinds.forEach((kind, index) => kind.kind === "heading" && starts.add(index));
   for (const [start, fence] of fences) {
     starts.add(start);
@@ -150,15 +234,17 @@ export function markdownBlocks(text, line = null) {
   ordered.forEach((start, index) => {
     const end = ordered[index + 1] ?? lines.length;
     if (kinds.slice(start, end).every((kind) => kind.kind === "blank")) return;
-    const part = lines.slice(start, end);
+    const fence = fences.get(start);
+    const frame = fence ?? frames[start] ?? NO_FRAME;
+    const flat = (one) => (frame.base && !fence ? dedent(one, frame.base) : one);
+    const part = lines.slice(start, end).map(flat);
     if (unit && unit.first >= start && unit.first < end) {
       const from = part.slice(0, unit.first - start).reduce((sum, one) => sum + one.length + 1, 0);
-      const to = from + lines.slice(unit.first, unit.last + 1).join("\n").length;
+      const to = from + lines.slice(unit.first, Math.min(unit.last + 1, end)).map(flat).join("\n").length;
       mark = { index: blocks.length, start: from, end: to };
     }
     const level = kinds[start].kind === "heading" ? HEADING.exec(lines[start])[1].length : null;
-    const fence = fences.get(start);
-    blocks.push({ text: part.join("\n"), line: offset + start + 1, ...(level ? { heading: level } : {}), ...(fence ? { code: fence.code } : {}) });
+    blocks.push({ text: part.join("\n"), line: offset + start + 1, ...(level ? { heading: level } : {}), ...(fence ? { code: fence.code } : {}), ...(frame.depth ? { depth: frame.depth } : {}) });
   });
   return { blocks, mark };
 }

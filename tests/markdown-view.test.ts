@@ -769,6 +769,15 @@ describe("code blocks", () => {
     expect(gaps).toEqual([[], [[12]], [[10]]]);
   });
 
+  test("a code block in a list sits one level in for each level of its item, and copies without the item's indent", async () => {
+    files[FILE] = ["- Install:", "", "  ```sh", "  bun install", "  ```", "  - Then:", "", "    ```sh", "    bun test", "    ```", "- Done"].join("\n");
+    const { view, cx } = await open();
+    const pads = byKey(view.render(), "md-blocks").kids.map((child) => own(child, "pl"));
+    expect(pads).toEqual([[], [[44]], [[44]], [[64]], []]);
+    click(byKey(view.render(), "md-code-8-copy"), cx);
+    expect(cx.clipboard).toEqual(["bun test"]);
+  });
+
   test("Copy puts the code without its fences on the clipboard and says Copied for a moment", async () => {
     const { view, cx } = await open();
     click(byKey(view.render(), "md-code-5-copy"), cx);

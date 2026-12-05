@@ -166,9 +166,59 @@ describe("blocks", () => {
     expect(blocks[1].code?.label).toBe("ts");
   });
 
-  test("a fence indented in a list stays in the prose, so the list isn't cut", () => {
-    const text = "- step\n\n  ```sh\n  bun test\n  ```\n- next";
+  test("a fence in a list item is a code block one level in, and the list goes on after it", () => {
+    expect(markdownBlocks("- step\n\n  ```sh\n  bun test\n  ```\n- next").blocks).toEqual([
+      { text: "- step\n", line: 1 },
+      { text: "  ```sh\n  bun test\n  ```", line: 3, code: { info: "sh", label: "sh", language: "sh", text: "bun test" }, depth: 1 },
+      { text: "- next", line: 6 },
+    ]);
+  });
+
+  test("the rest of the item comes after the code without its indent, so a line four spaces in stays prose", () => {
+    const { blocks } = markdownBlocks("1. one\n   ```ts\n   const a = 1;\n     two spaces more\n   ```\n   still one\n\n       code of the item\n2. two");
+    expect(blocks.map((block) => [block.line, block.text, block.depth ?? 0])).toEqual([
+      [1, "1. one", 0],
+      [2, "   ```ts\n   const a = 1;\n     two spaces more\n   ```", 1],
+      [6, "still one\n\n    code of the item", 1],
+      [9, "2. two", 0],
+    ]);
+    expect(blocks[1].code?.text).toBe("const a = 1;\n  two spaces more");
+  });
+
+  test("a fence in a nested item is two levels in, and each level picks up where its lines start", () => {
+    const { blocks } = markdownBlocks("- top\n  - sub\n\n    ```sh\n    x\n    ```\n  - sub two\n- top two");
+    expect(blocks.map((block) => [block.line, block.text, block.depth ?? 0])).toEqual([
+      [1, "- top\n  - sub\n", 0],
+      [4, "    ```sh\n    x\n    ```", 2],
+      [7, "- sub two", 1],
+      [8, "- top two", 0],
+    ]);
+  });
+
+  test("a line back at the margin ends the item and the fence open in it", () => {
+    const { blocks } = markdownBlocks("- a\n  ```sh\n  x\n\nafter");
+    expect(blocks.map((block) => [block.text, block.code?.text ?? null, block.depth ?? 0])).toEqual([
+      ["- a", null, 0],
+      ["  ```sh\n  x\n", "x", 1],
+      ["after", null, 0],
+    ]);
+  });
+
+  test("a fence four spaces past its container is indented code, and one to three spaces in at the margin is a code block", () => {
+    const text = "Para\n\n    ```sh\n    x\n    ```";
     expect(markdownBlocks(text).blocks).toEqual([{ text, line: 1 }]);
+    expect(markdownBlocks(" ```sh\n x\n ```").blocks).toEqual([{ text: " ```sh\n x\n ```", line: 1, code: { info: "sh", label: "sh", language: "sh", text: "x" } }]);
+  });
+
+  test("a lazy line keeps its item open, and a thematic break isn't an item", () => {
+    expect(markdownBlocks("- a\nlazy\n  ```sh\n  x\n  ```").blocks[1]).toMatchObject({ line: 3, depth: 1 });
+    expect(markdownBlocks("- - -\n  ```sh\n  x\n  ```").blocks.map((block) => [block.code?.text ?? null, block.depth ?? 0])).toEqual([[null, 0], ["x", 0]]);
+  });
+
+  test("a line in the rest of an item marks its paragraph without the item's indent, within its block", () => {
+    const { blocks, mark } = markdownBlocks("1. one\n   ```ts\n   x\n   ```\n   still one\n   and more\n2. two", 6);
+    expect(mark).toEqual({ index: 2, start: 0, end: "still one\nand more".length });
+    expect(blocks[2].text.slice(mark!.start, mark!.end)).toBe("still one\nand more");
   });
 
   test("a fence closes on the same mark at least as long, and an unclosed one runs to the end", () => {

@@ -14,6 +14,7 @@ const EDITOR = { name: "Open", argv: ["open"] };
 const READING = { width: 760, text: 14 };
 const REVEAL_MS = 40;
 const GAP_ABOVE = { text: 10, code: 12, heading: [28, 30, 23, 20, 18, 17] };
+const LIST_INDENT = 20;
 const COPIED_MS = 1500;
 const REMOTE_MS = 10000;
 const MODES = [
@@ -583,6 +584,7 @@ export default class Markdown extends View {
                 .w_full()
                 .max_w(READING.width)
                 .px(24)
+                .when(Boolean(block.depth), (el) => el.pl(24 + block.depth * LIST_INDENT))
                 .when(index > 0, (el) => el.pt(gapAbove(block)))
                 .child(this.block(file, block, index, t)),
             ),
