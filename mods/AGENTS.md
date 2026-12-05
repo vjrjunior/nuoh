@@ -15,7 +15,7 @@ Each folder is one of this repo's mods, the source of a `nuoh-<name>` copy; the 
 
 - `close(cx)` is Herdr's: it runs when the pane, block or overlay goes. Give your own method another name; a popup closes itself with `closeOverlay(props().overlay)`.
 - `run()` returns `null` in a mod. To use what a command made (a space, a tab, a terminal), run `exec("herdr-app", ["do", name, JSON.stringify(args)])` and parse its output, as `mods/move-tab/io.js` does.
-- `nextCommand()` gives only the command's name, and Herdr's `prompt` runs `run(command.name, { ...command.args, name })`. To hand a mod data, write a shared key first (`markdown.request`, then `nuoh-markdown.show`), or draw the input in the mod's own popup, as the Spaces tree's folder popups do.
+- `nextCommand()` gives only the command's name, and Herdr's `prompt` runs `run(command.name, { ...command.args, name })`. A value after a colon stays in that name: running `nuoh-x.show:/a/b` gives `show:/a/b`, so a toast's `action` can carry a folder or a key; split it at the first `:`. For more, write a shared key first (`markdown.request`, then `nuoh-markdown.show`), or draw the input in the mod's own popup, as the Spaces tree's folder popups do.
 - `<mod>.<command>` reaches shown copies only. A floating block that renders an empty `div()` counts as shown.
 - `setShared` redraws every mod. Never call it from `render` or a hover: publish real changes, from an event or a timer.
 - `exec` gives up after 30 s unless it gets a `timeout`; `nuoh-sync` gives the rebuild 120 s, and runs `bun` by the absolute path apply put in its props.
