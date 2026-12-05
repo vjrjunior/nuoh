@@ -4,7 +4,8 @@ import { byKey, click, find, flush, herdr, makeCx, type Node, svgs, texts } from
 const { default: Ports } = await import("../mods/ports/main.js");
 
 const LSOF = ["p4312", "cnode", "f20", "n127.0.0.1:5173", "f21", "n[::1]:5173", "p616", "cControlCenter", "f9", "n*:7000", ""].join("\n");
-const PS = ["  701     1 12:00 Sat Dec  5 12:30:00 2026", " 4312   701 05:00 Sat Dec  5 12:37:00 2026", "  616     1 02:25:45 Sat Dec  5 10:19:52 2026", ""].join("\n");
+const PS = ["  701     1 12:00 Sat Dec  5 12:30:00 2026", " 4312   701 05:00 Sat Dec  5 12:37:00 2026", "  616     1 02:25:45 Sat Dec  5 10:19:52 2026", " 7108     1 05:00 Sat Dec  5 12:37:00 2026", " 7110  7108 04:59 Sat Dec  5 12:37:01 2026", ""].join("\n");
+const NGINX = ["p7108", "cnginx", "f5", "d0xd41b", "n*:80", "f7", "d0x8797", "n*:443", "p7110", "cnginx", "f5", "d0xd41b", "n*:80", "f7", "d0x8797", "n*:443", ""].join("\n");
 const CWDS = ["p4312", "fcwd", "n/Users/me/code/web", "p616", "fcwd", "n/", ""].join("\n");
 const COMMANDS = " 4312 node vite --port 5173\n  616 /System/ControlCenter\n";
 const STARTED = "Sat Dec  5 12:37:00 2026";
@@ -31,7 +32,7 @@ function answer(command: string, args: string[]): Answer {
   if (line.startsWith("lsof -nP")) return listing();
   if (line.startsWith("ps -axo")) return { stdout: PS };
   if (line.startsWith("lsof -a -p")) return { code: 1, stdout: CWDS };
-  if (line.startsWith("ps -o pid=,command=")) return { stdout: COMMANDS };
+  if (line.startsWith("ps -o pid=,args=")) return { stdout: COMMANDS };
   if (line.startsWith("ps -o lstart=")) return alive ? { stdout: `${STARTED}  \n` } : { code: 1 };
   if (command === "kill") {
     if (!survives || args[0] === "-KILL") alive = false;
@@ -89,6 +90,25 @@ describe("the list", () => {
     expect(texts(row(view, 616)).slice(0, 4)).toEqual([":7000", "ControlCenter", expect.any(String), "No pane runs it"]);
     const list = byKey(view, "ports-list");
     expect(list.kids.map((kid) => kid.key)).toEqual(["ports-row-4312", "ports-row-616"]);
+  });
+
+  test("a master and its worker holding the same sockets are one row, and Stop goes to the master", async () => {
+    listing = () => ({ stdout: NGINX });
+    const { root, cx } = await mount();
+    const list = byKey(root(), "ports-list");
+    expect(list.kids.map((kid) => kid.key)).toEqual(["ports-row-7108"]);
+    expect(texts(row(root(), 7108)).slice(0, 2)).toEqual([":80  :443", "nginx"]);
+    click(stopButton(root(), 7108), cx);
+    click(stopButton(root(), 7108), cx);
+    await flush(16);
+    expect(ran.filter(([command]) => command === "kill")).toEqual([["kill", "-TERM", "7108"]]);
+  });
+
+  test("a Claude in a pane reads as Herdr's name for it, not its version", async () => {
+    listing = () => ({ stdout: ["p4312", "c2.1.337", "f20", "d0xaaaa", "n127.0.0.1:41234", ""].join("\n") });
+    herdr.terminals = () => [{ address: "t1", pid: 701, state: "live", parent: null, program: { key: "claude", name: "Claude Code", shell: false } }];
+    const { root } = await mount();
+    expect(texts(row(root(), 4312)).slice(0, 2)).toEqual([":41234", "Claude Code"]);
   });
 
   test("a row with a pane focuses that pane on a click; one without has no click", async () => {

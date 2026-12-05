@@ -6,7 +6,11 @@ import {
   armedNote,
   blockShown,
   keepStops,
+  mergeShared,
   ownerOf,
+  programName,
+  runsInFront,
+  shownName,
   paneLabel,
   paneOf,
   parseCommands,
@@ -34,6 +38,13 @@ const PS = [
 ].join("\n");
 const CWDS = ["p616", "fcwd", "n/", "p4312", "fcwd", "n/Users/me/code/web", "p900", "fcwd", "n/opt/homebrew/var/postgres", ""].join("\n");
 const COMMANDS = ["  616 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter", " 4312 node /Users/me/code/web/node_modules/.bin/vite --port 5173", "  900 /opt/homebrew/bin/postgres -D /opt/homebrew/var/postgres", ""].join("\n");
+const NGINX = ["p7108", "cnginx", "f5", "d0xd41b", "n*:80", "f6", "d0xaf06", "n*:80", "f7", "d0x8797", "n*:443", "p7110", "cnginx", "f5", "d0xd41b", "n*:80", "f6", "d0xaf06", "n*:80", "f7", "d0x8797", "n*:443", "p7111", "cnginx", "f5", "d0xd41b", "n*:80", "p8000", "cnginx", "f5", "d0x1111", "n*:8080", ""].join("\n");
+const NGINX_PS = new Map([
+  [7108, { ppid: 1, elapsed: 5000, started: "Sat Dec  5 11:32:08 2026" }],
+  [7110, { ppid: 7108, elapsed: 4999, started: "Sat Dec  5 11:32:09 2026" }],
+  [7111, { ppid: 7108, elapsed: 4999, started: "Sat Dec  5 11:32:09 2026" }],
+  [8000, { ppid: 1, elapsed: 10, started: "Sat Dec  5 12:41:50 2026" }],
+]);
 const NOW = Date.UTC(2026, 11, 5, 12, 42, 0);
 
 const terminals = [
@@ -75,11 +86,54 @@ describe("reading who listens", () => {
 
   test("lsof's fields give each process its name and its ports once, lowest first", () => {
     expect(parseListeners(LSOF)).toEqual([
-      { pid: 616, name: "ControlCenter", ports: [5000, 7000] },
-      { pid: 4312, name: "node", ports: [5173, 24678] },
-      { pid: 900, name: "postgres", ports: [5432] },
+      { pid: 616, name: "ControlCenter", ports: [5000, 7000], sockets: [] },
+      { pid: 4312, name: "node", ports: [5173, 24678], sockets: [] },
+      { pid: 900, name: "postgres", ports: [5432], sockets: [] },
     ]);
     expect(parseListeners("")).toEqual([]);
+  });
+
+  test("each socket is known by its device, or its inode where the device is shared", () => {
+    expect(parseListeners(NGINX)[0]?.sockets).toEqual(["0xd41b/", "0xaf06/", "0x8797/"]);
+    expect(parseListeners(["p5", "cx", "f3", "d0,9", "i8812", "n*:3000", "f4", "d0,9", "i8813", "n*:3001", ""].join("\n"))[0]?.sockets).toEqual(["0,9/8812", "0,9/8813"]);
+  });
+
+  test("processes that hold the same sockets are one row, for the parent that made them", () => {
+    expect(mergeShared(parseListeners(NGINX), NGINX_PS)).toEqual([
+      { pid: 7108, name: "nginx", ports: [80, 443], sockets: ["0xd41b/", "0xaf06/", "0x8797/"], others: [7110, 7111] },
+      { pid: 8000, name: "nginx", ports: [8080], sockets: ["0x1111/"], others: [] },
+    ]);
+  });
+
+  test("without a parent among them, the oldest holder stands for the others", () => {
+    const procs = new Map([
+      [20, { ppid: 1, elapsed: 30, started: "a" }],
+      [21, { ppid: 1, elapsed: 90, started: "b" }],
+    ]);
+    const shared = [
+      { pid: 20, name: "a", ports: [3000], sockets: ["s1"] },
+      { pid: 21, name: "b", ports: [3000], sockets: ["s1"] },
+    ];
+    expect(mergeShared(shared, procs).map((one) => [one.pid, one.others])).toEqual([[21, [20]]]);
+  });
+
+  test("processes on the same port with sockets of their own stay apart", () => {
+    const apart = [
+      { pid: 30, name: "a", ports: [3000], sockets: ["s1"] },
+      { pid: 31, name: "b", ports: [3000], sockets: ["s2"] },
+      { pid: 32, name: "c", ports: [4000], sockets: [] },
+    ];
+    expect(mergeShared(apart, new Map()).map((one) => one.pid)).toEqual([30, 31, 32]);
+  });
+
+  test("a program whose name is only a version is named by its command", () => {
+    expect(programName("2.1.337", "claude --resume 4f00b374")).toBe("claude");
+    expect(programName("2.1.337", "/Users/me/.local/bin/claude")).toBe("claude");
+    expect(programName("v22.1.0", "node server.js")).toBe("node");
+    expect(programName("2.1.337", "2.1.337")).toBe("2.1.337");
+    expect(programName("2.1.337", null)).toBe("2.1.337");
+    expect(programName("node", "node vite")).toBe("node");
+    expect(programName("python3.12", "python3.12 -m http.server")).toBe("python3.12");
   });
 
   test("ps gives each process its parent, how long it has run and when it started", () => {
@@ -109,8 +163,8 @@ describe("finding the pane that runs it", () => {
   test("the walk goes up the parents until a terminal Herdr knows, and stops at launchd", () => {
     const procs = parseProcesses(PS);
     const owners = terminalsByPid(terminals);
-    expect(ownerOf(4312, procs, owners)).toBe("t1");
-    expect(ownerOf(701, procs, owners)).toBe("t1");
+    expect(ownerOf(4312, procs, owners)).toEqual({ terminal: "t1", hops: 2 });
+    expect(ownerOf(701, procs, owners)).toEqual({ terminal: "t1", hops: 0 });
     expect(ownerOf(616, procs, owners)).toBeNull();
     expect(ownerOf(12345, procs, owners)).toBeNull();
   });
@@ -129,6 +183,20 @@ describe("finding the pane that runs it", () => {
     expect(paneOf("t9", terminals, panes)).toBeNull();
   });
 
+  test("the terminal's program names only the process it runs in front, never a shell", () => {
+    const vite = { key: "vite", name: "Vite", shell: false };
+    const zsh = { key: "shell", name: "zsh", shell: true };
+    const row = (hops: number) => ({ pid: 50, name: "node", hops });
+    expect(shownName(row(0), { program: vite })).toBe("Vite");
+    expect(shownName(row(1), { program: vite })).toBe("Vite");
+    expect(shownName(row(2), { program: vite })).toBe("node");
+    expect(shownName(row(1), { program: zsh })).toBe("node");
+    expect(shownName(row(1), undefined)).toBe("node");
+    expect(runsInFront(row(3), { foreground: { pid: 50 } })).toBe(true);
+    expect(runsInFront(row(1), { foreground: { pid: 49 } })).toBe(false);
+    expect(runsInFront({ pid: 50, hops: null }, {})).toBe(false);
+  });
+
   test("a pane reads as its space and its title", () => {
     expect(paneLabel(panes[0], spaces)).toBe("web › pnpm dev");
     expect(paneLabel({ ...panes[0], name: "server" }, spaces)).toBe("web › server");
@@ -138,9 +206,10 @@ describe("finding the pane that runs it", () => {
 
 describe("the list", () => {
   test("a scan runs lsof, then ps and lsof once more for the listeners only, and keys each row by pid and start", async () => {
-    const io = fakeIo({ "lsof -nP": { stdout: LSOF }, "ps -axo": { stdout: PS }, "lsof -a -p": { code: 1, stdout: CWDS }, "ps -o pid=,command=": { stdout: COMMANDS } });
+    const io = fakeIo({ "lsof -nP": { stdout: LSOF }, "ps -axo": { stdout: PS }, "lsof -a -p": { code: 1, stdout: CWDS }, "ps -o pid=,args=": { stdout: COMMANDS } });
     const rows = await scan(io, terminals, NOW);
-    expect(io.ran.map((args) => args.slice(0, 3).join(" "))).toEqual(["lsof -nP -iTCP", "ps -axo pid=,ppid=,etime=,lstart=", "lsof -a -p", "ps -o pid=,command="]);
+    expect(io.ran.map((args) => args.slice(0, 3).join(" "))).toEqual(["lsof -nP -iTCP", "ps -axo pid=,ppid=,etime=,lstart=", "lsof -a -p", "ps -o pid=,args="]);
+    expect(io.ran[0]).toEqual(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcdin"]);
     expect(io.ran[2]).toEqual(["lsof", "-a", "-p", "616,4312,900", "-d", "cwd", "-Fpn"]);
     expect(rows.map((row) => row.pid)).toEqual([616, 4312, 900]);
     expect(rows[1]).toEqual({
@@ -148,12 +217,24 @@ describe("the list", () => {
       pid: 4312,
       name: "node",
       ports: [5173, 24678],
+      others: [],
       started: "Sat Dec  5 12:37:00 2026",
       since: NOW - 300_000,
       folder: "/Users/me/code/web",
       command: "node /Users/me/code/web/node_modules/.bin/vite --port 5173",
       terminal: "t1",
+      hops: 2,
     });
+  });
+
+  test("nginx's master and workers, holding the same sockets, scan as one row for the master", async () => {
+    const ps = [...NGINX_PS].map(([pid, proc]) => `${pid} ${proc.ppid} 01:23:20 ${proc.started}`).join("\n");
+    const io = fakeIo({ "lsof -nP": { stdout: NGINX }, "ps -axo": { stdout: ps }, "lsof -a -p": { stdout: "" }, "ps -o pid=,args=": { stdout: "7108 nginx: master process\n7110 nginx: worker process\n" } });
+    const rows = await scan(io, [], NOW);
+    expect(rows.map((row) => [row.pid, row.ports, row.others, row.started, row.command])).toEqual([
+      [7108, [80, 443], [7110, 7111], "Sat Dec  5 11:32:08 2026", "nginx: master process"],
+      [8000, [8080], [], "Sat Dec  5 12:41:50 2026", null],
+    ]);
   });
 
   test("nothing listening is an empty list, and lsof failing outright is an error", async () => {
@@ -162,13 +243,25 @@ describe("the list", () => {
   });
 
   test("rows with a pane come first, each saying where it runs, the rest say no pane runs them", async () => {
-    const io = fakeIo({ "lsof -nP": { stdout: LSOF }, "ps -axo": { stdout: PS }, "lsof -a -p": { stdout: CWDS }, "ps -o pid=,command=": { stdout: COMMANDS } });
+    const io = fakeIo({ "lsof -nP": { stdout: LSOF }, "ps -axo": { stdout: PS }, "lsof -a -p": { stdout: CWDS }, "ps -o pid=,args=": { stdout: COMMANDS } });
     const rows = shownRows(await scan(io, terminals, NOW), { terminals, panes, spaces });
     expect(rows.map((row) => [row.pid, row.pane, row.where])).toEqual([
       [4312, "p1", "web › pnpm dev"],
       [616, null, NO_PANE],
       [900, null, NO_PANE],
     ]);
+  });
+
+  test("a Claude in a pane is named as Herdr names it, not by the version it puts in its process title", async () => {
+    const claudeLsof = ["p4431", "c2.1.337", "f26", "d0xaaaa", "n127.0.0.1:41234", ""].join("\n");
+    const claudePs = ["  701     1 12:00 Sat Dec  5 12:30:00 2026", " 4431   701 05:00 Sat Dec  5 12:37:00 2026", ""].join("\n");
+    const io = fakeIo({ "lsof -nP": { stdout: claudeLsof }, "ps -axo": { stdout: claudePs }, "lsof -a -p": { stdout: "" }, "ps -o pid=,args=": { stdout: " 4431 claude --resume 4f00b374\n" } });
+    const found = await scan(io, terminals, NOW);
+    expect(found[0]?.name).toBe("claude");
+    const claude = { key: "claude", name: "Claude Code", shell: false, agent: true };
+    const named = shownRows(found, { terminals: [{ ...terminals[0], program: claude }], panes, spaces });
+    expect(named[0]?.name).toBe("Claude Code");
+    expect(shownRows(found, { terminals: [], panes, spaces })[0]?.name).toBe("claude");
   });
 
   test("ports read as a colon and the number", () => {

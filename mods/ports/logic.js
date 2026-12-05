@@ -7,7 +7,8 @@ export const SETTLE_TRIES = 6;
 export const PARENT_HOPS = 64;
 export const TERMINAL_HOPS = 16;
 export const NO_PANE = "No pane runs it";
-export const LISTENERS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"];
+export const LISTENERS = ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcdin"];
+export const VERSION_NAME = /^v?\d+(?:\.\d+)+\S*$/;
 export const PROCESSES = ["-axo", "pid=,ppid=,etime=,lstart="];
 
 export const SIGNALS = {
@@ -35,20 +36,61 @@ export function portOf(name) {
 export function parseListeners(text) {
   const byPid = new Map();
   let current = null;
+  let file = { device: "", inode: "" };
   for (const line of lines(text)) {
     const tag = line[0];
     const value = line.slice(1);
     if (tag === "p") {
       const pid = Number(value);
-      current = Number.isInteger(pid) && pid > 0 ? (byPid.get(pid) ?? { pid, name: "", ports: [] }) : null;
+      current = Number.isInteger(pid) && pid > 0 ? (byPid.get(pid) ?? { pid, name: "", ports: [], sockets: [] }) : null;
       if (current) byPid.set(pid, current);
+      file = { device: "", inode: "" };
     } else if (tag === "c" && current) current.name = value;
+    else if (tag === "f") file = { device: "", inode: "" };
+    else if (tag === "d") file.device = value;
+    else if (tag === "i") file.inode = value;
     else if (tag === "n" && current) {
       const port = portOf(value);
-      if (port != null && !current.ports.includes(port)) current.ports.push(port);
+      if (port == null) continue;
+      if (!current.ports.includes(port)) current.ports.push(port);
+      const socket = file.device || file.inode ? `${file.device}/${file.inode}` : null;
+      if (socket && !current.sockets.includes(socket)) current.sockets.push(socket);
     }
   }
   return [...byPid.values()].filter((one) => one.ports.length > 0).map((one) => ({ ...one, ports: [...one.ports].sort((a, b) => a - b) }));
+}
+
+function rootOf(group, procs) {
+  const pids = new Set(group.map((one) => one.pid));
+  const roots = group.filter((one) => !pids.has(procs.get(one.pid)?.ppid));
+  const age = (one) => procs.get(one.pid)?.elapsed ?? -1;
+  return [...(roots.length ? roots : group)].sort((a, b) => age(b) - age(a) || a.pid - b.pid)[0];
+}
+
+export function mergeShared(listeners, procs) {
+  const link = new Map(listeners.map((one) => [one.pid, one.pid]));
+  const find = (pid) => (link.get(pid) === pid ? pid : find(link.get(pid)));
+  const holder = new Map();
+  for (const one of listeners) {
+    for (const socket of one.sockets ?? []) {
+      if (holder.has(socket)) link.set(find(one.pid), find(holder.get(socket)));
+      else holder.set(socket, one.pid);
+    }
+  }
+  const groups = new Map();
+  for (const one of listeners) groups.set(find(one.pid), [...(groups.get(find(one.pid)) ?? []), one]);
+  return [...groups.values()].map((group) => {
+    const root = rootOf(group, procs);
+    const ports = [...new Set(group.flatMap((one) => one.ports))].sort((a, b) => a - b);
+    return { pid: root.pid, name: root.name, ports, sockets: root.sockets ?? [], others: group.filter((one) => one !== root).map((one) => one.pid).sort((a, b) => a - b) };
+  });
+}
+
+export function programName(name, command) {
+  if (!VERSION_NAME.test(name ?? "")) return name;
+  const first = String(command ?? "").trim().split(/\s+/)[0] ?? "";
+  const base = first.split("/").pop();
+  return base && !VERSION_NAME.test(base) ? base : name;
 }
 
 export function parseEtime(text) {
@@ -100,11 +142,23 @@ export function terminalsByPid(terminals) {
 
 export function ownerOf(pid, procs, owners) {
   let at = pid;
-  for (let hop = 0; hop <= PARENT_HOPS && at > 1; hop++) {
-    if (owners.has(at)) return owners.get(at);
+  for (let hops = 0; hops <= PARENT_HOPS && at > 1; hops++) {
+    if (owners.has(at)) return { terminal: owners.get(at), hops };
     at = procs.get(at)?.ppid ?? 0;
   }
   return null;
+}
+
+export function runsInFront(row, terminal) {
+  const front = Number(terminal?.foreground?.pid);
+  if (Number.isInteger(front) && front > 0) return front === row.pid;
+  return row.hops != null && row.hops <= 1;
+}
+
+export function shownName(row, terminal) {
+  const program = terminal?.program;
+  if (program?.name && !program.shell && runsInFront(row, terminal)) return program.name;
+  return row.name;
 }
 
 export function paneOf(address, terminals, panes) {
@@ -128,28 +182,33 @@ export function paneLabel(pane, spaces) {
 const lowest = (a, b) => a.ports[0] - b.ports[0] || a.pid - b.pid;
 
 export function listening({ listeners, procs, folders, commands, owners, now }) {
-  return listeners
+  return mergeShared(listeners, procs)
     .map((one) => {
       const proc = procs.get(one.pid);
+      const command = commands.get(one.pid) ?? null;
+      const owner = ownerOf(one.pid, procs, owners);
       return {
         key: `${one.pid}@${proc?.started ?? ""}`,
         pid: one.pid,
-        name: one.name,
+        name: programName(one.name, command),
         ports: one.ports,
+        others: one.others,
         started: proc?.started ?? null,
         since: proc?.elapsed != null ? now - proc.elapsed * 1000 : null,
         folder: folders.get(one.pid) ?? null,
-        command: commands.get(one.pid) ?? null,
-        terminal: ownerOf(one.pid, procs, owners),
+        command,
+        terminal: owner?.terminal ?? null,
+        hops: owner?.hops ?? null,
       };
     })
     .sort(lowest);
 }
 
 export function shownRows(found, { terminals, panes, spaces }) {
+  const byAddress = new Map((terminals ?? []).map((one) => [one.address, one]));
   const rows = (found ?? []).map((row) => {
     const pane = row.terminal ? paneOf(row.terminal, terminals, panes) : null;
-    return { ...row, pane: pane?.pane ?? null, where: pane ? paneLabel(pane, spaces) : NO_PANE };
+    return { ...row, name: shownName(row, byAddress.get(row.terminal)), pane: pane?.pane ?? null, where: pane ? paneLabel(pane, spaces) : NO_PANE };
   });
   return [...rows.filter((row) => row.pane), ...rows.filter((row) => !row.pane)];
 }
@@ -162,7 +221,7 @@ export async function scan(io, terminals, now) {
     return [];
   }
   const pids = listeners.map((one) => one.pid).join(",");
-  const [processes, cwds, argv] = await Promise.all([io.run("ps", PROCESSES), io.run("lsof", ["-a", "-p", pids, "-d", "cwd", "-Fpn"]), io.run("ps", ["-o", "pid=,command=", "-p", pids])]);
+  const [processes, cwds, argv] = await Promise.all([io.run("ps", PROCESSES), io.run("lsof", ["-a", "-p", pids, "-d", "cwd", "-Fpn"]), io.run("ps", ["-o", "pid=,args=", "-p", pids])]);
   return listening({ listeners, procs: parseProcesses(processes.stdout), folders: parseFolders(cwds.stdout), commands: parseCommands(argv.stdout), owners: terminalsByPid(terminals), now });
 }
 
