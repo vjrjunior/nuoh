@@ -27,7 +27,7 @@ A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: 
 - `exact(copy, from, to, expected = 1)` fails unless `from` appears exactly `expected` times across the copy's files; `pattern(copies, regex, to, minimum)` fails under `minimum` matches. A failure names the recipe and installs nothing, so an anchor that a Herdr update changes keeps the old build running.
 - Recipes share copies: `tabs` goes through `git-graph-panel`, `move-tab`, the extras, `nuoh-frame` and `nuoh-cards`; `menu` through `spaces-tree`, `markdown`, `move-tab`, `copy-mode` and `agent-actions` (`grep -n 'copies\.' recipes/*.ts`). Anchor on Herdr's own text that no recipe before yours rewrites.
 - A new anchor also goes in the fake copy in `tests/herdr-home.ts`. Each recipe that anchors on Herdr's text has a test in `tests/recipes.test.ts`, "a … that changed fails the recipe", that overrides the file and expects `recipe <name>:`; it must still fail on your recipe's own anchor.
-- Only `from: "repo"` mods get the kit and `lib/`: the generator adds them while reading, before any recipe runs. A view that needs the kit is a mod of this repo, as `mods/agent-list` replaces Herdr's `agents`.
+- A `from: "repo"` mod gets the kit and `lib/` while the generator reads it, before any recipe runs. A copy of Herdr's mods gets the kit after the recipes: an import of `../../kit/kit.js` (or another kit module) that a recipe patches in is rewritten and the module installed beside the copy, with the rules and errors a repo mod gets ([`kit/AGENTS.md`](../kit/AGENTS.md#importing)), and a copy without one comes out as the recipes left it. Put the import beside the copy's own imports at the top of its file.
 
 ## Keys
 

@@ -17,7 +17,7 @@
 
 - A mod imports the kit as `../../kit/kit.js`, and the file type icons as `../../kit/file-icons.js`, by no other path: the generator refuses another path to a `kit/` module, rewrites the import to `./<name>.js` and copies the module, and the kit modules it imports as `./<name>.js`, into the installed mod. A mod can't have a file named like one of them.
 - Icon paths come from `KIT = { name: "kit" }`. The generator prefixes the name, so the icons are read from `mods/nuoh-kit/icons/` and the type icons from `mods/nuoh-kit/file-icons/`, where they are installed once. An extra's mods use these too: an extra has no kit or icons of its own.
-- A layout whose mods use the kit must include the `kit` recipe: the generator refuses otherwise. A copy of one of Herdr's mods can't import the kit.
+- A layout whose mods use the kit must include the `kit` recipe: the generator refuses otherwise. A copy of one of Herdr's mods imports it the same way, through a recipe that patches the import in: the generator handles a repo mod's imports as it reads the mod, and a copy's after the recipes run ([`recipes/AGENTS.md`](../recipes/AGENTS.md#patching-a-copy-of-herdrs-mods)).
 - `scripts/test-panel.ts` gives the test panel its own `kit.js` with `KIT` pointed at `nuoh-kit`, so the panel draws its icons only once the layout is applied.
 
 ## Icons

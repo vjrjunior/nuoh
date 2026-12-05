@@ -24,11 +24,11 @@ const KIT_SPECIFIER = /(["'`])((?:[^"'`\n]*\/)?kit\/([a-z-]+\.js))\1/g;
 const KIT_SIBLING = /(["'`])\.\/([a-z-]+\.js)\1/g;
 const KIT_FOLDERS = ["icons", "file-icons"];
 
-function installKit(source: ModSource, options: GenerateOptions, files: Record<string, string>): void {
+function installKit(mod: string, options: GenerateOptions, files: Record<string, string>): void {
   const wanted: string[] = [];
   for (const [file, text] of Object.entries(files)) {
     for (const match of text.matchAll(KIT_SPECIFIER)) {
-      if (match[2] !== `../../kit/${match[3]}`) throw new RecipeError(`${source.name}/${file}: import the kit as "../../kit/${match[3]}"`);
+      if (match[2] !== `../../kit/${match[3]}`) throw new RecipeError(`${mod}/${file}: import the kit as "../../kit/${match[3]}"`);
     }
     files[file] = text.replace(KIT_SPECIFIER, (_whole, quote: string, _path: string, name: string) => {
       wanted.push(name);
@@ -40,15 +40,17 @@ function installKit(source: ModSource, options: GenerateOptions, files: Record<s
   while (wanted.length > 0) {
     const name = wanted.pop() as string;
     if (added.has(name)) continue;
-    if (own.has(name)) throw new RecipeError(`${source.name}/${name} has the name of a module in kit/`);
+    if (own.has(name)) throw new RecipeError(`${mod}/${name} has the name of a module in kit/`);
     const path = join(options.repo, "kit", name);
-    if (!existsSync(path)) throw new RecipeError(`${source.name}: kit/${name} not found`);
+    if (!existsSync(path)) throw new RecipeError(`${mod}: kit/${name} not found`);
     const text = readFileSync(path, "utf8");
     added.add(name);
     files[name] = text;
     for (const match of text.matchAll(KIT_SIBLING)) wanted.push(match[2] as string);
   }
-  if (source.name !== "kit") return;
+}
+
+function installKitIcons(options: GenerateOptions, files: Record<string, string>): void {
   for (const folder of KIT_FOLDERS) {
     const icons = join(options.repo, "kit", folder);
     if (!existsSync(icons)) continue;
@@ -101,7 +103,8 @@ function readCopy(source: ModSource, options: GenerateOptions): Copy {
     if (existsSync(icons)) {
       for (const icon of readdirSync(icons).filter((name) => name.endsWith(".svg"))) files[`icons/${icon}`] = readFileSync(join(icons, icon), "utf8");
     }
-    installKit(source, options, files);
+    installKit(source.name, options, files);
+    if (source.name === "kit") installKitIcons(options, files);
     installLib(source, options, files);
   }
   return { name: source.name, files, meta: JSON.parse(readFileSync(join(folder, "mod.json"), "utf8")) };
@@ -185,15 +188,15 @@ function finishLayout(layout: LayoutNode, options: GenerateOptions): LayoutNode 
 
 export function generateWith(recipes: Recipe[], options: GenerateOptions): Generated {
   const main: LayoutNode = JSON.parse(readFileSync(options.skeleton ?? join(options.repo, "recipes/skeleton.json"), "utf8"));
-  const copies: Record<string, Copy> = {};
-  for (const source of [...recipes.flatMap((recipe) => recipe.mods), SYNC]) {
-    copies[source.name] ??= readCopy(source, options);
-  }
+  const sources: Record<string, ModSource> = {};
+  for (const source of [...recipes.flatMap((recipe) => recipe.mods), SYNC]) sources[source.name] ??= source;
+  const copies: Record<string, Copy> = Object.fromEntries(Object.values(sources).map((source) => [source.name, readCopy(source, options)]));
   const replacements: Record<string, string> = {};
   const keys: Record<string, string | KeyCommand | ModCommand> = {};
   const modKeys: Record<string, Record<string, string>> = {};
   applyRecipes(recipes, { copies, layout: main, replacements, keys, modKeys, repo: options.repo, bun: options.bun, editor: options.editor });
   for (const copy of Object.values(copies)) {
+    if (sources[copy.name]?.from !== "repo") installKit(copy.name, options, copy.files);
     if (copy.files["kit.js"] !== undefined && !Object.hasOwn(copies, "kit")) throw new RecipeError(`${copy.name} uses the kit, but ${LAYOUT} has no kit`);
   }
   const layout = finishLayout(main, options);

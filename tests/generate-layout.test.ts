@@ -175,6 +175,48 @@ describe("the kit", () => {
     writeFileSync(join(repo, "mods/user/main.js"), 'import { KIT } from "../kit/kit.js";\nexport default class Mod {}\n');
     expect(() => generate([withKit, userRecipe])).toThrow('import the kit as "../../kit/kit.js"');
   });
+
+  const GPUI = 'import { View } from "gpui-kit";';
+  const patchTabs = (line: string): Recipe => ({
+    name: "tabs-patch",
+    mods: [
+      { name: "tabs", from: "mods" },
+      { name: "palette", from: "frame" },
+    ],
+    apply({ copies }) {
+      exact(copies.tabs as Copy, GPUI, `${GPUI}\n${line}`);
+    },
+  });
+
+  test("a copy of Herdr's mods that a recipe patches to import the kit gets its own copy of it", () => {
+    const { repo, generate } = setup();
+    writeFileSync(join(repo, "kit/table.js"), "export default {};\n");
+    writeFileSync(join(repo, "kit/types.js"), 'import TABLE from "./table.js";\nimport { KIT } from "./kit.js";\nexport const typeIcon = () => KIT.name;\n');
+    const mods = generate([withKit, patchTabs('import { KIT } from "../../kit/kit.js";\nimport { typeIcon } from "../../kit/types.js";')]).mods;
+    const tabs = mods["nuoh-tabs"] ?? {};
+    expect(tabs["main.js"]).toContain(`${GPUI}\nimport { KIT } from "./kit.js";\nimport { typeIcon } from "./types.js";`);
+    expect(tabs["main.js"]).not.toContain("../../kit/");
+    expect(tabs["kit.js"]).toContain('{ name: "nuoh-kit" }');
+    expect(Object.keys(tabs).sort()).toEqual(["kit.js", "main.js", "mod.json", "table.js", "types.js"]);
+    expect(mods["nuoh-kit"]?.["icons/eye.svg"]).toContain("<svg");
+  });
+
+  test("a copy of Herdr's mods without a kit import comes out as the recipes left it", () => {
+    const { home, generate } = setup();
+    const mods = generate([withKit, patchTabs("const patched = 1;")]).mods;
+    const tabs = readFileSync(join(home, "mods/tabs/main.js"), "utf8").replace(GPUI, `${GPUI}\nconst patched = 1;`);
+    expect(mods["nuoh-tabs"]?.["main.js"]).toBe(tabs);
+    expect(Object.keys(mods["nuoh-tabs"] ?? {}).sort()).toEqual(["main.js", "mod.json"]);
+    expect(mods["nuoh-palette"]?.["main.js"]).toBe(readFileSync(join(home, "frame/palette/main.js"), "utf8"));
+    expect(Object.keys(mods["nuoh-palette"] ?? {}).sort()).toEqual(["main.js", "mod.json"]);
+  });
+
+  test("a copy of Herdr's mods that imports the kit refuses as a repo mod does", () => {
+    const { generate } = setup();
+    expect(() => generate([patchTabs('import { KIT } from "../../kit/kit.js";')])).toThrow("tabs uses the kit, but nuoh has no kit");
+    expect(() => generate([withKit, patchTabs('import { KIT } from "../kit/kit.js";')])).toThrow('tabs/main.js: import the kit as "../../kit/kit.js"');
+    expect(() => generate([withKit, patchTabs('import { x } from "../../kit/nothing.js";')])).toThrow("tabs: kit/nothing.js not found");
+  });
 });
 
 describe("exact and pattern", () => {

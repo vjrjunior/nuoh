@@ -42,7 +42,6 @@ The `nuoh` layout's Agents card: every agent that reports its status, one 54px r
 - `since` can be null for an agent on another machine with an older core; that agent's time comes from the card's own stamp, which starts when the card first sees it. Pins are the terminals' `herdr.pinned` label, read as `pinned`, and Herdr writes them a moment after `terminal.pin`.
 - The `needs you` count counts an agent whose sub-agent needs you too, in both orders.
 - A sub-agent kept as a pane is in `agents()` too: it shows under its parent, with a row of its own only when pinned, or when the sidebar is folded and the trees are gone.
-- A copy of Herdr's `agents` can't import the kit, which the generator installs while reading a mod, before the recipes run; that is why this list is a mod of this repo and not a patched copy.
 
 ## Done when
 
