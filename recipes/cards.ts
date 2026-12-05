@@ -6,7 +6,7 @@ const CARD = { background: "surface", border: { width: 1, color: CARD_LINE }, ra
 const PANEL_INSET = 6;
 const WELL_RADIUS = 10;
 const VEIL = 0.4;
-const HEADER = { content: { mod: "pane-header" }, height: 42, position: "top", reveal: "always" };
+const HEADER = { content: { mod: "pane-header" }, height: 42, position: "top", reveal: "always", program_background: true };
 
 const TAB_SCROLL = 'h_flex().id("tab-scroll").flex_1()';
 const TAB_SCROLLBAR = ".overflow_x_scrollbar().track_scroll(this.scroll)";
@@ -26,7 +26,7 @@ function cardSidebar(layout: LayoutNode): void {
 function cardPanes(layout: LayoutNode): void {
   const pane = (findNode(layout, "main").content as LayoutNode | undefined)?.pane as LayoutNode | undefined;
   if (!pane) throw new RecipeError("layout node main has no pane frame");
-  Object.assign(pane, { background: "surface", shadow: "md", veil: VEIL, header: HEADER });
+  Object.assign(pane, { background: "surface", veil: VEIL, header: HEADER });
 }
 
 function cardPanels(layout: LayoutNode): void {

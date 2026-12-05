@@ -14,6 +14,17 @@ export function folderLabel(cwd, home) {
   return cwd ? shortFolder(cwd, home) : "";
 }
 
+export function placeLabel(pane, home) {
+  const folder = folderLabel(pane?.cwd, home);
+  if (!pane?.branch) return folder;
+  return folder ? `${folder} · ${pane.branch}` : pane.branch;
+}
+
+export function zoomCount(pane, all) {
+  if (!pane?.zoomed) return 0;
+  return (all ?? []).filter((other) => other.tab === pane.tab).length;
+}
+
 export function showsZoom(pane, all) {
   if (pane?.zoomed) return true;
   return (all ?? []).filter((other) => other.tab === pane?.tab).length > 1;

@@ -3,7 +3,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repo } from "./helpers";
 
-const { folderLabel, isNarrow, paneTitle, showsZoom } = await import("../mods/pane-header/logic.js");
+const { folderLabel, isNarrow, paneTitle, placeLabel, showsZoom, zoomCount } = await import("../mods/pane-header/logic.js");
+
+describe("placeLabel", () => {
+  test("is the folder and its branch, or either alone", () => {
+    expect(placeLabel({ cwd: "/Users/me/code/app", branch: "main" }, "/Users/me")).toBe("~/code/app · main");
+    expect(placeLabel({ cwd: "/Users/me/code/app", branch: null }, "/Users/me")).toBe("~/code/app");
+    expect(placeLabel({ cwd: null, branch: "main" }, "/Users/me")).toBe("main");
+    expect(placeLabel({ cwd: null, branch: null }, "/Users/me")).toBe("");
+  });
+});
+
+describe("zoomCount", () => {
+  test("is how many panes a zoomed pane's tab has, and 0 when it isn't zoomed", () => {
+    const all = [{ pane: "p1", tab: "a", zoomed: true }, { pane: "p2", tab: "a" }, { pane: "p3", tab: "a" }, { pane: "p4", tab: "b" }];
+    expect(zoomCount(all[0], all)).toBe(3);
+    expect(zoomCount(all[1], all)).toBe(0);
+  });
+});
 
 const claude = { name: "Claude Code", key: "claude" };
 

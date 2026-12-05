@@ -33,9 +33,15 @@ export default class Tabs extends View {
     const lightsPadding = w?.platform === "macos" && root?.traffic_lights
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
-    const item = (c, i) => h_flex().id(\`tab-\${c.id}\`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
+    const item = (c, i) => {
+      const name = c.name;
+      return h_flex().id(\`tab-\${c.id}\`).h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
         .border(1).border_color(c.active ? t.border : t.chrome).bg(c.active ? t.raised : t.chrome).text_color(c.active ? t.foreground : t.muted)
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); });
+        .hover(s => s.bg(t.hover))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .child(div().max_w(170).truncate().child(c.zoomed ? \`\${name} Z\` : name))
+        .when(c.active, el => el.child(div().id(\`close-\${c.id}\`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+    };
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(\`panel-\${id}\`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)

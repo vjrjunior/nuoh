@@ -344,6 +344,18 @@ export function statusChip(status, t, { label } = {}) {
   return chip(text, { tone: status }, t);
 }
 
+export function zoomChip(id, { count, onClick }, t) {
+  return chip(`Zoomed · ${count} panes`, { icon: "minimize-2", iconColor: t.accent }, t)
+    .id(id)
+    .tooltip("Show all panes")
+    .hover((s) => s.bg(t.foreground + "1A"))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      onClick?.(cx);
+    });
+}
+
 export function tag(id, { icon: iconName, label, chevron = false, bordered = false, tooltip, maxWidth, onClick }, t) {
   return h_flex()
     .id(id)

@@ -38,7 +38,8 @@ A key that Herdr binds globally but a mod needs while it has the keyboard goes i
 
 - A worker that runs without showing (`sync`, `comeback`, the `move-tab` worker, the `workflow-worker`) is a floating block whose mod renders an empty `div()`, added with `addWorker(layout, id, content)` from `rail.ts`. A `hidden: true` block never starts its mod.
 - Layout nodes take a theme name or `#rrggbb[aa]`, and a theme name carries no alpha, so `frame.ts` holds the window's gradient and its lines in hex (`#181818`, `#0D0D0D`, `#FFFFFF12`, `#FFC799B3`, `#00000000`). It is the one place besides `lib/space-colors.js` and `kit/file-icons/` where hex is allowed.
-- The cards' limits (a node's `radius` doesn't clip its mod; the pane frame has no inset, ignores `shadow` and doesn't clip the terminal) are in [`mods/pane-header/RECIPE.md`](../mods/pane-header/RECIPE.md) › Watch out.
+- The cards' limits (a node's `radius` doesn't clip its mod; the pane frame has no inset; a pane's `corners` need a square frame without `shadow` on a `main` whose solid `background` is their `outside`, and stop at 13px) are in [`mods/pane-header/RECIPE.md`](../mods/pane-header/RECIPE.md) › Watch out.
+- A copy of Herdr's mods can't import `lib/`: when one needs a module's code, the recipe writes the functions in by their source (`${inkOn}`), each self-contained, as `frame.ts` does for `lib/ink.js` in `tabs`.
 - `nuoh-cards` opens the panel group after `+` and closes it at Herdr's `.when(w?.buttons,`, so whatever an extra adds between them lands in the group. `nuoh-frame` rewrites every `.bg(on ? t.selected : t.chrome)`, an extra's button included.
 
 ## Extras

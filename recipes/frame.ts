@@ -1,3 +1,4 @@
+import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { WORKSPACE } from "./rail";
 import { type Copy, exact, findNode, type LayoutNode, pattern, type Recipe, RecipeError } from "./recipe";
 
@@ -11,6 +12,8 @@ const FOCUS_LINE = "#FFC799B3";
 export const HIDDEN_LINE = "#00000000";
 const RAIL_RADIUS = 16;
 export const PANE_RADIUS = 14;
+export const PANE_CORNER = 13;
+export const DESK = "canvas";
 
 const BAR = ".px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)";
 const TAB_SIZE = ".h(29).px(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)";
@@ -18,6 +21,15 @@ const TAB_LOOK = ".border(1).border_color(c.active ? t.border : t.chrome).bg(c.a
 const PANEL_BUTTON = "h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)";
 const PANEL_LABEL = ".child(svg(icon).size(14)).child(label);";
 const BUTTON_FILL = /\.bg\(on \? t\.selected : t\.chrome\)/g;
+const TABS_CLASS = "export default class Tabs extends View {";
+const TAB_ITEM = "    const item = (c, i) => {";
+const TAB_INK = ".text_color(c.active ? t.foreground : t.muted)\n        .hover(s => s.bg(t.hover))";
+const TAB_CLOSE = ".child(div().id(`close-${c.id}`).text_color(t.dim)";
+const PROGRAM_COLOR = [
+  "    const onTab = panes().filter(p => p.tab === shown[active]?.id);",
+  "    const programColor = (onTab.find(p => p.zoomed) ?? (onTab.length === 1 ? onTab[0] : null))?.program_background ?? null;",
+  "    const programInk = programColor ? inkOn(programColor, t) : null;",
+].join("\n");
 
 const topbar = (role: string): LayoutNode => ({ mod: "topbar", props: { role } });
 
@@ -73,16 +85,27 @@ function frameWork(layout: LayoutNode): void {
 }
 
 function framePanes(layout: LayoutNode): void {
-  const content = findNode(layout, "main").content as LayoutNode | undefined;
-  const pane = content?.pane as LayoutNode | undefined;
+  const main = findNode(layout, "main");
+  const pane = (main.content as LayoutNode | undefined)?.pane as LayoutNode | undefined;
   if (!pane) throw new RecipeError("layout node main has no pane frame");
-  Object.assign(pane, { radius: PANE_RADIUS, border: { width: 1, color: CARD_LINE }, focus: { width: 1, color: FOCUS_LINE } });
+  delete pane.radius;
+  main.background = DESK;
+  Object.assign(pane, {
+    corners: { radii: [PANE_CORNER, PANE_CORNER, PANE_CORNER, PANE_CORNER], outside: DESK },
+    border: { width: 1, color: CARD_LINE },
+    focus: { width: 1, color: FOCUS_LINE },
+    focus_lone: false,
+  });
 }
 
 function frameTabs(tabs: Copy): void {
   exact(tabs, BAR, ".px(10).gap(3).items_center()");
   exact(tabs, TAB_SIZE, ".h(32).px(12).gap(8).rounded(9).items_center().flex_none().text_size(13)");
-  exact(tabs, TAB_LOOK, ".border(1).when(c.active, el => el.border_color(t.border).bg(t.raised))");
+  exact(tabs, TABS_CLASS, `${isLight}\n\n${mixColor}\n\n${inkOn}\n\n${TABS_CLASS}`);
+  exact(tabs, TAB_ITEM, `${PROGRAM_COLOR}\n${TAB_ITEM}`);
+  exact(tabs, TAB_LOOK, ".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
+  exact(tabs, TAB_INK, ".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
+  exact(tabs, TAB_CLOSE, ".child(div().id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");
   exact(tabs, PANEL_BUTTON, "h_flex().id(`panel-${id}`).h(28).px(7).gap(5).flex_none().items_center().rounded(8).tooltip(label)");
   exact(tabs, PANEL_LABEL, ".child(svg(icon).size(14));");
   pattern([tabs], BUTTON_FILL, ".when(on, el => el.bg(t.selected))", 1);

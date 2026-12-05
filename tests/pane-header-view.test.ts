@@ -167,6 +167,38 @@ describe("the buttons", () => {
   });
 });
 
+describe("what Herdr tells about the pane", () => {
+  test("the folder reads with its branch", () => {
+    paneList = [{ ...(paneList[0] as Pane), branch: "feat/login" }];
+    expect(texts(header().render() as Node)).toEqual(["Fix login", "Working", "~/code/app · feat/login"]);
+  });
+
+  test("a zoomed pane says how many panes it hides, and a click shows them all", () => {
+    paneList = [{ ...(paneList[0] as Pane), zoomed: true }, paneList[1] as Pane, { pane: "p3", tab: "a" }];
+    const root = header().render() as Node;
+    const chip = byKey(root, "unzoom-p1");
+    expect(texts(chip)).toEqual(["Zoomed · 3 panes"]);
+    expect(calls(chip, "tooltip")).toEqual(["Show all panes"]);
+    const event = makeCx();
+    click(chip, event);
+    expect(event.stopped).toBe(1);
+    expect(runs).toEqual([["pane.zoom", { pane: "p1" }]]);
+  });
+
+  test("a pane that isn't zoomed has no chip", () => {
+    expect(() => byKey(header().render() as Node, "unzoom-p1")).toThrow("no element unzoom-p1");
+  });
+
+  test("on a program's light color the title turns to the theme's dark ink", () => {
+    const real = { background: "#101010", foreground: "#FFFFFF", muted: "#A0A0A0", dim: "#505050", hover: "#282828", working: "#FFC799", accent: "#FFC799", unknown: "#707070" };
+    herdr.theme = () => real;
+    paneList = [{ ...(paneList[0] as Pane), program_background: "#EFF1F5", status: null }];
+    const root = header().render() as Node;
+    const title = walk(root).find((node) => node.texts.includes("Fix login")) as Node;
+    expect(calls(title, "text_color")).toEqual(["#101010"]);
+  });
+});
+
 test("a click on the header focuses its pane", () => {
   const root = header().render() as Node;
   click(root, makeCx());

@@ -332,22 +332,37 @@ describe("nuoh", () => {
     expect(modsIn(root)).not.toContain("nuoh-workspace-status");
   });
 
-  test("panes are surface cards with 14 px corners, a shadow, a peach line as wide as the resting one, and a veil on the others", () => {
-    const pane = findNode(nuohLayout(), "main")?.content.pane;
-    expect(pane.radius).toBe(14);
+  test("panes are square surface cards cut to 13 px corners on the canvas, with a peach line only while split, and a veil on the others", () => {
+    const main = findNode(nuohLayout(), "main");
+    const pane = main?.content.pane;
+    expect(main?.background).toBe("canvas");
+    expect(pane.corners).toEqual({ radii: [13, 13, 13, 13], outside: "canvas" });
+    expect(pane.radius).toBeUndefined();
+    expect(pane.shadow).toBeUndefined();
     expect(pane.border).toEqual({ width: 1, color: "#FFFFFF12" });
     expect(pane.focus).toEqual({ width: 1, color: "#FFC799B3" });
+    expect(pane.focus_lone).toBe(false);
+    expect(pane.lone).toBe(true);
     expect(pane.background).toBe("surface");
-    expect(pane.shadow).toBe("md");
     expect(pane.veil).toBe(0.4);
   });
 
-  test("each pane opens with our own 42 px header, which carries the kit and the title cleaner", () => {
+  test("the active tab takes the color a program paints, when it shows only that pane or it is zoomed", () => {
+    const tabs = generate().mods["nuoh-tabs"]?.["main.js"] ?? "";
+    expect(tabs).toContain("function inkOn(background, t)");
+    expect(tabs).toContain("function isLight(hex)");
+    expect(tabs).toContain("const programColor = (onTab.find(p => p.zoomed) ?? (onTab.length === 1 ? onTab[0] : null))?.program_background ?? null;");
+    expect(tabs).toContain(".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
+    expect(tabs).toContain(".text_color(c.active ? programInk?.foreground ?? t.foreground : t.muted)\n        .when(!(c.active && programColor), el => el.hover(s => s.bg(t.hover)))");
+    expect(tabs).toContain(".id(`close-${c.id}`).text_color(programInk?.dim ?? t.dim)");
+  });
+
+  test("each pane opens with our own 42 px header, painted in a program's color, which carries the kit, the title cleaner and the ink", () => {
     const generated = generate();
     const pane = findNode(JSON.parse(generated.layoutText), "main")?.content.pane;
-    expect(pane.header).toEqual({ content: { mod: "nuoh-pane-header" }, height: 42, position: "top", reveal: "always" });
+    expect(pane.header).toEqual({ content: { mod: "nuoh-pane-header" }, height: 42, position: "top", reveal: "always", program_background: true });
     const header = generated.mods["nuoh-pane-header"] ?? {};
-    expect(Object.keys(header).sort()).toEqual(["agent-title.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js"]);
+    expect(Object.keys(header).sort()).toEqual(["agent-title.js", "ink.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js"]);
     expect(header["logic.js"]).toContain('from "./agent-title.js"');
     expect(header["kit.js"]).toContain('{ name: "nuoh-kit" }');
     expect(JSON.parse(header["mod.json"] ?? "{}").place).toBe("none");
@@ -367,7 +382,7 @@ describe("nuoh", () => {
     const card = { background: "surface", border: { width: 1, color: "#FFFFFF12" }, radius: 14, shadow: "md", padding: 6 };
     expect(findNode(layout, "panel")).toMatchObject({ type: "column", hidden: true, ...card });
     expect(findNode(layout, "side")).toMatchObject({ type: "block", hidden: true, size: { px: 380 }, ...card });
-    expect(findNode(layout, "main")?.background).toBeUndefined();
+    expect(findNode(layout, "main")?.background).toBe("canvas");
     expect(findNode(layout, "main")?.padding).toBeUndefined();
   });
 
@@ -442,7 +457,7 @@ describe("nuoh", () => {
   test("tabs are 32 px pills, and only the active one has a fill and a line", () => {
     const tabs = nuohTabs();
     expect(tabs).toContain(".h(32).px(12).gap(8).rounded(9).items_center().flex_none().text_size(13)");
-    expect(tabs).toContain(".border(1).when(c.active, el => el.border_color(t.border).bg(t.raised))");
+    expect(tabs).toContain(".border(1).when(c.active, el => el.border_color(t.border).bg(programColor ?? t.raised))");
     expect(tabs).not.toContain("t.chrome");
   });
 
@@ -505,6 +520,10 @@ describe("nuoh", () => {
       ".h(26).px(8).gap(5).flex_none().items_center().rounded(6)",
       ".child(svg(icon).size(14)).child(label)",
       ".bg(on ? t.selected : t.chrome)",
+      "export default class Tabs extends View {",
+      "    const item = (c, i) => {",
+      "\n        .hover(s => s.bg(t.hover))",
+      ".id(`close-${c.id}`).text_color(t.dim)",
     ]) {
       const home = tempDir();
       makeHerdrHome(home);

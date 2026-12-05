@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { loadChanged, readChanged, saveChanged, track } from "../lib/agent-since.js";
 import { checkoutOf, keepPlaces, parseWorktrees, placeOf, readPlaces, setPlace } from "../lib/checkouts.js";
 import { claudeInFront, findTranscript, isShell, parseSession, projectSlug, quote, resumeCommand, sessionFile, sessionsFolder, shellInFront, transcriptFile } from "../lib/claude.js";
+import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
 import { longAgo, shortAgo } from "../lib/time.js";
@@ -337,5 +338,42 @@ describe("the stamps in storage", () => {
     const broken = { getItem() { throw new Error("no storage"); }, setItem() { throw new Error("no storage"); } };
     expect(loadChanged(broken)).toEqual({});
     expect(() => saveChanged({}, broken)).not.toThrow();
+  });
+});
+
+describe("ink", () => {
+  const dark = { background: "#101010", foreground: "#FFFFFF", muted: "#A0A0A0", dim: "#505050", hover: "#282828", accent: "#FFC799" };
+  const light = { background: "#F6F6F6", foreground: "#1A1A1A", muted: "#555555", dim: "#888888", hover: "#E0E0E0", accent: "#C45500" };
+
+  test("tells a light color from a dark one by which text reads better on it", () => {
+    expect(isLight("#EFF1F5")).toBe(true);
+    expect(isLight("#FFC799")).toBe(true);
+    expect(isLight("#1E2030")).toBe(false);
+    expect(isLight("#000000")).toBe(false);
+  });
+
+  test("mixes two colors by a weight", () => {
+    expect(mixColor("#000000", "#FFFFFF", 0)).toBe("#000000");
+    expect(mixColor("#000000", "#FFFFFF", 1)).toBe("#ffffff");
+    expect(mixColor("#102030", "#305070", 0.5)).toBe("#203850");
+  });
+
+  test("on a program's dark color, text is the theme's light ink, and the rest mixes toward it", () => {
+    const t = inkOn("#1E2030", dark);
+    expect(t.foreground).toBe("#FFFFFF");
+    expect(t.muted).toBe(mixColor("#1E2030", "#FFFFFF", 0.8));
+    expect(t.dim).toBe(mixColor("#1E2030", "#FFFFFF", 0.6));
+    expect(t.hover).toBe(mixColor("#1E2030", "#FFFFFF", 0.12));
+    expect(t.accent).toBe("#FFC799");
+  });
+
+  test("on a light color, text is the theme's dark ink, in a dark theme and a light one", () => {
+    expect(inkOn("#EFF1F5", dark).foreground).toBe("#101010");
+    expect(inkOn("#EFF1F5", light).foreground).toBe("#1A1A1A");
+    expect(inkOn("#1E2030", light).foreground).toBe("#F6F6F6");
+  });
+
+  test("without a program color the theme stays as it is", () => {
+    expect(inkOn(null, dark)).toBe(dark);
   });
 });

@@ -1,8 +1,9 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, panes, props, run, settings, theme } from "herdr";
-import { TEXT, iconButton, paneTile, programIcon, statusChip } from "../../kit/kit.js";
-import { folderLabel, isNarrow, paneTitle, showsZoom } from "./logic.js";
+import { TEXT, iconButton, paneTile, programIcon, statusChip, zoomChip } from "../../kit/kit.js";
+import { inkOn } from "../../lib/ink.js";
+import { isNarrow, paneTitle, placeLabel, showsZoom, zoomCount } from "./logic.js";
 
 const PROGRAM_ICON = 14;
 
@@ -31,12 +32,13 @@ export default class PaneHeader extends View {
   }
 
   render() {
-    const t = theme();
     const all = panes();
     const me = all.find((p) => p.pane === props()?.pane);
     if (!me) return div().id("pane-header").size_full();
+    const t = inkOn(me.program_background, theme());
     const chip = statusChip(me.status, t);
-    const folder = isNarrow(this.width, settings()?.zoom) ? "" : folderLabel(me.cwd, home());
+    const hidden = zoomCount(me, all);
+    const place = isNarrow(this.width, settings()?.zoom) ? "" : placeLabel(me, home());
     return h_flex()
       .id("pane-header")
       .size_full()
@@ -58,8 +60,9 @@ export default class PaneHeader extends View {
       .child(paneTile(programIcon(me.program, { size: PROGRAM_ICON, color: t.muted, fallback: "terminal" }, t), t))
       .child(div().min_w(0).truncate().text_size(TEXT.xl).font_medium().text_color(me.focused ? t.foreground : t.muted).child(paneTitle(me)))
       .when(chip != null, (el) => el.child(chip))
+      .when(hidden > 1, (el) => el.child(zoomChip(`unzoom-${me.pane}`, { count: hidden, onClick: () => run("pane.zoom", { pane: me.pane }) }, t)))
       .child(div().flex_1())
-      .when(folder !== "", (el) => el.child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.dim).child(folder)))
+      .when(place !== "", (el) => el.child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.dim).child(place)))
       .when(this.hovered, (el) => el.child(this.buttons(me, all, t)));
   }
 }
