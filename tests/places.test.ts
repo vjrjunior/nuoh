@@ -28,27 +28,27 @@ describe("what New space suggests", () => {
   const spaces = [space("s1", "Breez", ["a"]), space("s2", "nuoh", ["b"]), space("s3", "vps", ["c"], { machine: "vps" }), space("s4", "same", ["d"])];
   const panes = [
     { tab: "a", cwd: "/Users/me/breez-brain-worktrees/x" },
-    { tab: "b", cwd: "/Users/me/orbita/nuoh" },
+    { tab: "b", cwd: "/Users/me/code/nuoh" },
     { tab: "c", cwd: "/srv/app" },
-    { tab: "d", cwd: "/Users/me/orbita/nuoh" },
+    { tab: "d", cwd: "/Users/me/code/nuoh" },
   ];
   const places = { s1: "/Users/me/breez-brain" };
 
   test("the spaces' folders, the focused one first, then their main checkouts, then the recent ones, each once", () => {
     const repos = new Map([
       ["/Users/me/breez-brain", "/Users/me/breez-brain"],
-      ["/Users/me/orbita/nuoh", "/Users/me/orbita/nuoh-main"],
+      ["/Users/me/code/nuoh", "/Users/me/code/nuoh-main"],
     ]);
-    const sections = newSpaceSections({ spaces, panes, places, focused: "s2", repos, recent: ["/Users/me/orbita/nuoh", "/Users/me/old"], home: HOME });
+    const sections = newSpaceSections({ spaces, panes, places, focused: "s2", repos, recent: ["/Users/me/code/nuoh", "/Users/me/old"], home: HOME });
     expect(sections.map((one) => [one.title, one.rows.map((row) => [row.name, row.where, row.tag])])).toEqual([
       [
         "Spaces",
         [
-          ["nuoh", "~/orbita/nuoh", null],
+          ["nuoh", "~/code/nuoh", null],
           ["breez-brain", "~/breez-brain", "Breez"],
         ],
       ],
-      ["Repositories", [["nuoh-main", "~/orbita/nuoh-main", "main checkout"]]],
+      ["Repositories", [["nuoh-main", "~/code/nuoh-main", "main checkout"]]],
       ["Recent", [["old", "~/old", "recent"]]],
     ]);
   });
@@ -106,15 +106,15 @@ describe("typing", () => {
     expect(typedPath("~/orb", HOME)).toEqual({ dir: HOME, prefix: "orb", path: "/Users/me/orb" });
     expect(typedPath("~", HOME)).toEqual({ dir: HOME, prefix: "", path: "/Users/me/" });
     expect(typedPath("/", HOME)).toEqual({ dir: "/", prefix: "", path: "/" });
-    expect(typedPath("/Users/me/orbita/", HOME)).toEqual({ dir: "/Users/me/orbita", prefix: "", path: "/Users/me/orbita/" });
+    expect(typedPath("/Users/me/code/", HOME)).toEqual({ dir: "/Users/me/code", prefix: "", path: "/Users/me/code/" });
     expect(typedPath("breez", HOME)).toBeNull();
   });
 
   test("a folder's rows: itself first while nothing follows the slash, then what starts with the typed name", () => {
-    const listed = ["/Users/me/orbita/Nuoh", "/Users/me/orbita/other", "/Users/me/orbita/nuoh-old"];
-    expect(browseRows(typedPath("~/orbita/nu", HOME)!, listed, HOME).map((row) => row.name)).toEqual(["Nuoh", "nuoh-old"]);
-    expect(browseRows(typedPath("~/orbita/", HOME)!, listed, HOME).map((row) => [row.name, row.tag])).toEqual([
-      ["orbita", "this folder"],
+    const listed = ["/Users/me/code/Nuoh", "/Users/me/code/other", "/Users/me/code/nuoh-old"];
+    expect(browseRows(typedPath("~/code/nu", HOME)!, listed, HOME).map((row) => row.name)).toEqual(["Nuoh", "nuoh-old"]);
+    expect(browseRows(typedPath("~/code/", HOME)!, listed, HOME).map((row) => [row.name, row.tag])).toEqual([
+      ["code", "this folder"],
       ["Nuoh", null],
       ["other", null],
       ["nuoh-old", null],
@@ -122,9 +122,9 @@ describe("typing", () => {
   });
 
   test("Tab goes into a folder and Shift-Tab back up", () => {
-    expect(intoFolder("/Users/me/orbita", HOME)).toBe("~/orbita/");
-    expect(upFolder("~/orbita/nu", HOME)).toBe("~/orbita/");
-    expect(upFolder("~/orbita/", HOME)).toBe("~/");
+    expect(intoFolder("/Users/me/code", HOME)).toBe("~/code/");
+    expect(upFolder("~/code/nu", HOME)).toBe("~/code/");
+    expect(upFolder("~/code/", HOME)).toBe("~/");
     expect(upFolder("words", HOME)).toBeNull();
   });
 
@@ -136,9 +136,9 @@ describe("typing", () => {
   });
 
   test("words search the index, a match in the folder's own name first, then the shorter path", () => {
-    const index = ["/Users/me/x/nuoh-docs", "/Users/me/orbita/nuoh", "/Users/me/nuoh/src", "/Users/me/orbita/nuoh/deep/nuohx", "/Users/me/other"];
-    expect(searchIndex(index, "nuoh", HOME).map((row) => row.where)).toEqual(["~/orbita/nuoh", "~/x/nuoh-docs", "~/orbita/nuoh/deep/nuohx", "~/nuoh/src"]);
-    expect(searchIndex(index, "nuoh orbita", HOME, { except: ["/Users/me/orbita/nuoh"] }).map((row) => row.where)).toEqual(["~/orbita/nuoh/deep/nuohx"]);
+    const index = ["/Users/me/x/nuoh-docs", "/Users/me/code/nuoh", "/Users/me/nuoh/src", "/Users/me/code/nuoh/deep/nuohx", "/Users/me/other"];
+    expect(searchIndex(index, "nuoh", HOME).map((row) => row.where)).toEqual(["~/code/nuoh", "~/x/nuoh-docs", "~/code/nuoh/deep/nuohx", "~/nuoh/src"]);
+    expect(searchIndex(index, "nuoh code", HOME, { except: ["/Users/me/code/nuoh"] }).map((row) => row.where)).toEqual(["~/code/nuoh/deep/nuohx"]);
     expect(searchIndex(index, "", HOME)).toEqual([]);
     expect(searchIndex(index, "o", HOME, { limit: 2 })).toHaveLength(2);
   });

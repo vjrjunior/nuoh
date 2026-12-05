@@ -24,7 +24,7 @@ let focusedSpace: string;
 
 const SPACES = () => [
   { id: "s1", name: "Breez", folder: "/gone", machine: null, tabs: [{ id: "a" }, { id: "a2" }] },
-  { id: "s2", name: "nuoh", folder: "/Users/me/orbita/nuoh", machine: null, tabs: [{ id: "b" }] },
+  { id: "s2", name: "nuoh", folder: "/Users/me/code/nuoh", machine: null, tabs: [{ id: "b" }] },
   { id: "s3", name: "vps", folder: "/srv", machine: "vps", tabs: [{ id: "c" }] },
 ];
 
@@ -36,10 +36,10 @@ beforeEach(() => {
     closed: [],
     execs: [],
     commands: [],
-    existing: new Set(["/Users/me/breez-brain-worktrees/x", "/Users/me/breez-brain", "/Users/me/orbita/nuoh", "/Users/me/orbita", "/Users/me/old", "/Users/me/picked", "/srv/app"]),
-    listed: { "/Users/me/orbita": ["/Users/me/orbita/nuoh", "/Users/me/orbita/other"] },
+    existing: new Set(["/Users/me/breez-brain-worktrees/x", "/Users/me/breez-brain", "/Users/me/code/nuoh", "/Users/me/code", "/Users/me/old", "/Users/me/picked", "/srv/app"]),
+    listed: { "/Users/me/code": ["/Users/me/code/nuoh", "/Users/me/code/other"] },
     repos: { "/Users/me/breez-brain-worktrees/x": "/Users/me/breez-brain/.git" },
-    index: ["/Users/me/orbita/nuoh", "/Users/me/clients/acme-site"],
+    index: ["/Users/me/code/nuoh", "/Users/me/clients/acme-site"],
     picked: "/Users/me/picked",
   };
   given = { overlay: "o1" };
@@ -52,7 +52,7 @@ beforeEach(() => {
     panes: () => [
       { pane: "p1", tab: "a", cwd: "/Users/me/breez-brain-worktrees/x" },
       { pane: "p2", tab: "a2", cwd: "/Users/me/elsewhere" },
-      { pane: "p3", tab: "b", cwd: "/Users/me/orbita/nuoh" },
+      { pane: "p3", tab: "b", cwd: "/Users/me/code/nuoh" },
       { pane: "p4", tab: "c", cwd: "/srv/app" },
     ],
     focused: () => ({ space: focusedSpace }),
@@ -111,7 +111,7 @@ const type = (view: any, cx: unknown, text: string) => {
 describe("the worker", () => {
   test("keeps each space's folder the first time a terminal of it says one, and a later cd changes nothing", async () => {
     const { cx } = await open({ role: "worker" });
-    expect(app.shared["space.places"]).toEqual({ s1: "/Users/me/breez-brain-worktrees/x", s2: "/Users/me/orbita/nuoh", s3: "/srv/app" });
+    expect(app.shared["space.places"]).toEqual({ s1: "/Users/me/breez-brain-worktrees/x", s2: "/Users/me/code/nuoh", s3: "/srv/app" });
     expect(cx.tasks[0].ms).toBe(KEEP_MS);
     herdr.panes = () => [{ pane: "p1", tab: "a", cwd: "/Users/me" }] as never;
     cx.ticks[0](cx);
@@ -165,13 +165,13 @@ describe("New space", () => {
     const root = draw();
     expect(texts(find(root, (node) => texts(node).includes("NEW SPACE")) as Node)).toContain("NEW SPACE");
     expect(rowTexts(root)).toEqual([
-      "nuoh · ~/orbita/nuoh",
+      "nuoh · ~/code/nuoh",
       "x · ~/breez-brain-worktrees/x · Breez",
       "breez-brain · ~/breez-brain · main checkout",
       "old · ~/old · recent",
       "Choose… · The system's folder picker",
     ]);
-    expect(texts(root)).toContain("Starts in ~/orbita/nuoh");
+    expect(texts(root)).toContain("Starts in ~/code/nuoh");
   });
 
   test("Enter makes the space in the selected folder on this computer and closes", async () => {
@@ -186,16 +186,16 @@ describe("New space", () => {
 
   test("a typed path lists that folder, Tab goes into a row and Shift-Tab back up", async () => {
     const { view, cx, draw } = await open();
-    type(view, cx, "~/orbita/");
+    type(view, cx, "~/code/");
     await flush();
-    expect(rowTexts(draw())).toEqual(["orbita · ~/orbita · this folder", "nuoh · ~/orbita/nuoh", "other · ~/orbita/other", "Choose… · The system's folder picker"]);
+    expect(rowTexts(draw())).toEqual(["code · ~/code · this folder", "nuoh · ~/code/nuoh", "other · ~/code/other", "Choose… · The system's folder picker"]);
     press(draw(), cx, "down");
     press(draw(), cx, "tab");
-    expect(view.chooser.input.value()).toBe("~/orbita/nuoh/");
+    expect(view.chooser.input.value()).toBe("~/code/nuoh/");
     press(draw(), cx, "tab", true);
-    expect(view.chooser.input.value()).toBe("~/orbita/");
-    type(view, cx, "~/orbita/ot");
-    expect(rowTexts(draw())[0]).toBe("other · ~/orbita/other");
+    expect(view.chooser.input.value()).toBe("~/code/");
+    type(view, cx, "~/code/ot");
+    expect(rowTexts(draw())[0]).toBe("other · ~/code/other");
   });
 
   test("words filter the suggestions and search the folders under home", async () => {
