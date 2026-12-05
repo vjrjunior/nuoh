@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { byKey, calls, click, type FakeEditor, find, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
@@ -22,8 +22,15 @@ let sharedState: Record<string, unknown>;
 
 const originalTheme = herdr.theme;
 
+const leftBefore = { ...herdr };
+
 afterEach(() => {
   herdr.theme = originalTheme;
+});
+
+afterAll(() => {
+  for (const key of Object.keys(herdr)) delete herdr[key];
+  Object.assign(herdr, leftBefore);
 });
 
 beforeEach(() => {
@@ -52,6 +59,20 @@ beforeEach(() => {
       execs.push([command, args]);
       return { code: 0, stdout: "", stderr: "" };
     },
+    appHome: () => null,
+    checking: () => false,
+    writeTextFile: async (path: string) => {
+      throw new Error(`no write expected to ${path}`);
+    },
+    notify: () => {},
+    panes: () => [],
+    focused: () => null,
+    run: () => null,
+    setShared: (key: string, value: unknown) => {
+      sharedState[key] = value;
+    },
+    hc: async () => ({ code: 1, stdout: "", stderr: "" }),
+    closeOverlay: () => {},
   });
 });
 
@@ -1137,11 +1158,7 @@ describe("a review waiting on the file", () => {
     }) as never;
   });
 
-  afterEach(() => {
-    delete herdr.appHome;
-    delete herdr.checking;
-    removeTempDirs();
-  });
+  afterEach(removeTempDirs);
 
   test("Done shows while a review waits on the shown file, and not for another one", async () => {
     marker("4242", `${DIR}/OTHER.md`);
