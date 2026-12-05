@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ALL_FILES,
+  canDrop,
   changedRows,
+  changeResult,
+  cleanName,
+  copyParts,
+  DUPLICATE,
   clampEntries,
   GIT_STATE,
   isIgnored,
@@ -13,16 +18,24 @@ import {
   LIST,
   languageOf,
   letterOf,
+  MAKE_FOLDER,
+  MAKE_ROOM,
   matches,
   menuItems,
+  MOVE,
+  movedPath,
+  nameProblem,
   parseAllFiles,
   parseEntries,
   parseGitState,
   PER_FOLDER,
   previewText,
+  relativeTo,
   rollUp,
   statusOf,
+  stemRange,
   TOTAL,
+  TRASH,
   treeRows,
 } from "../mods/files/logic.js";
 import { removeTempDirs, tempDir } from "./helpers";
@@ -277,15 +290,154 @@ describe("what a file is", () => {
 });
 
 describe("the row menu", () => {
-  test("a Markdown file opens beside, then the editor, Finder and the paths", () => {
-    expect(menuItems({ dir: false, markdown: true, editor: "Zed" }).map((item) => item.label)).toEqual(["Open beside", "Open in Zed", "Reveal in Finder", "Copy path", "Copy relative path"]);
+  const CHANGES = ["New file…", "New folder…", "Rename…", "Duplicate", "Move to Trash"];
+
+  test("a Markdown file opens beside, then the editor, Finder, the paths and the changes", () => {
+    expect(menuItems({ dir: false, markdown: true, editor: "Zed" }).map((item) => item.label)).toEqual(["Open beside", "Open in Zed", "Reveal in Finder", "Copy path", "Copy relative path", ...CHANGES]);
   });
 
   test("another file has no Open beside, and without an editor the default app opens it", () => {
-    expect(menuItems({ dir: false, markdown: false, editor: null }).map((item) => item.label)).toEqual(["Open with default app", "Reveal in Finder", "Copy path", "Copy relative path"]);
+    expect(menuItems({ dir: false, markdown: false, editor: null }).map((item) => item.label)).toEqual(["Open with default app", "Reveal in Finder", "Copy path", "Copy relative path", ...CHANGES]);
   });
 
   test("a folder can start a terminal", () => {
-    expect(menuItems({ dir: true, markdown: false, editor: null }).map((item) => item.id)).toEqual(["editor", "terminal", "reveal", "copy", "copy-relative"]);
+    expect(menuItems({ dir: true, markdown: false, editor: null }).map((item) => item.id)).toEqual(["editor", "terminal", "reveal", "copy", "copy-relative", "new-file", "new-folder", "rename", "duplicate", "trash"]);
+  });
+
+  test("the repository's own menu makes files and folders, and can't be renamed, copied or trashed", () => {
+    expect(menuItems({ dir: true, root: true, markdown: false, editor: null }).map((item) => item.id)).toEqual(["editor", "terminal", "reveal", "copy", "new-file", "new-folder"]);
+  });
+
+  test("Move to Trash is the danger item, last", () => {
+    expect(menuItems({ dir: false, markdown: false, editor: null }).at(-1)).toEqual({ id: "trash", label: "Move to Trash", icon: "trash-2", danger: true });
+  });
+});
+
+describe("names", () => {
+  test("a name is needed, a rename stays in its folder, and . or .. are never a part", () => {
+    expect(nameProblem("  ")).toBe("Type a name");
+    expect(nameProblem("a/b.ts")).toBe('A name can\'t hold "/"');
+    expect(nameProblem("a/b.ts", { nested: true })).toBeNull();
+    expect(nameProblem("docs/", { nested: true })).toBeNull();
+    for (const bad of [".", "..", "a/../b", "a//b", "/a"]) expect(nameProblem(bad, { nested: true })).not.toBeNull();
+    expect(nameProblem(".env")).toBeNull();
+  });
+
+  test("a name loses its spaces around and a trailing slash", () => {
+    expect(cleanName("  notes.md ")).toBe("notes.md");
+    expect(cleanName("docs/")).toBe("docs");
+  });
+
+  test("Rename selects the name without its extension", () => {
+    expect(stemRange("notes.draft.md", false)).toEqual({ start: 0, end: 11 });
+    expect(stemRange(".env", false)).toEqual({ start: 0, end: 4 });
+    expect(stemRange("v1.2", true)).toEqual({ start: 0, end: 4 });
+  });
+
+  test("a copy keeps the extension after its name", () => {
+    expect(copyParts("a.ts", false)).toEqual({ stem: "a", extension: ".ts" });
+    expect(copyParts(".env", false)).toEqual({ stem: ".env", extension: "" });
+    expect(copyParts("v1.2", true)).toEqual({ stem: "v1.2", extension: "" });
+  });
+});
+
+describe("moving paths", () => {
+  test("a path under the root, relative", () => {
+    expect(relativeTo("/r/app", "/r/app/src/a.ts")).toBe("src/a.ts");
+    expect(relativeTo("/r/app", "/r/app")).toBe("");
+    expect(relativeTo("/r/app", "/r/apple/a.ts")).toBeNull();
+    expect(relativeTo("/r/app", null)).toBeNull();
+  });
+
+  test("a path follows its folder's move, and goes with it to the Trash", () => {
+    expect(movedPath("src/a.ts", "src", "lib/src")).toBe("lib/src/a.ts");
+    expect(movedPath("src", "src", "lib/src")).toBe("lib/src");
+    expect(movedPath("srcx/a.ts", "src", "lib/src")).toBe("srcx/a.ts");
+    expect(movedPath("src/a.ts", "src", null)).toBeNull();
+  });
+
+  test("a row drops on another folder, never on itself, inside itself or where it already is", () => {
+    expect(canDrop("src/a.ts", "lib")).toBe(true);
+    expect(canDrop("src/a.ts", "")).toBe(true);
+    expect(canDrop("a.ts", "")).toBe(false);
+    expect(canDrop("src/a.ts", "src")).toBe(false);
+    expect(canDrop("src", "src")).toBe(false);
+    expect(canDrop("src", "src/deep")).toBe(false);
+    expect(canDrop("src", "srcx")).toBe(true);
+    expect(canDrop("src/a.ts", null)).toBe(false);
+  });
+});
+
+describe("changing files", () => {
+  const result = (script: string, args: string[]) => changeResult({ code: 0, stdout: sh(script, args), stderr: "" });
+
+  test("a new folder is made with the folders above it, and an existing name is refused", () => {
+    const top = tempDir();
+    expect(result(MAKE_FOLDER, [join(top, "a/b")])).toEqual({ ok: true, path: null });
+    expect(existsSync(join(top, "a/b"))).toBe(true);
+    writeFileSync(join(top, "a/file"), "x");
+    expect(result(MAKE_FOLDER, [join(top, "a/file")])).toEqual({ taken: true });
+    expect(result(MAKE_FOLDER, [join(top, "a/b")])).toEqual({ taken: true });
+  });
+
+  test("room for a new file makes its folders, and refuses a name taken, a dangling link too", () => {
+    const top = tempDir();
+    expect(result(MAKE_ROOM, [join(top, "docs/notes.md")])).toEqual({ ok: true, path: null });
+    expect(existsSync(join(top, "docs"))).toBe(true);
+    expect(existsSync(join(top, "docs/notes.md"))).toBe(false);
+    symlinkSync(join(top, "nowhere"), join(top, "docs/link.md"));
+    expect(result(MAKE_ROOM, [join(top, "docs/link.md")])).toEqual({ taken: true });
+  });
+
+  test("a move never replaces what is there, and a folder never lands inside a folder of that name", () => {
+    const top = tempDir();
+    writeFileSync(join(top, "a.txt"), "a");
+    writeFileSync(join(top, "b.txt"), "b");
+    mkdirSync(join(top, "dir/sub"), { recursive: true });
+    mkdirSync(join(top, "other/sub"), { recursive: true });
+    expect(result(MOVE, [join(top, "a.txt"), join(top, "b.txt")])).toEqual({ taken: true });
+    expect(readFileSync(join(top, "b.txt"), "utf8")).toBe("b");
+    expect(result(MOVE, [join(top, "dir/sub"), join(top, "other/sub")])).toEqual({ taken: true });
+    expect(readdirSync(join(top, "other/sub"))).toEqual([]);
+    expect(result(MOVE, [join(top, "a.txt"), join(top, "dir/a.txt")])).toEqual({ ok: true, path: null });
+    expect(existsSync(join(top, "dir/a.txt"))).toBe(true);
+  });
+
+  test("a rename that changes only the case goes through", () => {
+    const top = tempDir();
+    writeFileSync(join(top, "readme.md"), "x");
+    expect(result(MOVE, [join(top, "readme.md"), join(top, "README.md")])).toEqual({ ok: true, path: null });
+    expect(readdirSync(top)).toEqual(["README.md"]);
+  });
+
+  test("a duplicate takes the next free copy name, folders whole", () => {
+    const top = tempDir();
+    writeFileSync(join(top, "a.ts"), "a");
+    mkdirSync(join(top, "src/deep"), { recursive: true });
+    writeFileSync(join(top, "src/deep/b.ts"), "b");
+    expect(result(DUPLICATE, [join(top, "a.ts"), top, "a", ".ts"])).toEqual({ ok: true, path: join(top, "a copy.ts") });
+    expect(result(DUPLICATE, [join(top, "a.ts"), top, "a", ".ts"])).toEqual({ ok: true, path: join(top, "a copy 2.ts") });
+    expect(readFileSync(join(top, "a copy 2.ts"), "utf8")).toBe("a");
+    expect(result(DUPLICATE, [join(top, "src"), top, "src", ""])).toEqual({ ok: true, path: join(top, "src copy") });
+    expect(readFileSync(join(top, "src copy/deep/b.ts"), "utf8")).toBe("b");
+  });
+
+  test("the Trash goes through the system's trash or the Finder, and says failed while the path is still there", () => {
+    expect(TRASH).toContain('/usr/bin/trash -s "$1"');
+    expect(TRASH).toContain('tell application "Finder" to delete');
+    expect(TRASH).not.toContain("rm ");
+    const top = tempDir();
+    writeFileSync(join(top, "kept.txt"), "x");
+    const offline = TRASH.replaceAll("/usr/bin/trash", join(top, "no-trash")).replace("osascript", "true");
+    expect(sh(offline, [join(top, "kept.txt")])).toBe("failed");
+    expect(existsSync(join(top, "kept.txt"))).toBe(true);
+  });
+
+  test("a result is read from its marker, never from a bare exit", () => {
+    expect(changeResult({ code: 0, stdout: "ok", stderr: "" })).toEqual({ ok: true, path: null });
+    expect(changeResult({ code: 0, stdout: "ok\0/r/a copy.ts", stderr: "" })).toEqual({ ok: true, path: "/r/a copy.ts" });
+    expect(changeResult({ code: 0, stdout: "", stderr: "" })).toEqual({ error: true });
+    expect(changeResult({ code: 1, stdout: "ok", stderr: "" })).toEqual({ error: true });
+    expect(changeResult(null)).toEqual({ error: true });
   });
 });

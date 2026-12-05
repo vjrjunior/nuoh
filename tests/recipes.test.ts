@@ -946,7 +946,7 @@ describe("files", () => {
     const generated = generate();
     expect(findNode(JSON.parse(generated.layoutText), "files")?.content).toEqual({ mod: "nuoh-files" });
     const names = Object.keys(generated.mods["nuoh-files"] ?? {});
-    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "open-canvas.js", "open-markdown.js", "paths.js"]);
+    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "name.js", "open-canvas.js", "open-markdown.js", "paths.js"]);
   });
 
   test("the kit carries the type icons unchanged, once, where Files and Markdown read them", () => {

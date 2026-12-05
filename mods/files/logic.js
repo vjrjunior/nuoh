@@ -47,6 +47,74 @@ export const ALL_FILES =
   `else printf "%s\\0" "$(pwd)"; find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
   `LC_ALL=C tr "\\n\\0" "\\0\\n" | head -n ${FOUND} | LC_ALL=C tr "\\n\\0" "\\0\\n"; fi`;
 
+export const CHANGE_KEY = "files.change";
+
+const TAKEN_CHECK = 'if [ -e "$1" ] || [ -L "$1" ]; then printf taken; exit 0; fi; ';
+
+export const MAKE_FOLDER = `${TAKEN_CHECK}mkdir -p "$1" && printf ok`;
+
+export const MAKE_ROOM = `${TAKEN_CHECK}mkdir -p "$(dirname "$1")" && printf ok`;
+
+export const MOVE = 'if { [ -e "$2" ] || [ -L "$2" ]; } && ! [ "$1" -ef "$2" ]; then printf taken; exit 0; fi; mv "$1" "$2" && printf ok';
+
+export const DUPLICATE =
+  'n=1; while :; do if [ "$n" -eq 1 ]; then t="$2/$3 copy$4"; else t="$2/$3 copy $n$4"; fi; ' +
+  '{ [ -e "$t" ] || [ -L "$t" ]; } || break; n=$((n + 1)); done; cp -R "$1" "$t" && printf "ok\\0%s" "$t"';
+
+export const TRASH =
+  "if [ -x /usr/bin/trash ]; then /usr/bin/trash -s \"$1\" >/dev/null 2>&1; " +
+  "else osascript -e 'on run argv' -e 'tell application \"Finder\" to delete (POSIX file (item 1 of argv))' -e 'end run' \"$1\" >/dev/null 2>&1; fi; " +
+  'if [ -e "$1" ] || [ -L "$1" ]; then printf failed; else printf ok; fi';
+
+export function changeResult(result) {
+  if (!result || result.code !== 0) return { error: true };
+  const [mark, path] = String(result.stdout ?? "").split("\0");
+  if (mark === "ok") return { ok: true, path: path || null };
+  if (mark === "taken") return { taken: true };
+  return { error: true };
+}
+
+export function nameProblem(name, { nested = false } = {}) {
+  const text = String(name ?? "").trim();
+  if (!text) return "Type a name";
+  if (!nested && text.includes("/")) return 'A name can\'t hold "/"';
+  const parts = text.replace(/\/+$/, "").split("/");
+  if (parts.some((part) => part === "" || part === "." || part === "..")) return 'Use names apart from "." and "..", split by "/"';
+  return null;
+}
+
+export function cleanName(name) {
+  return String(name ?? "").trim().replace(/\/+$/, "");
+}
+
+export function stemRange(name, dir) {
+  const dot = dir ? -1 : name.lastIndexOf(".");
+  return { start: 0, end: dot > 0 ? dot : name.length };
+}
+
+export function copyParts(name, dir) {
+  const dot = dir ? -1 : name.lastIndexOf(".");
+  return dot > 0 ? { stem: name.slice(0, dot), extension: name.slice(dot) } : { stem: name, extension: "" };
+}
+
+export function relativeTo(root, path) {
+  if (!root || path == null) return null;
+  if (path === root) return "";
+  return path.startsWith(`${root.replace(/\/+$/, "")}/`) ? path.slice(root.replace(/\/+$/, "").length + 1) : null;
+}
+
+export function movedPath(path, from, to) {
+  if (path === from) return to;
+  if (from !== "" && path.startsWith(`${from}/`)) return to == null ? null : `${to}${path.slice(from.length)}`;
+  return path;
+}
+
+export function canDrop(from, folder) {
+  if (from == null || folder == null || from === "" || from === folder) return false;
+  if (folder.startsWith(`${from}/`)) return false;
+  return folderOf(from) !== folder;
+}
+
 export function join(root, relative) {
   return relative ? `${root.replace(/\/+$/, "")}/${relative}` : root;
 }
@@ -205,7 +273,7 @@ export function clampEntries(entries, used) {
   return { kept: entries.slice(0, room), limited: entries.length > room };
 }
 
-export function menuItems({ dir, markdown, canvas = false, editor }) {
+export function menuItems({ dir, markdown, canvas = false, editor, root = false }) {
   const items = [];
   if (markdown) items.push({ id: "open", label: "Open beside", icon: "file-text" });
   if (canvas) items.push({ id: "canvas", label: "Open in Canvas", icon: "shapes" });
@@ -213,6 +281,14 @@ export function menuItems({ dir, markdown, canvas = false, editor }) {
   if (dir) items.push({ id: "terminal", label: "New terminal here", icon: "terminal" });
   items.push({ id: "reveal", label: "Reveal in Finder", icon: "folder-open" });
   items.push({ id: "copy", label: "Copy path", icon: "copy" });
-  items.push({ id: "copy-relative", label: "Copy relative path", icon: "copy" });
+  if (!root) items.push({ id: "copy-relative", label: "Copy relative path", icon: "copy" });
+  items.push({ id: "new-file", label: "New file…", icon: "file-plus" });
+  items.push({ id: "new-folder", label: "New folder…", icon: "folder-plus" });
+  if (root) return items;
+  items.push({ id: "rename", label: "Rename…", icon: "file-pen" });
+  items.push({ id: "duplicate", label: "Duplicate", icon: "copy-plus" });
+  items.push({ id: "trash", label: "Move to Trash", icon: "trash-2", danger: true });
   return items;
 }
+
+export const TRASH_ARMED = "Click again to move to Trash";

@@ -14,18 +14,6 @@
 **Priority:** P3
 **Depends on:** A second machine in `hc machine ls`
 
-### Change files from Files
-
-**What:** New file, New folder, Rename, Duplicate and Move to Trash in the Files row menu, and dragging a row onto a folder to move it.
-
-**Why:** Files only reads; changing a file means a terminal or another app.
-
-**Context:** `mods/files/menu.js` lists the items from `menuItems` in `logic.js`. A name needs a field in the mod's own popup (Herdr's `prompt` can't hand text back to a mod). Moving to the Trash on macOS is `osascript`, or `trash` where installed.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Search inside files from Files
 
 **What:** A second mode for the Files filter that lists the lines holding the text, under each file, and opens a Markdown file or the code view at that line.

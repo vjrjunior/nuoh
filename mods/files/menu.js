@@ -1,36 +1,44 @@
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, settings, theme } from "herdr";
+import { closeOverlay, notify, openOverlay, settings, theme } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
-import { ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.js";
+import { CONFIRM_MS, ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { editorName, newTerminal, openInEditor, reveal } from "./actions.js";
+import { announce, duplicate, editorName, newTerminal, openInEditor, reveal, trash } from "./actions.js";
 import { nameOf } from "../../lib/paths.js";
-import { kindOfFile, menuItems } from "./logic.js";
+import { kindOfFile, menuItems, TRASH_ARMED } from "./logic.js";
+import { NAME_DIALOG, nameProps } from "./name.js";
 
 export const MENU_WIDTH = 240;
 const PAD = 5;
 const TITLE = 26;
 const ROW = MENU_ITEM;
+const NAMED = { "new-file": "file", "new-folder": "folder", rename: "rename" };
 
 export const menuHeight = (count) => PAD * 2 + TITLE + count * ROW;
 
-export function itemsFor(path, dir) {
-  return menuItems({ dir, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
+export function itemsFor(path, dir, root = false) {
+  return menuItems({ dir, root, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
 }
 
 export class FileMenu {
   constructor(given, cx) {
     this.given = given;
-    this.items = itemsFor(given.path, given.dir);
+    this.items = itemsFor(given.path, given.dir, Boolean(given.isRoot));
     this.at = 0;
+    this.armed = null;
+    this.busy = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
   }
 
   run(item, cx) {
     const { path, relative, pane, overlay } = this.given;
+    if (this.busy) return;
+    if (NAMED[item.id]) return this.askName(NAMED[item.id]);
+    if (item.id === "trash") return this.trash(cx);
+    if (item.id === "duplicate") return this.change(cx, () => duplicate(path, Boolean(this.given.dir)), "Couldn't duplicate");
     closeOverlay(overlay);
     if (item.id === "open") openMarkdown(path, { pane });
     else if (item.id === "canvas") openCanvas(path);
@@ -39,6 +47,38 @@ export class FileMenu {
     else if (item.id === "reveal") reveal(path);
     else if (item.id === "copy") cx.write_to_clipboard(path);
     else if (item.id === "copy-relative") cx.write_to_clipboard(relative);
+  }
+
+  askName(action) {
+    closeOverlay(this.given.overlay);
+    openOverlay({ mod: "files", kind: "dialog", width: NAME_DIALOG.width, height: NAME_DIALOG.height, props: nameProps(action, this.given) });
+  }
+
+  trash(cx) {
+    if (!this.armed) {
+      const token = {};
+      this.armed = token;
+      cx.timer.after(CONFIRM_MS, (cx) => {
+        if (this.armed !== token) return;
+        this.armed = null;
+        cx.notify();
+      });
+      return cx.notify();
+    }
+    this.armed = null;
+    this.change(cx, () => trash(this.given.path), "Couldn't move to the Trash");
+  }
+
+  change(cx, work, failed) {
+    const { path, root, overlay } = this.given;
+    this.busy = true;
+    cx.notify();
+    cx.spawn(async () => {
+      const done = await work();
+      if (done.ok) announce(root, done.path === null ? path : null, done.path ?? null);
+      else notify({ title: failed, body: nameOf(path), level: "error" });
+      closeOverlay(overlay);
+    });
   }
 
   render() {
@@ -68,9 +108,24 @@ export class FileMenu {
           .items_center()
           .text_size(TEXT.sm)
           .text_color(t.dim)
-          .child(image(fileIcon(relative ?? path, { dir, open, light: settings().dark === false })).size(ICON_SIZE.md).flex_none())
+          .child(image(fileIcon(relative || path, { dir, open, light: settings().dark === false })).size(ICON_SIZE.md).flex_none())
           .child(div().flex_1().min_w(0).truncate().child(nameOf(path))),
       )
-      .children(this.items.map((item, index) => menuItem(`files-menu-${item.id}`, { icon: item.icon, label: item.label, selected: index === this.at, onClick: (cx) => this.run(item, cx) }, t)));
+      .children(
+        this.items.map((item, index) =>
+          menuItem(
+            `files-menu-${item.id}`,
+            {
+              icon: item.icon,
+              label: item.id === "trash" && this.armed ? TRASH_ARMED : item.label,
+              danger: Boolean(item.danger),
+              selected: index === this.at || (item.id === "trash" && Boolean(this.armed)),
+              disabled: this.busy,
+              onClick: (cx) => this.run(item, cx),
+            },
+            t,
+          ),
+        ),
+      );
   }
 }

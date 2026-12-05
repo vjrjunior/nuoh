@@ -1,17 +1,19 @@
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, nextCommand, openOverlay, panes, props, readTextFile, settings, spaces, theme, watchFolder } from "herdr";
+import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, settings, shared, spaces, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
-import { editorName, openInEditor, openWithApp } from "./actions.js";
+import { editorName, movePath, openInEditor, openWithApp } from "./actions.js";
 import {
   ALL_FILES,
+  CHANGE_KEY,
   GIT_STATE,
   LIST,
   TOTAL,
+  canDrop,
   changedRows,
   clampEntries,
   isIgnored,
@@ -20,14 +22,17 @@ import {
   languageOf,
   letterOf,
   matches,
+  movedPath,
   parseAllFiles,
   parseEntries,
   parseGitState,
   previewText,
+  relativeTo,
   statusOf,
   treeRows,
 } from "./logic.js";
 import { FileMenu, itemsFor, MENU_WIDTH, menuHeight } from "./menu.js";
+import { NameDialog } from "./name.js";
 
 const REFRESH_MS = 10000;
 const INDENT = 14;
@@ -35,6 +40,7 @@ const CHANGED_KEY = "files.changed";
 const RIGHT_CLICK_MS = 600;
 const IGNORED_OPACITY = 0.5;
 const PAGE_ROWS = 10;
+const DROP_ALPHA = "2E";
 const TREE_KEYS = new Set(["up", "down", "pageup", "pagedown", "home", "end", "enter", "right", "left"]);
 
 export function locate(now, list, active) {
@@ -62,6 +68,10 @@ export default class Files extends View {
       this.menu = new FileMenu(start, cx);
       return;
     }
+    if (start.role === "name") {
+      this.menu = new NameDialog(start, cx);
+      return;
+    }
     this.cwd = undefined;
     this.root = null;
     this.tops = new Map();
@@ -80,6 +90,10 @@ export default class Files extends View {
     this.query = "";
     this.at = 0;
     this.typing = false;
+    this.drag = null;
+    this.target = null;
+    this.reveal = null;
+    this.changeAt = shared(CHANGE_KEY)?.at ?? null;
     this.changedOnly = remembered();
     this.handle = cx.focus_handle();
     this.scroll = ScrollHandle.new();
@@ -199,6 +213,7 @@ export default class Files extends View {
       this.git = state?.code === 0 ? parseGitState(state.stdout) : null;
       if (this.git && this.git.top !== root) this.git = null;
       this.loading = false;
+      this.showMade();
       cx.notify();
     });
   }
@@ -316,7 +331,88 @@ export default class Files extends View {
   menuFor(row) {
     const path = join(this.root, row.path);
     const count = itemsFor(path, row.dir).length;
-    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path, relative: row.path, dir: row.dir, open: Boolean(row.open), pane: this.pane } });
+    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path, relative: row.path, dir: row.dir, open: Boolean(row.open), pane: this.pane, root: this.root } });
+  }
+
+  rootMenu() {
+    if (!this.root) return;
+    const count = itemsFor(this.root, true, true).length;
+    openOverlay({ mod: "files", kind: "popup", width: MENU_WIDTH, height: menuHeight(count), props: { role: "menu", path: this.root, relative: "", dir: true, open: true, pane: this.pane, root: this.root, isRoot: true } });
+  }
+
+  takeChange(cx) {
+    const change = shared(CHANGE_KEY);
+    if (!change || change.at === this.changeAt) return;
+    this.changeAt = change.at;
+    this.applyChange(change, cx);
+  }
+
+  applyChange({ root, from, to }, cx) {
+    if (!this.root || root !== this.root) return;
+    const was = relativeTo(root, from);
+    const now = relativeTo(root, to);
+    if (was != null) {
+      this.open = new Set([...this.open].map((path) => movedPath(path, was, now)).filter((path) => path != null));
+      if (this.preview && movedPath(this.preview.path, was, now) !== this.preview.path) this.closePreview();
+      if (this.selected != null) this.selected = movedPath(this.selected, was, now);
+    }
+    if (now != null) {
+      for (let folder = folderOf(now); folder; folder = folderOf(folder)) this.open.add(folder);
+      this.selected = now;
+      this.reveal = now;
+    }
+    this.all = null;
+    if (this.query.trim()) this.loadAll(cx);
+    this.reload(cx);
+  }
+
+  showMade() {
+    if (this.reveal == null) return;
+    const at = this.rows().findIndex((row) => row.path === this.reveal);
+    this.reveal = null;
+    if (at !== -1) this.treeScroll.scroll_to_item(at);
+  }
+
+  pressRow(row) {
+    this.drag = { path: row.path };
+    this.target = null;
+  }
+
+  overRow(folder, event, cx) {
+    if (!this.drag) return;
+    if (event?.pressed_button !== "left") return this.endDrag(cx);
+    const target = canDrop(this.drag.path, folder) ? folder : null;
+    if (target === this.target) return;
+    this.target = target;
+    cx.notify();
+  }
+
+  dropOn(folder, cx) {
+    const from = this.drag?.path ?? null;
+    const aimed = folder != null && this.target === folder && canDrop(from, folder);
+    this.endDrag(cx);
+    if (aimed) this.moveInto(from, folder, cx);
+  }
+
+  endDrag(cx) {
+    if (!this.drag && this.target == null) return;
+    this.drag = null;
+    this.target = null;
+    cx?.notify();
+  }
+
+  moveInto(from, folder, cx) {
+    const root = this.root;
+    const name = nameOf(from);
+    const source = join(root, from);
+    const target = join(join(root, folder), name);
+    cx.spawn(async (cx) => {
+      const moved = await movePath(source, target);
+      if (moved.taken) notify({ title: `Can't move "${name}"`, body: `"${name}" is already in ${folder || nameOf(root)}`, level: "warning" });
+      else if (!moved.ok) notify({ title: `Couldn't move "${name}"`, body: folder || nameOf(root), level: "error" });
+      else this.applyChange({ root, from: source, to: target }, cx);
+      cx.notify();
+    });
   }
 
   setChangedOnly(on, cx) {
@@ -409,6 +505,7 @@ export default class Files extends View {
   render(cx) {
     if (this.menu) return this.menu.render(cx);
     this.follow(cx);
+    this.takeChange(cx);
     const t = theme();
     this.light = settings().dark === false;
     return v_flex()
@@ -424,6 +521,8 @@ export default class Files extends View {
       .text_size(TEXT.lg)
       .track_focus(this.handle)
       .on_key_down((event, cx) => (this.query ? this.filterKey(event, cx) : this.treeKey(event, cx)))
+      .on_mouse_up("left", (_event, cx) => this.endDrag(cx))
+      .on_mouse_down_out((_event, cx) => this.endDrag(cx))
       .child(this.header(t))
       .when(!this.preview && !this.machine && Boolean(this.root), (el) =>
         el.child(div().flex_none().px(8).py(6).border_b_1().border_color(t.border).child(input(this.input, t, { kind: "search", height: CONTROL.row, focused: this.typing }))),
@@ -447,6 +546,9 @@ export default class Files extends View {
     const title = this.root ? nameOf(this.root) : "Files";
     const where = this.root ? shortFolder(folderOf(this.root), home()) : "";
     return bar
+      .when(this.target === "", (el) => el.bg(t.accent + DROP_ALPHA))
+      .on_mouse_move((event, cx) => this.overRow("", event, cx))
+      .on_mouse_up("left", (_event, cx) => this.dropOn("", cx))
       .child(div().flex_none().max_w(180).truncate().font_semibold().child(title))
       .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(where))
       .when(Boolean(this.root), (el) =>
@@ -506,7 +608,15 @@ export default class Files extends View {
     }
     if (this.query.trim()) return this.results(t);
     const rows = this.rows();
-    const list = v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.treeScroll).py(4).children(rows.map((row) => this.row(row, t)));
+    const list = v_flex()
+      .id("files-tree")
+      .flex_1()
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .track_scroll(this.treeScroll)
+      .py(4)
+      .on_mouse_down("right", () => this.rootMenu())
+      .children(rows.map((row) => this.row(row, t)));
     if (rows.length === 0) return list.child(this.message(this.changedOnly ? (this.git ? "No changes" : "Not a git repository") : this.loading ? "Loading files…" : "No files", t));
     if (this.limited && !this.changedOnly) list.child(div().px(12).py(8).text_size(TEXT.sm).text_color(t.dim).child(`Showing the first ${TOTAL.toLocaleString()} files`));
     return list;
@@ -530,9 +640,13 @@ export default class Files extends View {
       .rounded(RADIUS.control)
       .cursor_pointer()
       .when(this.selected === row.path, (el) => el.bg(t.selected))
-      .hover((s) => s.bg(t.hover))
+      .when(this.target === row.path, (el) => el.bg(t.accent + DROP_ALPHA))
+      .when(this.target !== row.path, (el) => el.hover((s) => s.bg(t.hover)))
       .on_click((_event, cx) => this.leftClick(row, cx))
       .on_mouse_down("right", (_event, cx) => this.rightPress(row, cx))
+      .on_mouse_down("left", () => this.pressRow(row))
+      .on_mouse_move((event, cx) => this.overRow(row.dir ? row.path : null, event, cx))
+      .on_mouse_up("left", (_event, cx) => this.dropOn(row.dir ? row.path : null, cx))
       .drag_paths([path])
       .child(row.dir ? icon(row.open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.md, color: t.dim }) : div().w(ICON_SIZE.md).flex_none())
       .child(this.fileImage(row.path, row).when(ignored, (el) => el.opacity(IGNORED_OPACITY)))

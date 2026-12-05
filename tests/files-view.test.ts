@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { byKey, calls, flush, herdr, makeCx, type Node, texts, walk } from "./app-mocks";
 
 const { default: Files } = await import("../mods/files/main.js");
+const { DUPLICATE, MAKE_FOLDER, MAKE_ROOM, MOVE, TRASH } = await import("../mods/files/logic.js");
 
 const ROOT = "/Users/me/w/app";
 const OTHER = "/Users/me/w/other";
@@ -18,6 +19,9 @@ let watches: { dir: string; resolve: (paths: string[]) => void }[];
 let cwd: string;
 let machine: string | null;
 let shared: Record<string, unknown>;
+let notices: Record<string, unknown>[];
+let written: [string, string, string | null][];
+let changes: Record<string, string>;
 
 const entries = (list: [string, boolean][]) => list.map(([name, dir]) => `${dir ? "d" : "f"}\0${name}\0`).join("");
 
@@ -38,6 +42,9 @@ beforeEach(() => {
   cwd = `${ROOT}/src`;
   machine = null;
   shared = {};
+  notices = [];
+  written = [];
+  changes = {};
   Object.assign(herdr, {
     theme: () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? `t.${prop}` : undefined) }),
     home: () => "/Users/me",
@@ -52,6 +59,8 @@ beforeEach(() => {
       if (command === "git") return { code: 0, stdout: `${String(options?.cwd).startsWith(OTHER) ? OTHER : ROOT}\n`, stderr: "" };
       if (command !== "sh") return { code: 0, stdout: "", stderr: "" };
       const script = args[1];
+      const change = [MAKE_ROOM, MAKE_FOLDER, MOVE, DUPLICATE, TRASH].indexOf(script);
+      if (change !== -1) return { code: 0, stdout: changes[["room", "folder", "move", "duplicate", "trash"][change]] ?? "ok", stderr: "" };
       if (script.includes("status --porcelain")) return { code: 0, stdout: options?.cwd === ROOT ? gitState : "", stderr: "" };
       if (script.includes("ls-files --cached --others --exclude-standard -z;")) return { code: 0, stdout: `${options?.cwd}\0${allFiles.join("\0")}\0`, stderr: "" };
       const folder = args[3];
@@ -67,8 +76,14 @@ beforeEach(() => {
     },
     closeOverlay: (id: string) => closed.push(id),
     nextCommand: () => undefined,
+    shared: (key: string) => shared[key],
     setShared: (key: string, value: unknown) => {
       shared[key] = value;
+    },
+    notify: (notice: Record<string, unknown>) => notices.push(notice),
+    writeTextFile: async (path: string, text: string, expected: string | null) => {
+      written.push([path, text, expected]);
+      return null;
     },
   });
 });
@@ -423,7 +438,7 @@ describe("the row menu", () => {
     const { view, cx } = await open();
     fire(view, cx, "file-README.md", "down:right");
     expect(overlays).toEqual([
-      { mod: "files", kind: "popup", width: 240, height: 5 * 2 + 26 + 5 * 30, props: { role: "menu", path: `${ROOT}/README.md`, relative: "README.md", dir: false, open: false, pane: "p1" } },
+      { mod: "files", kind: "popup", width: 240, height: 5 * 2 + 26 + 10 * 30, props: { role: "menu", path: `${ROOT}/README.md`, relative: "README.md", dir: false, open: false, pane: "p1", root: ROOT } },
     ]);
   });
 
@@ -521,5 +536,272 @@ describe("the row menu", () => {
     expect(cx.clipboard).toEqual([`${ROOT}/src/a.ts`]);
     press({ key: "escape" }, cx);
     expect(closed).toEqual(["o9", "o9"]);
+  });
+});
+
+const ran_sh = (script: string) => execs.filter(([command, args]) => command === "sh" && args[1] === script).map(([, args]) => args.slice(3));
+
+describe("changing files from the menu", () => {
+  async function menu(props: Record<string, unknown>) {
+    const cx = makeCx();
+    const view = new Files();
+    view.init({ overlay: "o9", role: "menu", pane: "p1", root: ROOT, ...props }, cx);
+    return { view, cx };
+  }
+
+  async function dialog(props: Record<string, unknown>) {
+    const cx = makeCx();
+    const view = new Files();
+    view.init({ overlay: "o5", ...props }, cx);
+    return { view, cx };
+  }
+
+  test("a right-click on the tree's empty space opens the repository's own menu", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "files-tree", "down:right");
+    expect(overlays).toEqual([
+      { mod: "files", kind: "popup", width: 240, height: 5 * 2 + 26 + 6 * 30, props: { role: "menu", path: ROOT, relative: "", dir: true, open: true, pane: "p1", root: ROOT, isRoot: true } },
+    ]);
+  });
+
+  test("New file… closes the menu and asks for the name in the folder's dialog", async () => {
+    const { view, cx } = await menu({ path: `${ROOT}/src`, relative: "src", dir: true });
+    fire(view, cx, "files-menu-new-file");
+    expect(closed).toEqual(["o9"]);
+    expect(overlays).toEqual([{ mod: "files", kind: "dialog", width: 340, height: 184, props: { role: "name", action: "file", root: ROOT, folder: `${ROOT}/src`, path: `${ROOT}/src`, dir: true } }]);
+  });
+
+  test("a file's New folder… goes beside the file, and Rename… keeps its folder", async () => {
+    const { view, cx } = await menu({ path: `${ROOT}/src/a.ts`, relative: "src/a.ts", dir: false });
+    fire(view, cx, "files-menu-new-folder");
+    fire(view, cx, "files-menu-rename");
+    expect(overlays.map((spec) => spec.props)).toEqual([
+      { role: "name", action: "folder", root: ROOT, folder: `${ROOT}/src`, path: `${ROOT}/src/a.ts`, dir: false },
+      { role: "name", action: "rename", root: ROOT, folder: `${ROOT}/src`, path: `${ROOT}/src/a.ts`, dir: false },
+    ]);
+  });
+
+  test("the dialog makes the new file with its folders, tells the panel and closes", async () => {
+    const { view, cx } = await dialog({ role: "name", action: "file", root: ROOT, folder: `${ROOT}/src`, path: `${ROOT}/src`, dir: true });
+    expect(texts(view.render(cx))).toEqual(expect.arrayContaining(["New file", "in app/src", "Create"]));
+    view.menu.input.set_value("docs/notes.md");
+    view.menu.input.emit("submit", cx);
+    await flush();
+    expect(ran_sh(MAKE_ROOM)).toEqual([[`${ROOT}/src/docs/notes.md`]]);
+    expect(written).toEqual([[`${ROOT}/src/docs/notes.md`, "", null]]);
+    expect(shared["files.change"]).toMatchObject({ root: ROOT, from: null, to: `${ROOT}/src/docs/notes.md` });
+    expect(closed).toEqual(["o5"]);
+  });
+
+  test("a name already there is refused in the dialog, which stays open", async () => {
+    changes.folder = "taken";
+    const { view, cx } = await dialog({ role: "name", action: "folder", root: ROOT, folder: ROOT, path: ROOT, dir: true });
+    view.menu.input.set_value("src");
+    view.menu.input.emit("submit", cx);
+    await flush();
+    expect(ran_sh(MAKE_FOLDER)).toEqual([[`${ROOT}/src`]]);
+    expect(texts(view.render(cx))).toContain('"src" is already in app');
+    expect(closed).toEqual([]);
+    expect(shared["files.change"]).toBeUndefined();
+  });
+
+  test("Rename starts on the name with its stem selected, refuses a slash, and moves without replacing", async () => {
+    const { view, cx } = await dialog({ role: "name", action: "rename", root: ROOT, folder: `${ROOT}/src`, path: `${ROOT}/src/a.ts`, dir: false });
+    expect(view.menu.input.value()).toBe("a.ts");
+    expect(view.menu.input.selection).toEqual({ start: 0, end: 1 });
+    view.menu.input.set_value("lib/b.ts");
+    view.menu.input.emit("submit", cx);
+    expect(texts(view.render(cx))).toContain(`A name can't hold "/"`);
+    view.menu.input.set_value("b.ts");
+    view.menu.input.emit("submit", cx);
+    await flush();
+    expect(ran_sh(MOVE)).toEqual([[`${ROOT}/src/a.ts`, `${ROOT}/src/b.ts`]]);
+    expect(shared["files.change"]).toMatchObject({ root: ROOT, from: `${ROOT}/src/a.ts`, to: `${ROOT}/src/b.ts` });
+    expect(closed).toEqual(["o5"]);
+  });
+
+  test("an empty name can't be saved, and the same name just closes", async () => {
+    const { view, cx } = await dialog({ role: "name", action: "rename", root: ROOT, folder: ROOT, path: `${ROOT}/README.md`, dir: false });
+    view.menu.input.emit("submit", cx);
+    expect(closed).toEqual(["o5"]);
+    view.menu.input.set_value(" ");
+    expect(byKey(view.render(cx), "files-name-done").calls).toContainEqual(["opacity", [0.4]]);
+    expect(execs).toEqual([]);
+  });
+
+  test("Duplicate copies beside it under the next free name, then the panel shows the copy", async () => {
+    changes.duplicate = `ok\0${ROOT}/src/a copy.ts`;
+    const { view, cx } = await menu({ path: `${ROOT}/src/a.ts`, relative: "src/a.ts", dir: false });
+    fire(view, cx, "files-menu-duplicate");
+    await flush();
+    expect(ran_sh(DUPLICATE)).toEqual([[`${ROOT}/src/a.ts`, `${ROOT}/src`, "a", ".ts"]]);
+    expect(shared["files.change"]).toMatchObject({ root: ROOT, from: null, to: `${ROOT}/src/a copy.ts` });
+    expect(closed).toEqual(["o9"]);
+  });
+
+  test("Move to Trash asks for a second click, then trashes and closes", async () => {
+    const { view, cx } = await menu({ path: `${ROOT}/notes.txt`, relative: "notes.txt", dir: false });
+    fire(view, cx, "files-menu-trash");
+    expect(texts(view.render(cx))).toContain("Click again to move to Trash");
+    expect(ran_sh(TRASH)).toEqual([]);
+    expect(closed).toEqual([]);
+    fire(view, cx, "files-menu-trash");
+    await flush();
+    expect(ran_sh(TRASH)).toEqual([[`${ROOT}/notes.txt`]]);
+    expect(shared["files.change"]).toMatchObject({ root: ROOT, from: `${ROOT}/notes.txt`, to: null });
+    expect(closed).toEqual(["o9"]);
+  });
+
+  test("the armed Trash goes back to asking after a while", async () => {
+    const { view, cx } = await menu({ path: `${ROOT}/notes.txt`, relative: "notes.txt", dir: false });
+    fire(view, cx, "files-menu-trash");
+    cx.afters.at(-1)?.(cx);
+    expect(texts(view.render(cx))).toContain("Move to Trash");
+    expect(texts(view.render(cx))).not.toContain("Click again to move to Trash");
+  });
+
+  test("a Trash that leaves the file says so", async () => {
+    changes.trash = "failed";
+    const { view, cx } = await menu({ path: `${ROOT}/notes.txt`, relative: "notes.txt", dir: false });
+    fire(view, cx, "files-menu-trash");
+    fire(view, cx, "files-menu-trash");
+    await flush();
+    expect(notices).toEqual([{ title: "Couldn't move to the Trash", body: "notes.txt", level: "error" }]);
+    expect(shared["files.change"]).toBeUndefined();
+  });
+});
+
+describe("the panel after a change", () => {
+  test("a new file opens its folders, is selected and scrolled to", async () => {
+    folders[`${ROOT}/src/docs`] = [["notes.md", false]];
+    folders[`${ROOT}/src`].unshift(["docs", true]);
+    const { view, cx } = await open();
+    shared["files.change"] = { at: 1, root: ROOT, from: null, to: `${ROOT}/src/docs/notes.md` };
+    view.render(cx);
+    await flush();
+    expect([...view.open].sort()).toEqual(["src", "src/docs"]);
+    expect(view.selected).toBe("src/docs/notes.md");
+    expect(node(view, cx, "file-src/docs/notes.md").calls).toContainEqual(["bg", ["t.selected"]]);
+    expect(view.treeScroll.shown.at(-1)).toBe(3);
+  });
+
+  test("a renamed folder stays open under its new name, and a change elsewhere is left alone", async () => {
+    const { view, cx } = await open();
+    fire(view, cx, "file-src");
+    await flush();
+    shared["files.change"] = { at: 2, root: OTHER, from: `${OTHER}/x`, to: null };
+    view.render(cx);
+    expect(view.open.has("src")).toBe(true);
+    folders[`${ROOT}/lib`] = folders[`${ROOT}/src`];
+    shared["files.change"] = { at: 3, root: ROOT, from: `${ROOT}/src`, to: `${ROOT}/lib` };
+    view.render(cx);
+    expect([...view.open]).toEqual(["lib"]);
+    expect(view.selected).toBe("lib");
+  });
+
+  test("a file shown as code closes when it goes to the Trash", async () => {
+    const { view, cx, shown } = await open();
+    fire(view, cx, "file-notes.txt");
+    await flush();
+    shared["files.change"] = { at: 4, root: ROOT, from: `${ROOT}/notes.txt`, to: null };
+    view.render(cx);
+    expect(view.preview).toBeNull();
+    expect(shown()).toContain("README.md");
+  });
+
+  test("a change made before the panel opened isn't taken again", async () => {
+    shared["files.change"] = { at: 9, root: ROOT, from: null, to: `${ROOT}/src/a.ts` };
+    const { view } = await open();
+    expect(view.selected).toBeNull();
+  });
+});
+
+describe("dragging a row onto a folder", () => {
+  const held = { pressed_button: "left" };
+  const send = (view: { render(cx: unknown): Node }, cx: unknown, key: string, kind: string, event: unknown = {}) => {
+    for (const handler of node(view, cx, key).handlers[kind] ?? []) handler(event, cx);
+  };
+
+  async function tree() {
+    folders[`${ROOT}/src/deep`] = [];
+    folders[`${ROOT}/src`].unshift(["deep", true]);
+    const opened = await open();
+    fire(opened.view, opened.cx, "file-src");
+    await flush();
+    return opened;
+  }
+
+  test("the folder under the pointer lights up, and the release moves the row into it", async () => {
+    const { view, cx } = await tree();
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "file-src", "move", held);
+    expect(node(view, cx, "file-src").calls).toContainEqual(["bg", ["t.accent2E"]]);
+    send(view, cx, "file-src", "up:left");
+    await flush();
+    expect(ran_sh(MOVE)).toEqual([[`${ROOT}/notes.txt`, `${ROOT}/src/notes.txt`]]);
+    expect(view.selected).toBe("src/notes.txt");
+    expect(node(view, cx, "file-src").calls).not.toContainEqual(["bg", ["t.accent2E"]]);
+  });
+
+  test("a row keeps its drag into a terminal as its path", async () => {
+    const { view, cx } = await tree();
+    expect(node(view, cx, "file-notes.txt").calls).toContainEqual(["drag_paths", [[`${ROOT}/notes.txt`]]]);
+    expect(node(view, cx, "file-src").calls).toContainEqual(["drag_paths", [[`${ROOT}/src`]]]);
+  });
+
+  test("the header takes a row out to the repository's top", async () => {
+    const { view, cx } = await tree();
+    send(view, cx, "file-src/a.ts", "down:left");
+    send(view, cx, "files-head", "move", held);
+    expect(node(view, cx, "files-head").calls).toContainEqual(["bg", ["t.accent2E"]]);
+    send(view, cx, "files-head", "up:left");
+    await flush();
+    expect(ran_sh(MOVE)).toEqual([[`${ROOT}/src/a.ts`, `${ROOT}/a.ts`]]);
+  });
+
+  test("a file row, the row's own folder, a folder inside it and a click move nothing", async () => {
+    const { view, cx } = await tree();
+    send(view, cx, "file-src/a.ts", "down:left");
+    send(view, cx, "file-README.md", "move", held);
+    send(view, cx, "file-README.md", "up:left");
+    send(view, cx, "file-src/a.ts", "down:left");
+    send(view, cx, "file-src", "move", held);
+    send(view, cx, "file-src", "up:left");
+    send(view, cx, "file-src", "down:left");
+    send(view, cx, "file-src/deep", "move", held);
+    send(view, cx, "file-src/deep", "up:left");
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "file-notes.txt", "up:left");
+    await flush();
+    expect(ran_sh(MOVE)).toEqual([]);
+  });
+
+  test("a release that misses every folder, or a move with no button held, forgets the drag", async () => {
+    const { view, cx } = await tree();
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "file-src", "move", held);
+    send(view, cx, "files", "up:left");
+    expect(view.drag).toBeNull();
+    send(view, cx, "file-src", "up:left");
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "file-src", "move", {});
+    expect(view.drag).toBeNull();
+    send(view, cx, "file-src", "up:left");
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "files", "down_out");
+    send(view, cx, "file-src", "up:left");
+    await flush();
+    expect(ran_sh(MOVE)).toEqual([]);
+  });
+
+  test("a name taken in the folder is refused with a notice", async () => {
+    changes.move = "taken";
+    const { view, cx } = await tree();
+    send(view, cx, "file-notes.txt", "down:left");
+    send(view, cx, "file-src", "move", held);
+    send(view, cx, "file-src", "up:left");
+    await flush();
+    expect(notices).toEqual([{ title: `Can't move "notes.txt"`, body: '"notes.txt" is already in src', level: "warning" }]);
+    expect(view.selected).toBe("src");
   });
 });
