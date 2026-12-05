@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { byKey, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts, walk } from "./app-mocks";
+import { byKey, calls, click, flush, fsRules, herdr, makeCx, type Node, own, painted, texts, walk } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Canvas } = await import("../mods/canvas/main.js");
@@ -677,5 +678,157 @@ describe("a board that goes away", () => {
     expect(view.loaded).toBe(true);
     expect(view.boards.map((one: { file: string }) => one.file)).toEqual([boardFile()]);
     expect(view.doc.file).toBe(boardFile());
+  });
+});
+
+describe("a board as a picture, and a picture on the board", () => {
+  let app = "";
+  let execs: { command: string; args: string[] }[] = [];
+  let drafts: string[] = [];
+  let clipboard: { kind: "png" | "tiff" | "none"; bytes: string } = { kind: "none", bytes: "" };
+  let sipsFails = false;
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  const shows = (node: Node, picture: string) => walk(node).some((one) => calls(one, "image")[0] === picture);
+
+  beforeEach(() => {
+    app = tempDir();
+    execs = [];
+    drafts = [];
+    clipboard = { kind: "none", bytes: "" };
+    sipsFails = false;
+    herdr.appHome = () => app;
+    herdr.home = () => "/Users/someone";
+    const git = herdr.exec;
+    herdr.exec = (async (command: string, args: string[], options: { cwd: string }) => {
+      const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" });
+      execs.push({ command, args });
+      if (command === "osascript") {
+        if (clipboard.kind === "none") return ok("none\n");
+        writeFileSync(`${args.at(-1)}.${clipboard.kind}`, clipboard.bytes);
+        return ok(`${clipboard.kind}\n`);
+      }
+      if (command === "shasum") return existsSync(args[2]) ? ok(`${sha(readFileSync(args[2], "utf8"))}  ${args[2]}\n`) : { code: 1, stdout: "", stderr: `shasum: ${args[2]}: No such file or directory\n` };
+      if (command === "sips" && args[0] === "-g") return ok(`${args.at(-1)}\n  pixelWidth: 1600\n  pixelHeight: 800\n  dpiWidth: 144.000\n  dpiHeight: 144.000\n`);
+      if (command === "sips") {
+        if (sipsFails) return { code: 13, stdout: "", stderr: "Error: Cannot extract image from file.\nError 13: an unknown error occurred\n" };
+        const input = readFileSync(args[args.indexOf("--out") - 1], "utf8");
+        drafts.push(input);
+        writeFileSync(args.at(-1)!, `PNG of ${input}`);
+        return ok();
+      }
+      if (command === "cp") {
+        copyFileSync(args[0], args[1]);
+        return ok();
+      }
+      if (command === "rm") {
+        rmSync(args[1], { force: true });
+        return ok();
+      }
+      if (command === "base64") return existsSync(args[1]) ? ok(`${readFileSync(args[1]).toString("base64")}\n`) : { code: 1, stdout: "", stderr: "No such file\n" };
+      return git(command as never, args as never, options as never);
+    }) as never;
+  });
+
+  function exportNow(kind: string, at = Date.now()) {
+    sharedState["canvas.view"] = { ...sharedState["canvas.view"], export: { file: boardFile(), kind, at } };
+  }
+
+  test("Export in the band offers SVG and PNG, and SVG writes the board beside it, with a toast that says where", async () => {
+    writeBoard(BOARD);
+    const band = await open("bar");
+    click(byKey(band.draw(), "canvas-export"), band.cx);
+    const popup = overlays.at(-1)!;
+    expect(popup).toMatchObject({ mod: "canvas", kind: "popup", width: 320, height: 156, props: { role: "export", file: boardFile() } });
+    const menu = await open("export", popup.props);
+    expect(texts(menu.draw())).toEqual(expect.arrayContaining(["EXPORT THIS CANVAS", "Export SVG", "flow.svg, beside the board", "Export PNG", "flow.png, at twice the size"]));
+    click(byKey(menu.draw(), "canvas-export-svg"), menu.cx);
+    expect(closed).toHaveLength(1);
+    band.draw();
+    await flush();
+    const svg = readFileSync(join(root, ".nuoh/canvas/flow.svg"), "utf8");
+    expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg" width="840" height="730" viewBox="-80 -100 840 730"');
+    expect(svg).toEqual(expect.stringContaining(">Auth<"));
+    expect(svg).toEqual(expect.stringContaining(">calls<"));
+    expect(notices.at(-1)).toEqual({ title: "Canvas", body: "Saved .nuoh/canvas/flow.svg, beside the board.", level: "success" });
+    expect(readdirSync(join(app, "data/canvas"))).toEqual([]);
+  });
+
+  test("PNG goes through sips at twice the size with an image node's picture inside, and a failure says why", async () => {
+    writeBoard({ ...BOARD, nodes: [...BOARD.nodes, { id: "p", type: "file", file: ".nuoh/canvas/shot.png", x: 400, y: 400, width: 320, height: 160 }] });
+    writeFileSync(join(root, ".nuoh/canvas/shot.png"), "PIXELS");
+    const band = await open("bar");
+    band.draw();
+    exportNow("png");
+    band.draw();
+    await flush();
+    const sips = execs.find((one) => one.command === "sips")!;
+    expect(sips.args.slice(0, 9)).toEqual(["-s", "format", "png", "-s", "dpiWidth", "144", "-s", "dpiHeight", "144"]);
+    expect(sips.args.at(-1)).toBe(join(root, ".nuoh/canvas/flow.png"));
+    expect(drafts[0]).toStartWith('<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1460" viewBox="-80 -100 840 730"');
+    expect(drafts[0]).toEqual(expect.stringContaining(`href="data:image/png;base64,${Buffer.from("PIXELS").toString("base64")}"`));
+    expect(readFileSync(join(root, ".nuoh/canvas/flow.png"), "utf8")).toStartWith("PNG of <svg");
+    expect(notices.at(-1)).toMatchObject({ body: "Saved .nuoh/canvas/flow.png, beside the board.", level: "success" });
+    sipsFails = true;
+    exportNow("png", Date.now() + 1);
+    band.draw();
+    await flush();
+    expect(notices.at(-1)).toEqual({ title: "Canvas", body: "Could not export PNG: Error: Cannot extract image from file.", level: "error" });
+    expect(readdirSync(join(app, "data/canvas"))).toEqual([]);
+  });
+
+  test("⌘V with an image in the clipboard saves it beside the board by its hash and adds a file node that shows it, at the pointer", async () => {
+    clipboard = { kind: "png", bytes: "SCREENSHOT" };
+    const { view, cx, draw } = await board();
+    view.moved(at(300, 200, { pressed_button: undefined }), cx);
+    view.order("paste", cx);
+    await flush();
+    const name = `${sha("SCREENSHOT").slice(0, 16)}.png`;
+    expect(readFileSync(join(root, ".nuoh/canvas", name), "utf8")).toBe("SCREENSHOT");
+    expect(readFileSync(join(app, "data/canvas/images", name), "utf8")).toBe("SCREENSHOT");
+    expect(readdirSync(join(app, "data/canvas"))).toEqual(["images"]);
+    const made = view.doc.model.nodes.at(-1);
+    expect(made).toMatchObject({ type: "file", file: `.nuoh/canvas/${name}`, x: -16, y: 40, width: 640, height: 320 });
+    expect(view.sel.nodes).toEqual([made.id]);
+    expect(shows(byKey(draw(), `canvas-card-${made.id}`), `data/canvas/images/${name}`)).toBe(true);
+    const file = await saved(cx);
+    expect(file.nodes.at(-1)).toMatchObject({ type: "file", file: `.nuoh/canvas/${name}` });
+  });
+
+  test("a TIFF in the clipboard becomes a PNG first, and with the pointer off the board the picture goes to the view's centre", async () => {
+    clipboard = { kind: "tiff", bytes: "TIFFDATA" };
+    const { view, cx } = await board();
+    key(view, cx, "v", { platform: true });
+    await flush();
+    expect(execs.find((one) => one.command === "sips" && one.args[0] === "-s")!.args.slice(0, 3)).toEqual(["-s", "format", "png"]);
+    const name = `${sha("PNG of TIFFDATA").slice(0, 16)}.png`;
+    expect(view.doc.model.nodes.at(-1)).toMatchObject({ type: "file", file: `.nuoh/canvas/${name}`, x: 280, y: 240 });
+    expect(readdirSync(join(app, "data/canvas"))).toEqual(["images"]);
+  });
+
+  test("with only text in the clipboard ⌘V adds a note with it, and while a card is edited the paste is left to its field", async () => {
+    const { view, cx } = await board();
+    const text = makeCx({ read_from_clipboard: () => "Pasted idea\n" });
+    view.order("paste", text);
+    await flush();
+    expect(view.doc.model.nodes.at(-1)).toMatchObject({ type: "text", text: "Pasted idea", x: 472, y: 328 });
+    view.pressNode("n1", at(10, 10, { click_count: 2 }), cx);
+    expect(view.typing).toBe(true);
+    execs = [];
+    view.pastedAt = 0;
+    view.order("paste", text);
+    key(view, text, "v", { platform: true });
+    await flush();
+    expect(execs.filter((one) => one.command === "osascript")).toEqual([]);
+  });
+
+  test("an image file node put there by someone else shows its picture through a copy in the mod's data folder; a missing one says Not found", async () => {
+    writeFileSync(join(root, "diagram.png"), "DIAGRAM");
+    const { draw } = await board({ nodes: [{ id: "i", type: "file", file: "diagram.png", x: 0, y: 0, width: 320, height: 200 }, { id: "j", type: "file", file: "gone.png", x: 0, y: 300, width: 320, height: 200 }], edges: [] });
+    await flush();
+    const name = `${sha("DIAGRAM").slice(0, 16)}.png`;
+    expect(readFileSync(join(app, "data/canvas/images", name), "utf8")).toBe("DIAGRAM");
+    const shown = draw();
+    expect(shows(byKey(shown, "canvas-card-i"), `data/canvas/images/${name}`)).toBe(true);
+    expect(texts(byKey(shown, "canvas-card-j"))).toEqual(["gone.png", "Not found"]);
   });
 });

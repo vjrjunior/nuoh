@@ -36,7 +36,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Comeback** ([recipe](mods/comeback/RECIPE.md)) gives each terminal that lost its Claude Code in a restart the same conversation back, with a toast once you look at the window.
 - A Claude stopped by its usage limit or a provider error gets a toast that types `continue` there when the limit resets ([recipe](mods/comeback/RECIPE.md)).
 - **Workflows** ([recipe](mods/workflows/RECIPE.md)) draws and runs graphs of agent, command, condition, approval and output steps, started by hand or by a trigger.
-- **Canvas** ([recipe](mods/canvas/RECIPE.md)) draws the repositories' `.canvas` files, JSON Canvas boards of notes, shapes, arrows, frames, files and links that agents read and write too.
+- **Canvas** ([recipe](mods/canvas/RECIPE.md)) draws the repositories' `.canvas` files, JSON Canvas boards of notes, shapes, arrows, frames, files and links that agents read and write too; `Export` saves a board as SVG or PNG beside it, and `⌘V` pastes a screenshot onto it.
 
 ## Keys
 

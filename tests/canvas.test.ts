@@ -40,6 +40,7 @@ import {
   slug,
   withRecent,
 } from "../mods/canvas/logic.js";
+import { absoluteFile, boardSvg, EXPORT_MARGIN, exportTarget, imageMime, imageSize, isImageFile, markdownLines, parseShasum, pastedBox, pictureName, pngScale, wrapText } from "../mods/canvas/picture.js";
 
 const ELSEWHERE = `{
 \t"nodes":[
@@ -296,5 +297,108 @@ describe("asking an agent", () => {
     const panes = [{ pane: "p1", cwd: "/r/nuoh" }, { pane: "p2", cwd: "/w/feat" }, { pane: "p3", cwd: "/other" }];
     const folders = { "/r/nuoh": { root: "/r/nuoh", main: "/r/nuoh" }, "/w/feat": { root: "/w/feat", main: "/r/nuoh" }, "/other": null };
     expect(repoAgents(agents, panes, folders, "/r/nuoh")).toEqual([{ pane: "p1" }, { pane: "p2" }]);
+  });
+});
+
+describe("a board as a picture", () => {
+  const T = { surface: "#1c1c1c", foreground: "#e8e8e8", muted: "#9a9a9a", ansi2: "#98c379", ansi6: "#56b6c2" };
+  const look = (color: string | null) => (color === "4" ? { color: T.ansi2, fill: `${T.ansi2}1F`, line: `${T.ansi2}99` } : color === "5" ? { color: T.ansi6, fill: `${T.ansi6}1F`, line: `${T.ansi6}99` } : null);
+  const PICTURE = {
+    nodes: [
+      { id: "g", type: "group", label: "Login", x: -40, y: -60, width: 760, height: 360 },
+      { id: "a", type: "text", text: "# Auth\nChecks the **token** & <refreshes> it", x: 0, y: 0, width: 260, height: 140, color: "4" },
+      { id: "b", type: "text", text: "Sessions", x: 420, y: 20, width: 200, height: 100, styleAttributes: { shape: "circle" } },
+      { id: "d", type: "text", text: "Decide", x: 420, y: 160, width: 200, height: 120, styleAttributes: { shape: "diamond" } },
+      { id: "f", type: "file", file: "docs/README.md", x: 0, y: 400, width: 300, height: 70 },
+      { id: "p", type: "file", file: "shot.png", x: 400, y: 400, width: 320, height: 160 },
+      { id: "l", type: "link", url: "https://jsoncanvas.org/spec/1.0/", x: 0, y: 520, width: 300, height: 70 },
+    ],
+    edges: [
+      { id: "e1", fromNode: "a", fromSide: "right", toNode: "b", toSide: "left", label: "calls" },
+      { id: "e2", fromNode: "b", toNode: "d", color: "5", fromEnd: "arrow" },
+    ],
+  };
+
+  test("its frame is the board's box and a margin, and the PNG is drawn at twice the size up to 8000px a side", () => {
+    const svg = boardSvg(PICTURE, { colors: T, look, scale: 2 })!;
+    const m = EXPORT_MARGIN;
+    expect(svg).toStartWith(`<svg xmlns="http://www.w3.org/2000/svg" width="${(760 + 2 * m) * 2}" height="${(650 + 2 * m) * 2}" viewBox="${-40 - m} ${-60 - m} ${760 + 2 * m} ${650 + 2 * m}" font-family="Geist, -apple-system, Helvetica, sans-serif">`);
+    expect(svg).toEndWith("</svg>\n");
+    expect(boardSvg({ nodes: [], edges: [] }, { colors: T, look })).toBeNull();
+    expect(pngScale(PICTURE)).toBe(2);
+    expect(pngScale({ nodes: [{ id: "w", type: "text", x: 0, y: 0, width: 9920, height: 100 }], edges: [] })).toBe(0.8);
+    expect(boardSvg(PICTURE, { colors: T, look, font: "JetBrains Mono" })).toContain(`font-family="'JetBrains Mono', -apple-system, Helvetica, sans-serif"`);
+  });
+
+  test("it draws the frame under the arrows and the cards over them, each in the theme's colors with no color a system renderer can't read", () => {
+    const svg = boardSvg(PICTURE, { colors: T, look })!;
+    expect(svg).not.toMatch(/#[0-9a-fA-F]{8}\b/);
+    expect(svg).toContain(`<rect x="-40" y="-60" width="760" height="360" rx="14" fill="#e8e8e8" fill-opacity="0.039" stroke="#e8e8e8" stroke-opacity="0.102" stroke-width="1"/>`);
+    expect(svg).toContain(`<rect x="0" y="0" width="260" height="140" rx="8" fill="#98c379" fill-opacity="0.122" stroke="#98c379" stroke-opacity="0.6" stroke-width="1"/>`);
+    expect(svg).toContain(`<ellipse cx="520" cy="70" rx="100" ry="50"`);
+    expect(svg).toContain(`<polygon points="520,160 620,220 520,280 420,220"`);
+    const at = (text: string) => svg.indexOf(text);
+    expect(at("Login")).toBeLessThan(at("<path"));
+    expect(at("<path")).toBeLessThan(at(">Auth<"));
+    expect(at(">Auth<")).toBeLessThan(at(">calls<"));
+    expect(svg).toContain(`font-weight="600"`);
+    expect(svg).toContain(">Checks the token &amp; &lt;refreshes&gt;</text>");
+    expect(svg).toContain(`<text x="12" y="71.05" font-size="13" fill="#e8e8e8" xml:space="preserve">it</text>`);
+    expect(svg.match(/<path /g)).toHaveLength(2);
+    expect(svg.match(/fill="#56b6c2"\/>/g)).toHaveLength(2);
+    expect(svg).toContain(">README.md<");
+    expect(svg).toContain(">docs<");
+    expect(svg).toContain(">jsoncanvas.org<");
+    expect(svg).toContain(">/spec/1.0/<");
+    expect(svg).toContain(">shot.png<");
+  });
+
+  test("an image file node carries its picture inside the file, cut to the card", () => {
+    const svg = boardSvg(PICTURE, { colors: T, look, images: { p: "data:image/png;base64,AAAA" } })!;
+    expect(svg).toMatch(/<image x="401" y="401" width="318" height="158" preserveAspectRatio="xMidYMid meet" clip-path="url\(#c\d+\)" href="data:image\/png;base64,AAAA"\/>/);
+    expect(svg).not.toContain(">shot.png<");
+  });
+
+  test("Markdown becomes lines: headings bold and larger, list items with a bullet, inline marks and fences gone", () => {
+    expect(markdownLines("# Title\n## Sub\n- **one** and `two`\n- [x] done\n> quoted [link](https://x.y)\n```js\nconst a = 1;\n```\n\n")).toEqual([
+      { text: "Title", size: 20, line: 26, weight: 600 },
+      { text: "Sub", size: 17, line: 23, weight: 600 },
+      { text: "• one and two", size: 13, line: 19, weight: 400 },
+      { text: "• done", size: 13, line: 19, weight: 400 },
+      { text: "quoted link", size: 13, line: 19, weight: 400 },
+      { text: "const a = 1;", size: 13, line: 19, weight: 400 },
+    ]);
+    expect(wrapText("Checks the token and refreshes it", 100, 13)).toEqual(["Checks the", "token and", "refreshes it"]);
+    expect(wrapText("abcdefghijklmnopqrstuvwxyz", 50, 10)).toEqual(["abcdefgh", "ijklmnop", "qrstuvwx", "yz"]);
+  });
+
+  test("the export goes beside the board, named after it, and an image node's file is read from the repository's root", () => {
+    expect(exportTarget("/r/.nuoh/canvas/auth-flow.canvas", "png")).toBe("/r/.nuoh/canvas/auth-flow.png");
+    expect(absoluteFile("/r", ".nuoh/canvas/a.png")).toBe("/r/.nuoh/canvas/a.png");
+    expect(absoluteFile("/r", "/tmp/a.png")).toBe("/tmp/a.png");
+    expect([isImageFile("a.PNG"), isImageFile("a.jpeg"), isImageFile("a.webp"), isImageFile("a.svg"), isImageFile("a.md")]).toEqual([true, true, true, false, false]);
+    expect([imageMime("a.jpg"), imageMime("a.gif"), imageMime("a.txt")]).toEqual(["image/jpeg", "image/gif", null]);
+  });
+});
+
+describe("a pasted image", () => {
+  test("is named by the start of its content's hash", () => {
+    const hash = "7cb6f9462d80d9e82ee32d8939874242eede95b4d64d63cc460d1db17d7a59b3";
+    expect(parseShasum(`${hash}  /tmp/paste-1.png\n`)).toBe(hash);
+    expect(parseShasum("shasum: /tmp/x: No such file or directory")).toBeNull();
+    expect(pictureName(hash, "/tmp/paste-1.png")).toBe("7cb6f9462d80d9e8.png");
+  });
+
+  test("takes its size in points, so a Retina screenshot shows at the size it was taken", () => {
+    expect(imageSize("/tmp/a.png\n  pixelWidth: 1600\n  pixelHeight: 800\n  dpiWidth: 144.000\n  dpiHeight: 144.000\n")).toEqual({ w: 800, h: 400 });
+    expect(imageSize("/tmp/a.png\n  pixelWidth: 300\n  pixelHeight: 200\n  dpiWidth: 72.000\n  dpiHeight: 72.000\n")).toEqual({ w: 300, h: 200 });
+    expect(imageSize("")).toBeNull();
+  });
+
+  test("sits centred where it is pasted, no larger than 640 by 480, keeping its shape", () => {
+    expect(pastedBox({ w: 300, h: 200 }, { x: 100, y: 100 })).toEqual({ x: -50, y: 0, w: 300, h: 200 });
+    expect(pastedBox({ w: 1600, h: 800 }, { x: 0, y: 0 })).toEqual({ x: -320, y: -160, w: 640, h: 320 });
+    expect(pastedBox({ w: 400, h: 1200 }, { x: 0, y: 0 })).toEqual({ x: -80, y: -240, w: 160, h: 480 });
+    expect(pastedBox(null, { x: 0, y: 0 })).toEqual({ x: -160, y: -100, w: 320, h: 200 });
   });
 });

@@ -1,11 +1,12 @@
 import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { fileIcon } from "../../kit/file-icons.js";
-import { boardCard, boardColor, EDGE, edgeLabel, fileCard, groupBox, linkCard, minimap, shapeLook, TEXT, zoomBar } from "../../kit/kit.js";
+import { boardCard, boardColor, EDGE, edgeLabel, fileCard, groupBox, imageCard, linkCard, minimap, shapeLook, TEXT, zoomBar } from "../../kit/kit.js";
 import { minimapOf, screenSegments, toScreen } from "../../lib/canvas/geometry.js";
 import { paintPaths, paintPolygons } from "../../lib/canvas/paint.js";
 import { folderOf, nameOf } from "../../lib/paths.js";
 import { ARROW, arrowHead, diamondPoints, ellipsePoints, isBareText, labelSpot, linkParts, shapeOf } from "./logic.js";
+import { isImageFile } from "./picture.js";
 
 const LABEL_CHAR = 6.4;
 
@@ -52,7 +53,9 @@ function fileNode(view, node, scene, t) {
   const z = scene.camera.z;
   const box = screenBox(scene.boxes[node.id], scene.camera);
   const path = view.filePath(node.file);
-  const card = fileCard(`canvas-card-${node.id}`, { name: nameOf(node.file), folder: folderOf(node.file), picture: fileIcon(path), color: node.color ?? null, w: box.w, h: box.h, selected: view.isSelected(node.id) }, t, z);
+  const picture = isImageFile(node.file) ? view.pictureOf?.(path) : undefined;
+  const look = { color: node.color ?? null, w: box.w, h: box.h, selected: view.isSelected(node.id) };
+  const card = picture ? imageCard(`canvas-card-${node.id}`, { picture, ...look }, t, z) : fileCard(`canvas-card-${node.id}`, { name: nameOf(node.file), folder: folderOf(node.file), picture: fileIcon(path), missing: picture === null, ...look }, t, z);
   return [holder(view, node, box, card)];
 }
 

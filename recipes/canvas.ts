@@ -10,6 +10,6 @@ export const canvasView: Recipe = {
   apply({ layout, modKeys }) {
     addView(layout, { id: CANVAS, label: "Canvas", icon: "shapes" }, { after: WORKFLOWS });
     layout.link_handlers = [...((layout.link_handlers as string[] | undefined) ?? []), CANVAS];
-    modKeys[CANVAS] = { "cmd-d": "duplicate", "cmd-a": "select-all", "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
+    modKeys[CANVAS] = { "cmd-d": "duplicate", "cmd-a": "select-all", "cmd-v": "paste", "cmd-=": "zoom-in", "cmd-+": "zoom-in", "cmd--": "zoom-out" };
   },
 };

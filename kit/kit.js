@@ -2398,6 +2398,21 @@ export function fileCard(id, { name, folder = "", picture = null, color = null, 
   return boardTile(id, { glyph, title: name, detail: missing ? "Not found" : folder, color, w, h, selected }, t, z);
 }
 
+export function imageCard(id, { picture, color = null, w, h, selected = false }, t, z = 1) {
+  const look = boardColor(color, t);
+  return div()
+    .id(id)
+    .w(w)
+    .h(h)
+    .overflow_hidden()
+    .rounded(8 * z)
+    .bg(look ? look.fill : t.surface)
+    .border_1()
+    .border_color(selected ? t.accent : look ? look.line : t.foreground + "1F")
+    .when(selected, (el) => el.border_2())
+    .child(image(picture).size_full());
+}
+
 export function linkCard(id, { host, rest = "", color = null, w, h, selected = false }, t, z = 1) {
   return boardTile(id, { glyph: icon("link", { size: 15 * z, color: t.muted }), title: host, detail: rest, color, w, h, selected }, t, z);
 }

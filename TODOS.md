@@ -14,20 +14,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Canvas
-
-### Export a canvas as a picture, and paste an image onto it
-
-**What:** `Export PNG` and `Export SVG` in the Canvas band, and a paste of an image from the clipboard that saves it beside the board and adds it as a file node.
-
-**Why:** A board goes into a PR or a chat as a picture, and a screenshot is often what a board starts from.
-
-**Context:** `herdr-app shot` captures the whole window, not one block; an SVG export can be written from the board's own geometry (`sceneOf`, `edgeRoute`, `arrowHead`). A file node of an image needs the card to show the image (`image()` reads from `~/.config/herdr-app`, as Workflows' results do). `terminal.paste_image` shows how Herdr reads clipboard images.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Files
 
 ### Show a space on another machine in Files

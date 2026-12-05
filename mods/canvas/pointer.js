@@ -191,6 +191,7 @@ export const withBoardPointer = (Base) =>
 
     moved(event, cx) {
       if (event.bounds) this.origin = { x: event.bounds.x, y: event.bounds.y };
+      if (event.position) this.pointer = this.local(event);
       if (!this.gesture()) return;
       const point = this.local(event);
       if (event.pressed_button !== (this.pan?.button ?? "left")) {

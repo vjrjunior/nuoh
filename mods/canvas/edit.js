@@ -308,6 +308,7 @@ export const withEdit = (Base) =>
         else if (key === "y") this.redo(cx);
         else if (key === "a") this.selectAll(cx);
         else if (key === "d") this.duplicate(cx);
+        else if (key === "v") this.paste?.(cx);
         return true;
       }
       if (key === "backspace" || key === "delete") {
@@ -329,6 +330,7 @@ export const withEdit = (Base) =>
       if (!this.doc || this.typing) return;
       if (command === "duplicate") this.duplicate(cx);
       else if (command === "select-all") this.selectAll(cx);
+      else if (command === "paste") this.paste?.(cx);
     }
 
     toolLayers(scene, t) {
