@@ -5,7 +5,7 @@ description: Build a feature for this repo's herdr-app layout, nuoh - a mod, a p
 
 # herdr-feature
 
-The loop: **frame → prior art → plan → worktree and move → build → Done → land**. `AGENTS.md` holds the rules this skill orders, and each folder's `AGENTS.md` the rules for working there; where they differ from this file, they win. Steps 1 to 3 only read and write the plan. Prose for the user, the plan included, follows the user's language; code and commits stay English.
+The loop: **frame → prior art → plan → worktree and move → build → Done → land**. `AGENTS.md` holds the rules this skill orders, and each folder's `AGENTS.md` the rules for working there; where they differ from this file, they win. Steps 1 to 3 only read and write the plan. Everything written to a file is English: the plan, the test panel run, code and commits. Only the chat follows the user's language.
 
 ## 1. Frame
 

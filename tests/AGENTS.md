@@ -31,16 +31,16 @@ bun run test-panel --close      # closes the panel in every layout
 
 ```json
 {
-  "title": "Mover aba",
+  "title": "Move tab",
   "layouts": ["nuoh"],
   "watch": ["move-tab.drag"],
   "shotOn": ["move-tab.request"],
   "report": "t17",
-  "steps": [{ "title": "Arrastar uma aba até uma worktree", "run": [{ "command": "space.select", "args": { "id": "sp..." } }], "do": ["Arraste a aba até feat/x e solte."], "paste": ["Say pwd"], "expect": "A linha acende, depois a aba se move." }]
+  "steps": [{ "title": "Drag a tab onto a worktree", "run": [{ "command": "space.select", "args": { "id": "sp..." } }], "do": ["Drag the tab onto feat/x and drop it."], "paste": ["Say pwd"], "expect": "The row lights up, then the tab moves." }]
 }
 ```
 
-- The run is written in Brazilian Portuguese: its `title` (and `intro`, shown before the first step) and each step's `title`, `do` and `expect`. What the window names (a tooltip, `Settings › Look`) stays as the window writes it.
+- The run is written in English: its `title` (and `intro`, shown before the first step) and each step's `title`, `do` and `expect`. What the window names (a tooltip, `Settings › Look`) stays as the window writes it.
 - A step's `run` commands execute when it opens, so a step can switch the space, the tab or the zoom for the person.
 - `paste` lists exact texts the person pastes (a command, a message to a Claude): each shows as a mono line with a copy button, since the panel's text can't be selected. It is checked to be a list of non-empty strings. Keep instructions in `do`, which has no copy button.
 - `layouts` lists where the panel opens, the one shown by default. Spaces and tabs opened, closed, moved and reordered, a tab's pane count and the layout are logged on their own; `watch` adds shared keys.
