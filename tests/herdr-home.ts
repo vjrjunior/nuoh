@@ -22,6 +22,10 @@ export default class Tabs extends View {
     this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}");
   }
 
+  syncPanel(space, panel, body, enabled) {
+    const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
+  }
+
   render() {
     const t = theme();
     this.syncPanel(space, panel, body, enabled);

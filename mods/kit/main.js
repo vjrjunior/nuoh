@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -199,6 +199,12 @@ export default class Kit extends View {
           .child(button("kit-b-fail", { label: "Failed…", icon: "x", iconColor: t.blocked, size: "sm", onClick: noop }, t))
           .child(button("kit-b-loading", { label: "Working…", variant: "primary", loading: true, onClick: noop }, t))
           .child(button("kit-b-disabled", { label: "Disabled", variant: "primary", disabled: true, onClick: noop }, t)),
+      )
+      .child(
+        row()
+          .child(confirmButton("kit-confirm", { label: "Stop", armedLabel: "Send SIGTERM", icon: "square", onArm: noop, onDisarm: noop, onConfirm: noop }, t))
+          .child(confirmButton("kit-confirm-armed", { label: "Stop", armedLabel: "Send SIGTERM", icon: "square", armed: {}, onDisarm: noop, onConfirm: noop }, t))
+          .child(confirmButton("kit-confirm-accent", { label: "Clean up merged", armedLabel: "Remove 2 worktrees", icon: "trash-2", tone: "accent", armed: {}, onDisarm: noop, onConfirm: noop }, t)),
       );
     const iconButtons = row()
       .child(iconButton("kit-ib-ghost", { icon: "settings", tooltip: "Ghost", onClick: noop }, t))

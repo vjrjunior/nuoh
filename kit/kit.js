@@ -215,7 +215,24 @@ export function button(id, { label, icon: iconName, variant = "secondary", size 
     .when(label != null && maxWidth != null, (el) => el.child(div().min_w(0).truncate().child(label)));
 }
 
-const ICON_BUTTON_SIZE = { xs: { size: CONTROL.tiny, icon: ICON_SIZE.md, radius: RADIUS.control }, sm: { size: CONTROL.small, icon: ICON_SIZE.md, radius: 6 }, md: { size: CONTROL.row, icon: ICON_SIZE.lg, radius: 7 } };
+export const CONFIRM_MS = 4000;
+const CONFIRM_TONE = { danger: "danger", accent: "tinted" };
+
+export function confirmButton(id, { label, armedLabel, icon: iconName, armedIcon, tone = "danger", variant = "secondary", size = "sm", armed = null, timeout = CONFIRM_MS, tooltip, armedTooltip = "Click again to confirm", disabled = false, loading = false, full = false, maxWidth, onArm, onConfirm, onDisarm }, t) {
+  const idle = disabled || loading;
+  const on = armed != null && !idle;
+  const look = on ? { label: armedLabel ?? label, icon: armedIcon ?? iconName, variant: CONFIRM_TONE[tone] ?? CONFIRM_TONE.danger, tooltip: armedTooltip } : { label, icon: iconName, variant, tooltip };
+  const press = (cx) => {
+    if (idle) return;
+    if (on) return onConfirm?.(cx, armed);
+    const token = {};
+    onArm?.(cx, token);
+    cx.timer.after(timeout, (cx) => onDisarm?.(cx, token));
+  };
+  return button(id, { ...look, size, disabled, loading, full, maxWidth, stop: true, onClick: press }, t).when(on, (el) => el.on_mouse_down_out((_e, cx) => onDisarm?.(cx, armed)));
+}
+
+const ICON_BUTTON_SIZE ={ xs: { size: CONTROL.tiny, icon: ICON_SIZE.md, radius: RADIUS.control }, sm: { size: CONTROL.small, icon: ICON_SIZE.md, radius: 6 }, md: { size: CONTROL.row, icon: ICON_SIZE.lg, radius: 7 } };
 
 export function iconButton(id, { icon: iconName, tooltip, variant = "ghost", size = "md", color, selected = false, stop = false, onPress, onClick }, t) {
   const bordered = variant === "bordered";

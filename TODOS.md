@@ -80,20 +80,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-## Ports
-
-### List the ports that listen, with the pane that runs each
-
-**What:** A panel that lists who listens on a TCP port, with its folder, its age and the pane that runs it (found through the shell's process tree), an orphan as `No pane runs it`, and Stop: SIGTERM on a second click, SIGKILL after.
-
-**Why:** A dev server left running holds its port, and finding which pane started it means `lsof` and `ps` by hand.
-
-**Context:** Runs `lsof`, `ps` and `kill`, polling only while the panel shows. A panel goes in `panel-body` with a button in the tab bar, as `git-graph-panel` adds Graph.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## nuoh frame
 
 ### Inset nuoh's terminal well

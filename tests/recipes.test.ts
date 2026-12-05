@@ -37,7 +37,7 @@ function generate(overrides: Record<string, string> = {}): Generated {
 
 const meta = (generated: Generated, mod: string) => JSON.parse(generated.mods[`nuoh-${mod}`]?.["mod.json"] ?? "{}");
 
-const graphChild = (generated: Generated) => findNode(JSON.parse(generated.layoutText), "panel-body")?.children.at(-1);
+const graphChild = (generated: Generated) => findNode(JSON.parse(generated.layoutText), "panel-body")?.children.find((child: { id: string }) => child.id === "graph");
 
 describe("the rail's helpers", () => {
   const railed = (): LayoutNode => ({
@@ -160,6 +160,36 @@ describe("git-graph-panel", () => {
   });
 });
 
+describe("ports", () => {
+  const nuohTabs = () => generate().mods["nuoh-tabs"]?.["main.js"] ?? "";
+
+  test("puts the Ports panel in panel-body, after Herdr's panels", () => {
+    const body = findNode(JSON.parse(generate().layoutText), "panel-body");
+    expect(body?.children.map((child: { id: string }) => child.id)).toEqual(["files", "changes", "graph", "ports"]);
+    expect(findNode(body, "ports")).toEqual({ id: "ports", type: "block", content: { mod: "nuoh-ports" } });
+  });
+
+  test("its button comes right after Graph, with the kit's listening icon, and the tab bar remembers it per space", () => {
+    const tabs = nuohTabs();
+    expect(tabs).toContain('panelButton("graph", "Graph", "mods/nuoh-git-graph/icons/graph.svg"))\n      .child(panelButton("ports", "Ports", "mods/nuoh-kit/icons/radio.svg"))');
+    expect(tabs).toContain('want = [...enabled, "ports"].includes(stored) ? stored : null;');
+    expect(tabs.indexOf('panelButton("ports"')).toBeLessThan(tabs.indexOf(")\n      .when(w?.buttons,"));
+  });
+
+  test("the panel is nuoh's own copy, with the kit and the libraries it reads", () => {
+    const ports = generate().mods["nuoh-ports"] ?? {};
+    expect(Object.keys(ports).sort()).toEqual(["agent-title.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "time.js"]);
+    expect(ports["main.js"]).toContain('from "./kit.js"');
+  });
+
+  test("a tab bar that no longer restores a space's panel fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    editFile(join(home, "mods/tabs/main.js"), "enabled.includes(stored)", "stored");
+    expect(() => generateIn(home)).toThrow(/recipe ports:/);
+  });
+});
+
 describe("kit", () => {
   test("installs the kit", () => {
     expect(Object.keys(generate().mods)).toContain("nuoh-kit");
@@ -189,6 +219,7 @@ describe("nuoh", () => {
       "nuoh-palette",
       "nuoh-pane-header",
       "nuoh-places",
+      "nuoh-ports",
       "nuoh-rail",
       "nuoh-spaces-tree",
       "nuoh-sync",

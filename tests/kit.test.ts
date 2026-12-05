@@ -170,6 +170,7 @@ const ADOPTERS = [
   "mods/files/main.js",
   "mods/files/menu.js",
   "mods/move-tab/main.js",
+  "mods/ports/main.js",
   "tools/test-panel/main.js",
 ];
 
@@ -985,5 +986,73 @@ describe("the small segment and the code block", () => {
     const { codeSyntax } = await import("../kit/kit.js");
     expect(codeSyntax(t)).toMatchObject({ keyword: "t.ansi5", string: "t.ansi2", comment: "t.dim" });
     expect(codeSyntax(t, { markdown: true })).toMatchObject({ heading: "t.accent", link: "t.ansi4", quote: "t.dim" });
+  });
+});
+
+const { confirmButton, CONFIRM_MS } = await import("../kit/kit.js");
+
+describe("the two-click button", () => {
+  const cx = () => {
+    const made = { stopped: 0, afters: [] as [number, (cx: unknown) => void][], stop_propagation() {} };
+    made.stop_propagation = () => void (made.stopped += 1);
+    return Object.assign(made, { timer: { after: (ms: number, work: (cx: unknown) => void) => made.afters.push([ms, work]) } });
+  };
+
+  test("at rest it is a small secondary button with its label, icon and tooltip, keeping its press from what is under it", () => {
+    const node = confirmButton("c", { label: "Stop", armedLabel: "Send SIGTERM", icon: "square", tooltip: "Stop it", onArm() {} }, t) as Node;
+    expect(node.texts).toEqual(["Stop"]);
+    expect(svgs(node)).toEqual(["mods/kit/icons/square.svg"]);
+    expect(own(node, "h")).toEqual([[22]]);
+    expect(own(node, "bg")).toEqual([["t.foreground0D"]]);
+    expect(own(node, "tooltip")).toEqual([["Stop it"]]);
+    expect(node.handlers["down:left"]).toHaveLength(1);
+    expect(node.handlers.down_out).toBeUndefined();
+  });
+
+  test("the first click arms it with a token and starts its timeout, which disarms that token", () => {
+    const seen: [string, unknown][] = [];
+    const context = cx();
+    const node = confirmButton("c", { label: "Stop", timeout: 2500, onArm: (_cx: unknown, token: unknown) => seen.push(["arm", token]), onDisarm: (_cx: unknown, token: unknown) => seen.push(["disarm", token]), onConfirm: () => seen.push(["confirm", null]) }, t) as Node;
+    click(node, context);
+    expect(seen).toHaveLength(1);
+    expect(context.afters.map(([ms]) => ms)).toEqual([2500]);
+    expect(context.stopped).toBe(1);
+    context.afters[0]?.[1](context);
+    expect(seen).toEqual([
+      ["arm", seen[0]?.[1]],
+      ["disarm", seen[0]?.[1]],
+    ]);
+    expect(CONFIRM_MS).toBe(4000);
+  });
+
+  test("armed it shows what will happen in its tone, confirms on the second click and disarms on a press elsewhere", () => {
+    const token = {};
+    const seen: [string, unknown][] = [];
+    const node = confirmButton("c", { label: "Stop", armedLabel: "Send SIGTERM", icon: "square", armedIcon: "zap", armed: token, onConfirm: (_cx: unknown, armed: unknown) => seen.push(["confirm", armed]), onDisarm: (_cx: unknown, armed: unknown) => seen.push(["disarm", armed]) }, t) as Node;
+    expect(node.texts).toEqual(["Send SIGTERM"]);
+    expect(svgs(node)).toEqual(["mods/kit/icons/zap.svg"]);
+    expect(own(node, "bg")).toEqual([["t.blocked1F"]]);
+    expect(own(node, "tooltip")).toEqual([["Click again to confirm"]]);
+    const context = cx();
+    click(node, context);
+    expect(context.afters).toHaveLength(0);
+    node.handlers.down_out?.[0]?.({}, context);
+    expect(seen).toEqual([
+      ["confirm", token],
+      ["disarm", token],
+    ]);
+    const accent = confirmButton("a", { label: "Clean up", armedLabel: "Remove 2", tone: "accent", armed: token }, t) as Node;
+    expect(own(accent, "bg")).toEqual([["t.accent1F"]]);
+  });
+
+  test("busy or disabled, it neither arms nor confirms", () => {
+    const seen: string[] = [];
+    const busy = confirmButton("c", { label: "Stop", loading: true, armed: {}, onArm: () => seen.push("arm"), onConfirm: () => seen.push("confirm") }, t) as Node;
+    expect(svgs(busy)).toEqual(["mods/kit/icons/loader-circle.svg"]);
+    expect(busy.texts).toEqual(["Stop"]);
+    expect(busy.handlers.down_out).toBeUndefined();
+    click(busy, cx());
+    click(confirmButton("d", { label: "Stop", disabled: true, onArm: () => seen.push("arm") }, t) as Node, cx());
+    expect(seen).toEqual([]);
   });
 });

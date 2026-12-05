@@ -12,13 +12,14 @@ import { markdown } from "./markdown";
 import { moveTab } from "./move-tab";
 import { palette } from "./palette";
 import { places } from "./places";
+import { ports } from "./ports";
 import { rail, railKeys } from "./rail";
 import type { Recipe } from "./recipe";
 import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 import { worktreeLinks } from "./worktree-links";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, places, spacesTree, comeback, markdown, moveTab, files, copyMode, agentActions, worktreeLinks];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, ports, places, spacesTree, comeback, markdown, moveTab, files, copyMode, agentActions, worktreeLinks];
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {

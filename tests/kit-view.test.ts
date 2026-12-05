@@ -45,3 +45,10 @@ test("the gallery shows the small segments and the code blocks", () => {
     expect(byKey(root, id)).toBeDefined();
   }
 });
+
+test("the gallery shows the two-click button at rest and armed, in both tones", () => {
+  const section = byKey(render(), "kit-buttons");
+  expect(texts(byKey(section, "kit-confirm"))).toEqual(["Stop"]);
+  expect(texts(byKey(section, "kit-confirm-armed"))).toEqual(["Send SIGTERM"]);
+  expect(texts(byKey(section, "kit-confirm-accent"))).toEqual(["Remove 2 worktrees"]);
+});
