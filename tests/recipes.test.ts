@@ -651,6 +651,49 @@ describe("spaces-tree", () => {
   });
 });
 
+describe("nuoh's options", () => {
+  const layout = () => JSON.parse(generate().layoutText);
+  const ids = (node: Record<string, any>): string[] => [node.id, ...((node.children ?? []) as Record<string, any>[]).flatMap(ids)];
+
+  test("Settings names the layout nuoh", () => {
+    expect(layout().title).toBe("nuoh");
+  });
+
+  test("Pane gaps offers Off, 4, 8 and 12, 8 by default, today's look", () => {
+    const gaps = layout().options.pane_gaps;
+    expect(gaps.kind).toBe("choice");
+    expect(gaps.default).toBe("8");
+    expect(gaps.choices.map((choice: { value: string }) => choice.value)).toEqual(["off", "4", "8", "12"]);
+    expect(Object.keys(gaps.set).sort()).toEqual(["12", "4", "off"]);
+    expect(gaps.set["4"]).toEqual({ main: { content: { pane: { gap: 4 } } } });
+    expect(gaps.set["12"]).toEqual({ main: { content: { pane: { gap: 12 } } } });
+  });
+
+  test("Off cuts the sheet instead of the panes and splits them by a 1 px line", () => {
+    expect(layout().options.pane_gaps.set.off).toEqual({
+      sheet: { corners: { radii: [13, 13, 13, 13], outside: "canvas" } },
+      main: { background: "border", content: { pane: { gap: 1, corners: null, border: { width: 1, color: "surface" } } } },
+    });
+  });
+
+  test("every node an option sets is in the layout once", () => {
+    const tree = layout();
+    const all = ids(tree);
+    for (const option of Object.values(tree.options) as { set?: Record<string, Record<string, unknown>> }[]) {
+      for (const patch of Object.values(option.set ?? {})) {
+        for (const id of Object.keys(patch)) expect(all.filter((one) => one === id)).toHaveLength(1);
+      }
+    }
+  });
+
+  test("the main block sits alone in the sheet, which is no card", () => {
+    const sheet = findNode(layout(), "sheet");
+    expect(sheet?.children.map((child: { id: string }) => child.id)).toEqual(["main"]);
+    expect(sheet?.background).toBeUndefined();
+    expect(sheet?.radius).toBeUndefined();
+  });
+});
+
 describe("the skeleton", () => {
   test("builds nuoh from its own tree, whatever Herdr's main layout holds", () => {
     const home = tempDir();

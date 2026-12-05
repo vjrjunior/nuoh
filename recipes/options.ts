@@ -1,0 +1,38 @@
+import { DESK, PANE_CORNER } from "./frame";
+import { findNode, type LayoutNode, type Recipe } from "./recipe";
+
+export const TITLE = "nuoh";
+
+const CUT = { radii: [PANE_CORNER, PANE_CORNER, PANE_CORNER, PANE_CORNER], outside: DESK };
+
+export const PANE_GAPS = {
+  kind: "choice",
+  label: "Pane gaps",
+  description: "Space between split panes. Off joins them in one card, split by a line.",
+  default: "8",
+  choices: [
+    { value: "off", label: "Off" },
+    { value: "4", label: "4" },
+    { value: "8", label: "8" },
+    { value: "12", label: "12" },
+  ],
+  set: {
+    off: {
+      sheet: { corners: CUT },
+      main: { background: "border", content: { pane: { gap: 1, corners: null, border: { width: 1, color: "surface" } } } },
+    },
+    "4": { main: { content: { pane: { gap: 4 } } } },
+    "12": { main: { content: { pane: { gap: 12 } } } },
+  },
+};
+
+export const nuohOptions: Recipe = {
+  name: "nuoh-options",
+  mods: [],
+  apply({ layout }) {
+    findNode(layout, "sheet");
+    findNode(layout, "main");
+    layout.title = TITLE;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS } as LayoutNode;
+  },
+};

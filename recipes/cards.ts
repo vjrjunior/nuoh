@@ -32,8 +32,8 @@ function cardPanes(layout: LayoutNode): void {
 function cardPanels(layout: LayoutNode): void {
   const body = findNode(layout, "work-body");
   const children = (body.children as LayoutNode[] | undefined) ?? [];
-  if (!children.some((child) => child.id === "main")) throw new RecipeError("layout node main is not in work-body");
-  for (const child of children) if (child.id !== "main") Object.assign(child, CARD, { padding: PANEL_INSET });
+  if (!children.some((child) => child.id === "sheet")) throw new RecipeError("layout node sheet is not in work-body");
+  for (const child of children) if (child.id !== "sheet") Object.assign(child, CARD, { padding: PANEL_INSET });
 }
 
 function groupPanelButtons(tabs: Copy): void {

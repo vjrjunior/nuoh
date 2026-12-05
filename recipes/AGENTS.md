@@ -4,15 +4,16 @@ A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: 
 
 ## Order
 
-`recipesWith` in `order.ts` runs `OWN`, `rail`, `VIEWS`, the extras, `rail-keys`, `nuoh-frame`, `nuoh-cards`. A new recipe goes in `OWN`, or in `VIEWS` when it adds a view of this repo's to the rail. Each one gets the copies and the tree as the recipes before it left them:
+`recipesWith` in `order.ts` runs `OWN`, `rail`, `VIEWS`, the extras, `rail-keys`, `nuoh-frame`, `nuoh-cards`, `nuoh-options`. A new recipe goes in `OWN`, or in `VIEWS` when it adds a view of this repo's to the rail. Each one gets the copies and the tree as the recipes before it left them:
 
-- `OWN` sees the tree of `skeleton.json`: `sidebar` with `sidebar-lists` (`spaces`, `agents`), and `work` with `tabs` and `work-body` (`main`, and `panel` with `panel-body`: `files`, `changes`), on Herdr's retained `spaces`, `agents`, `tabs`, `files`, `changes` and `pane` mods. The build never reads Herdr's `layouts/main.json`: Herdr redesigns its own layout from release to release, and the ids nuoh builds on stay here.
+- `OWN` sees the tree of `skeleton.json`: `sidebar` with `sidebar-lists` (`spaces`, `agents`), and `work` with `tabs` and `work-body` (`sheet`, a column holding only `main`, and `panel` with `panel-body`: `files`, `changes`), on Herdr's retained `spaces`, `agents`, `tabs`, `files`, `changes` and `pane` mods. The build never reads Herdr's `layouts/main.json`: Herdr redesigns its own layout from release to release, and the ids nuoh builds on stay here.
 - `rail` moves the root's `children`, `divider`, `gap`, `padding` and `resizable` into `workspace`, the first child of the `views` stack, beside the `rail` block. Every id inside keeps its name.
 - `VIEWS` (`workflows-view`, `canvas-view`) puts this repo's views after `workspace` in the stack and after its tile on the rail. Its recipes get `repo` and `bun` in the context, for mods that run this repo's scripts.
 - The extras find Herdr's blocks inside `workspace`. A view, this repo's or an extra's, goes in with `addView(layout, { id, label, icon, props }, place)` from `rail.ts`: a column of a 46px bar and a body, each the `id` mod with its `role`, in the `views` stack, and its tile (`icon` is a kit icon's name) on the rail, both at `place`: `"last"` (the default), `"first"`, which makes it the first view, or `{ after: "<id>" }`.
 - `rail-keys` gives each view `ctrl-cmd-<n>` in the rail's order, bound to `layout.select` on `views`. It fails on a view the stack doesn't have and on more than 9 views.
 - `nuoh-frame` (`frame.ts`) wraps `rail` in `rail-column` under a 46px band, opens the sidebar with `space-title`, moves `tabs` into `work-top` beside `machine`, and draws the pane frame's corners and lines. A missing id fails it.
-- `nuoh-cards` (`cards.ts`) makes `spaces`, `agents` and every child of `work-body` but `main` a card, so a block an extra puts there becomes one too, swaps `agents` for `agent-list`, and gives panes their fill, veil and `pane-header`.
+- `nuoh-cards` (`cards.ts`) makes `spaces`, `agents` and every child of `work-body` but `sheet` a card, so a block an extra puts there becomes one too, swaps `agents` for `agent-list`, and gives panes their fill, veil and `pane-header`.
+- `nuoh-options` (`options.ts`) names the layout `nuoh` for Settings (root `title`) and declares its options for Settings › Look (root `options`), each an export of `options.ts`: `pane_gaps` sets `sheet` and `main` through Herdr's `set`; the others are read by the mods with `layoutOptions()`. An option's `set` names only ids the tree has once, and the default value has no `set`, so it is the tree as the recipes leave it.
 
 ## Names
 

@@ -1,6 +1,7 @@
 import { agentActions } from "./agent-actions";
 import { canvasView } from "./canvas";
 import { nuohCards } from "./cards";
+import { nuohOptions } from "./options";
 import { comeback } from "./comeback";
 import { files } from "./files";
 import { nuohFrame } from "./frame";
@@ -19,10 +20,10 @@ const OWN: Recipe[] = [palette, kit, gitGraphPanel, places, spacesTree, comeback
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {
-  const taken = [...OWN, rail, ...VIEWS, railKeys, nuohFrame, nuohCards].map((recipe) => recipe.name);
+  const taken = [...OWN, rail, ...VIEWS, railKeys, nuohFrame, nuohCards, nuohOptions].map((recipe) => recipe.name);
   for (const recipe of extras) {
     if (taken.includes(recipe.name)) throw new Error(`an extra recipe is named ${recipe.name}, which is taken`);
     taken.push(recipe.name);
   }
-  return [...OWN, rail, ...VIEWS, ...extras, railKeys, nuohFrame, nuohCards];
+  return [...OWN, rail, ...VIEWS, ...extras, railKeys, nuohFrame, nuohCards, nuohOptions];
 }
