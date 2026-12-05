@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { byKey, calls, click, find, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
+import { byKey, calls, click, type FakeEditor, find, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
 
 const { default: Markdown } = await import("../mods/markdown/main.js");
 const { handleLink } = await import("../mods/markdown/link.js");
@@ -711,5 +711,176 @@ describe("Cmd-click on a Markdown path", () => {
   test("a web address goes to the next handler", () => {
     expect(handleLink({ link: { kind: "url", raw: "https://x.dev/a.md", url: "https://x.dev/a.md" }, source })).toBe("pass");
     expect(ran).toEqual([]);
+  });
+});
+
+describe("code blocks", () => {
+  const PLAN = ["# Plan", "", "Run it:", "", "```ts", "const a = 1;", "const b = 2;", "```", "", "Then this."].join("\n");
+  const states = (view: { blocks: { code?: unknown; state?: FakeEditor }[] }) => view.blocks.filter((block) => block.code).map((block) => block.state as FakeEditor);
+
+  beforeEach(() => {
+    files[FILE] = PLAN;
+  });
+
+  test("a fenced block is a read-only code view with its language, no line numbers and the theme's colors; the prose around stays text", async () => {
+    const { view } = await open();
+    const root = view.render();
+    const [state] = states(view);
+    expect(state.options).toMatchObject({ language: "js", value: "const a = 1;\nconst b = 2;", readonly: true, line_numbers: false, folding: false, soft_wrap: false, font_size: 13 });
+    expect(Object.keys(state.options.syntax as object)).toEqual(expect.arrayContaining(["keyword", "string", "comment", "function", "type", "number", "constant"]));
+    const card = byKey(root, "md-code-5");
+    expect(texts(byKey(card, "md-code-5-head"))).toEqual(expect.arrayContaining(["ts", "Copy"]));
+    expect(texts(byKey(card, "md-code-5-body"))).toEqual(["const a = 1;\nconst b = 2;"]);
+    expect(texts(byKey(root, "md-blocks"))).toEqual(expect.arrayContaining(["# Plan\n\nRun it:\n", "\nThen this."]));
+  });
+
+  test("its height comes from its line count, since an editor doesn't size itself", async () => {
+    const { view } = await open();
+    expect(own(byKey(view.render(), "md-code-5-body"), "h")).toEqual([[2 * 21 + 16]]);
+  });
+
+  test("a code block gets its own space above it", async () => {
+    const { view } = await open();
+    const gaps = byKey(view.render(), "md-blocks").kids.map((child) => own(child, "pt"));
+    expect(gaps).toEqual([[], [[12]], [[10]]]);
+  });
+
+  test("Copy puts the code without its fences on the clipboard and says Copied for a moment", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-code-5-copy"), cx);
+    expect(cx.clipboard).toEqual(["const a = 1;\nconst b = 2;"]);
+    expect(texts(byKey(view.render(), "md-code-5-head"))).toContain("Copied");
+    cx.afters.at(-1)?.(cx);
+    expect(texts(byKey(view.render(), "md-code-5-head"))).toContain("Copy");
+  });
+
+  test("a second Copy keeps Copied until its own moment ends", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-code-5-copy"), cx);
+    click(byKey(view.render(), "md-code-5-copy"), cx);
+    cx.afters[0]?.(cx);
+    expect(texts(byKey(view.render(), "md-code-5-head"))).toContain("Copied");
+  });
+
+  test("an editor is made when the text arrives, kept while its code stays, and released when the code changes", async () => {
+    const { view } = await open();
+    const [first] = states(view);
+    files[FILE] = PLAN.replace("Then this.", "Then that.");
+    watches.at(-1)?.resolve([FILE]);
+    await flush();
+    expect(states(view)).toEqual([first]);
+    expect(first.released).toBe(false);
+    files[FILE] = PLAN.replace("const b = 2;", "const b = 3;");
+    watches.at(-1)?.resolve([FILE]);
+    await flush();
+    expect(first.released).toBe(true);
+    expect(states(view)[0].value()).toBe("const a = 1;\nconst b = 3;");
+  });
+
+  test("two blocks with the same code get an editor each", async () => {
+    files[FILE] = "```sh\nls\n```\n\n```sh\nls\n```";
+    const { view } = await open();
+    const [one, two] = states(view);
+    expect(one).not.toBe(two);
+  });
+
+  test("another file and closing the pane release the editors", async () => {
+    files[`${DIR}/PLAN.md`] = "```sh\nls\n```";
+    const { view, cx } = await open();
+    const [first] = states(view);
+    view.follow("PLAN.md", cx);
+    await flush();
+    expect(first.released).toBe(true);
+    const [second] = states(view);
+    view.close();
+    expect(second.released).toBe(true);
+  });
+
+  test("a line inside a code block marks its card", async () => {
+    const { view } = await open({ file: FILE, line: 6 });
+    const card = byKey(view.render(), "md-code-5");
+    expect(card.calls).toContainEqual(["border_color", ["#505050"]]);
+    expect(calls(byKey(card, "md-code-5-head"), "bg")).toEqual(["#505050"]);
+  });
+});
+
+describe("Formatted and Source", () => {
+  const TEXT = "---\ntitle: Plan\n---\n# Plan\n\n```sh\nls\n```";
+  const source = (view: { source: FakeEditor | null }) => view.source as FakeEditor;
+
+  beforeEach(() => {
+    files[FILE] = TEXT;
+  });
+
+  test("the header switches between Formatted, chosen at first, and Source", async () => {
+    const { view } = await open();
+    const head = byKey(view.render(), "md-head");
+    expect(texts(byKey(head, "md-mode"))).toEqual(["Formatted", "Source"]);
+    expect(byKey(head, "md-mode-formatted").calls).toContainEqual(["font_medium", []]);
+    expect(byKey(head, "md-mode-source").calls).not.toContainEqual(["font_medium", []]);
+  });
+
+  test("Source shows the whole file, front matter too, in a read-only Markdown editor", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    const root = view.render();
+    expect(source(view).options).toMatchObject({ language: "markdown", value: TEXT, readonly: true, soft_wrap: true });
+    expect(Object.keys(source(view).options.syntax as object)).toEqual(expect.arrayContaining(["heading", "strong", "code", "quote", "list", "link"]));
+    expect(texts(byKey(root, "md-source"))).toEqual([TEXT]);
+    expect(() => byKey(root, "md-blocks")).toThrow();
+  });
+
+  test("Formatted again releases the source editor and draws the blocks", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    const editor = source(view);
+    click(byKey(view.render(), "md-mode-formatted"), cx);
+    expect(editor.released).toBe(true);
+    expect(view.source).toBeNull();
+    expect(byKey(view.render(), "md-blocks")).toBeDefined();
+  });
+
+  test("a change on disk shows in Source", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    const editor = source(view);
+    files[FILE] = "# Changed";
+    watches.at(-1)?.resolve([FILE]);
+    await flush();
+    expect(source(view)).toBe(editor);
+    expect(editor.value()).toBe("# Changed");
+  });
+
+  test("Source stays on for the next file, with an editor of its own", async () => {
+    files[`${DIR}/PLAN.md`] = "# Other";
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    const editor = source(view);
+    sharedState["markdown.request"] = { file: `${DIR}/PLAN.md`, tab: "t1", at: "20" };
+    commands.shift()?.("show");
+    await flush();
+    expect(editor.released).toBe(true);
+    expect(view.mode).toBe("source");
+    expect(source(view).value()).toBe("# Other");
+  });
+
+  test("a request for a line goes back to Formatted to show it", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    sharedState["markdown.request"] = { file: FILE, line: 4, tab: "t1", at: "21" };
+    commands.shift()?.("show");
+    await flush();
+    expect(view.mode).toBe("formatted");
+    expect(view.source).toBeNull();
+  });
+
+  test("a gone file shows its note in Source too", async () => {
+    const { view, cx } = await open();
+    click(byKey(view.render(), "md-mode-source"), cx);
+    delete files[FILE];
+    watches.at(-1)?.resolve([FILE]);
+    await flush();
+    expect(texts(view.render())).toContain("NOTES.md is gone");
+    expect(view.source).toBeNull();
   });
 });

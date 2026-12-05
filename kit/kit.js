@@ -246,23 +246,29 @@ export function iconButton(id, { icon: iconName, tooltip, variant = "ghost", siz
     .child(icon(iconName, { size: dims.icon }));
 }
 
-export function segment(id, { icon: iconName, label, selected = false, tooltip, onClick }, t) {
+const SEGMENT_SIZE = {
+  md: { height: CONTROL.row, px: 10, iconPx: 7, radius: 8, text: TEXT.lg, icon: ICON_SIZE.lg, pad: 3, groupRadius: 11 },
+  sm: { height: CONTROL.small, px: 8, iconPx: 5, radius: 6, text: TEXT.base, icon: ICON_SIZE.md, pad: 2, groupRadius: 8 },
+};
+
+export function segment(id, { icon: iconName, label, selected = false, tooltip, size = "md", onClick }, t) {
+  const dims = SEGMENT_SIZE[size] ?? SEGMENT_SIZE.md;
   return h_flex()
     .id(id)
     .flex_none()
-    .h(CONTROL.row)
-    .px(label != null ? 10 : 7)
+    .h(dims.height)
+    .px(label != null ? dims.px : dims.iconPx)
     .gap(6)
     .items_center()
-    .rounded(8)
-    .text_size(TEXT.lg)
+    .rounded(dims.radius)
+    .text_size(dims.text)
     .text_color(selected ? t.foreground : t.muted)
     .when(selected, (el) => el.bg(t.foreground + "14").font_medium())
     .when(!selected, (el) => el.hover((s) => s.bg(t.foreground + "0A").text_color(t.foreground)))
     .when(tooltip != null, (el) => el.tooltip(tooltip))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => onClick?.(cx))
-    .when(iconName != null, (el) => el.child(icon(iconName, { size: ICON_SIZE.lg })))
+    .when(iconName != null, (el) => el.child(icon(iconName, { size: dims.icon })))
     .when(label != null, (el) => el.child(label));
 }
 
@@ -845,8 +851,9 @@ export function lastClick(text, { ok = true } = {}, t) {
     .child(div().min_w(0).truncate().text_size(TEXT.base).text_color(color).child(text));
 }
 
-export function segmentGroup(id, segments, t) {
-  return h_flex().id(id).flex_none().p(3).gap(2).items_center().rounded(11).bg(t.surface).border_1().border_color(t.foreground + "12").children(segments);
+export function segmentGroup(id, segments, t, { size = "md" } = {}) {
+  const dims = SEGMENT_SIZE[size] ?? SEGMENT_SIZE.md;
+  return h_flex().id(id).flex_none().p(dims.pad).gap(2).items_center().rounded(dims.groupRadius).bg(t.surface).border_1().border_color(t.foreground + "12").children(segments);
 }
 
 export function cardLink(id, { label, onClick }, t) {
@@ -1274,6 +1281,43 @@ export function commandRow(id, { text, font = null, onCopy }, t) {
     .child(div().min_w(0).truncate().when(font != null, (el) => el.font_family(font)).text_size(TEXT.md).text_color(t.muted).child(text))
     .child(div().flex_1())
     .child(button(`${id}-copy`, { label: "Copy", variant: "secondary", size: "sm", onClick: onCopy }, t));
+}
+
+export const CODE_BLOCK = { head: 28, line: 21, text: 13, pad: 8, lines: 40 };
+
+export const codeHeight = (lines) => Math.min(Math.max(lines, 1), CODE_BLOCK.lines) * CODE_BLOCK.line + CODE_BLOCK.pad * 2;
+
+export function codeSyntax(t, { markdown = false } = {}) {
+  const code = { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6, boolean: t.ansi1 };
+  return markdown ? { ...code, heading: t.accent, strong: t.foreground, code: t.ansi2, quote: t.dim, list: t.ansi5, link: t.ansi4 } : code;
+}
+
+export function codeBlock(id, { label = "", lines = 1, body, copied = false, marked = false, onCopy }, t) {
+  return v_flex()
+    .id(id)
+    .w_full()
+    .flex_none()
+    .overflow_hidden()
+    .rounded(RADIUS.round)
+    .bg(t.surface)
+    .border_1()
+    .border_color(marked ? t.selection : t.border)
+    .child(
+      h_flex()
+        .id(`${id}-head`)
+        .h(CODE_BLOCK.head)
+        .flex_none()
+        .pl(12)
+        .pr(4)
+        .gap(8)
+        .items_center()
+        .border_b_1()
+        .border_color(marked ? t.selection : t.border)
+        .when(marked, (el) => el.bg(t.selection))
+        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(label))
+        .child(button(`${id}-copy`, { label: copied ? "Copied" : "Copy", icon: copied ? "check" : "copy", variant: "ghost", size: "sm", stop: true, onClick: onCopy }, t)),
+    )
+    .child(div().id(`${id}-body`).w_full().flex_none().h(codeHeight(lines)).px(12).py(CODE_BLOCK.pad).child(body));
 }
 
 export function agentAvatar({ name, look, program }, t) {

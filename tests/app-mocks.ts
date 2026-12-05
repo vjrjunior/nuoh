@@ -278,6 +278,34 @@ export class FakeInput {
   }
 }
 
+export class FakeEditor {
+  options: Record<string, unknown>;
+  text: string;
+  released = false;
+  handlers: Record<string, Handler> = {};
+  constructor(options: Record<string, unknown> = {}) {
+    this.options = options;
+    this.text = String(options.value ?? "");
+  }
+  value() {
+    return this.text;
+  }
+  set_value(next: string) {
+    this.text = next;
+  }
+  on(event: string, handler: Handler) {
+    this.handlers[event] = handler;
+    return true;
+  }
+  emit(event: string, cx: unknown) {
+    this.handlers[event]?.({}, cx);
+  }
+  release() {
+    this.released = true;
+    return true;
+  }
+}
+
 mock.module("gpui-base", () => ({
   v_flex: make,
   h_flex: make,
@@ -289,8 +317,8 @@ mock.module("gpui-base", () => ({
   Scrollbar: { vertical: () => make(), horizontal: () => make(), both: () => make() },
   v_virtual_list: make,
   ScrollHandle: { new: () => ({ shown: [] as number[], scroll_to_item(index: number) { this.shown.push(index); } }) },
-  EditorState: { new: (options: Record<string, unknown>) => ({ options, released: false, release() { this.released = true; return true; } }) },
-  Editor: { new: (state: { options: { value?: string } }) => make().child(state.options.value ?? "") },
+  EditorState: { new: (options: Record<string, unknown>) => new FakeEditor(options) },
+  Editor: { new: (state: FakeEditor) => make().child(state.value()) },
 }));
 mock.module("herdr", () => Object.fromEntries(HERDR.map((name) => [name, (...args: never[]) => herdr[name]?.(...args)])));
 export const fsRules: { writes: boolean; reads: string | null } = { writes: true, reads: null };

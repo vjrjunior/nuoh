@@ -5,7 +5,7 @@ const MARKDOWN = /\.(md|markdown)$/i;
 const FENCE = /^(---|\.\.\.)\s*$/;
 
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
-const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const CODE_FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
 const CODE_CLOSE = /^ {0,3}(`{3,}|~{3,})\s*$/;
 const DEEP = /^( {4}|\t)/;
 
@@ -21,9 +21,10 @@ function kindsOf(lines) {
   lines.forEach((raw, index) => {
     const line = raw.replace(/\r$/, "");
     if (fence) {
-      kinds.push({ kind: "code", from: fence.from });
       const close = CODE_CLOSE.exec(line);
-      if (close && close[1][0] === fence.char && close[1].length >= fence.size) fence = null;
+      const closing = Boolean(close && close[1][0] === fence.char && close[1].length >= fence.size);
+      kinds.push({ kind: "code", from: fence.from, ...(closing ? { close: true } : {}) });
+      if (closing) fence = null;
       return;
     }
     const open = CODE_FENCE.exec(line);
@@ -67,13 +68,72 @@ function cutFor(lines, kinds, unit) {
   return cut;
 }
 
+const LANGUAGE_NAMES = {
+  ts: "js",
+  tsx: "js",
+  mts: "js",
+  cts: "js",
+  jsx: "js",
+  mjs: "js",
+  cjs: "js",
+  typescript: "js",
+  javascript: "js",
+  node: "js",
+  shell: "bash",
+  console: "bash",
+  shellscript: "bash",
+  zsh: "bash",
+  toml: "yaml",
+  yml: "yaml",
+  jsonc: "json",
+  json5: "json",
+  golang: "go",
+  svelte: "html",
+  vue: "html",
+  htm: "html",
+  md: "markdown",
+  txt: "text",
+  plain: "text",
+  plaintext: "text",
+};
+
+export function fenceLabel(info) {
+  return String(info ?? "").trim().split(/\s+/)[0].replace(/^[{.]+|[}]+$/g, "");
+}
+
+export function codeLanguage(info) {
+  const name = fenceLabel(info).toLowerCase();
+  if (!name) return "text";
+  return LANGUAGE_NAMES[name] ?? name;
+}
+
+function fencesOf(lines, kinds) {
+  const fences = new Map();
+  kinds.forEach((kind, index) => {
+    if (kind.kind !== "code" || kind.from !== index || /^[ \t]/.test(lines[index])) return;
+    let last = index;
+    while (kinds[last + 1]?.kind === "code" && kinds[last + 1].from === index) last += 1;
+    const closed = last > index && kinds[last].close === true;
+    const inner = lines.slice(index + 1, closed ? last : last + 1).map((one) => one.replace(/\r$/, ""));
+    if (!closed) while (inner.length && !inner.at(-1).trim()) inner.pop();
+    const info = lines[index].replace(/\r$/, "").replace(/^(`{3,}|~{3,})/, "").trim();
+    fences.set(index, { end: last + 1, code: { info, label: fenceLabel(info), language: codeLanguage(info), text: inner.join("\n") } });
+  });
+  return fences;
+}
+
 export function markdownBlocks(text, line = null) {
   const all = String(text ?? "").split("\n");
   const offset = frontMatterEnd(all);
   const lines = all.slice(offset);
   const kinds = kindsOf(lines);
+  const fences = fencesOf(lines, kinds);
   const starts = new Set([0]);
   kinds.forEach((kind, index) => kind.kind === "heading" && starts.add(index));
+  for (const [start, fence] of fences) {
+    starts.add(start);
+    if (fence.end < lines.length) starts.add(fence.end);
+  }
   let unit = null;
   if (Number.isInteger(line) && line > 0) {
     unit = unitAt(kinds, Math.min(Math.max(line - 1 - offset, 0), lines.length - 1));
@@ -97,7 +157,8 @@ export function markdownBlocks(text, line = null) {
       mark = { index: blocks.length, start: from, end: to };
     }
     const level = kinds[start].kind === "heading" ? HEADING.exec(lines[start])[1].length : null;
-    blocks.push({ text: part.join("\n"), line: offset + start + 1, ...(level ? { heading: level } : {}) });
+    const fence = fences.get(start);
+    blocks.push({ text: part.join("\n"), line: offset + start + 1, ...(level ? { heading: level } : {}), ...(fence ? { code: fence.code } : {}) });
   });
   return { blocks, mark };
 }

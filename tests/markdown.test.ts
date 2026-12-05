@@ -5,7 +5,9 @@ import { join } from "node:path";
 import {
   anchorLine,
   anchors,
+  codeLanguage,
   EXISTING,
+  fenceLabel,
   LOOKUP,
   lineAnchor,
   linkTarget,
@@ -89,17 +91,18 @@ describe("blocks", () => {
     return mark ? blocks[mark.index].text.slice(mark.start, mark.end) : null;
   };
 
-  test("the text is split at its headings, front matter left out, and each block keeps the file's line it starts on", () => {
+  test("the text is split at its headings and code fences, front matter left out, and each block keeps the file's line it starts on", () => {
     expect(markdownBlocks(DOC).blocks.map((block) => [block.line, block.text.split("\n")[0]])).toEqual([
       [4, "# Plan"],
       [8, "## Steps"],
+      [15, "```sh"],
       [21, "## Lists"],
     ]);
     expect(markdownBlocks(DOC).mark).toBeNull();
   });
 
   test("a block that starts at a heading says its level, and one cut at a paragraph says none", () => {
-    expect(markdownBlocks(DOC, 13).blocks.map((block) => block.heading ?? null)).toEqual([1, 2, null, 2]);
+    expect(markdownBlocks(DOC, 13).blocks.map((block) => block.heading ?? null)).toEqual([1, 2, null, null, 2]);
     expect(markdownBlocks("####### seven\n\n###### six").blocks.map((block) => block.heading ?? null)).toEqual([null, 6]);
   });
 
@@ -115,20 +118,21 @@ describe("blocks", () => {
   });
 
   test("a paragraph further down its section starts a block of its own, so it can reach the top", () => {
-    expect(texts(13)).toEqual(["# Plan", "## Steps", "Second step", "## Lists"]);
+    expect(texts(13)).toEqual(["# Plan", "## Steps", "Second step", "```sh", "## Lists"]);
     expect(markdownBlocks(DOC, 13).mark).toEqual({ index: 2, start: 0, end: "Second step".length });
     expect(markdownBlocks(DOC, 13).blocks[2].line).toBe(13);
-    expect(texts(10)).toEqual(["# Plan", "## Steps", "## Lists"]);
+    expect(texts(10)).toEqual(["# Plan", "## Steps", "```sh", "## Lists"]);
   });
 
-  test("a line in a code fence marks the whole fence", () => {
+  test("a line in a code fence marks the whole fence, its own block", () => {
     expect(marked(16)).toBe("```sh\n# not a heading\n\necho done\n```");
+    expect(markdownBlocks(DOC, 16).mark?.index).toBe(2);
     expect(texts(17)).toContain("```sh");
   });
 
   test("an indented paragraph doesn't start a block, which would turn it into code", () => {
     expect(marked(25)).toBe("    an indented paragraph");
-    expect(texts(25)).toEqual(["# Plan", "## Steps", "## Lists"]);
+    expect(texts(25)).toEqual(["# Plan", "## Steps", "```sh", "## Lists"]);
   });
 
   test("a blank line marks the next paragraph, and lines out of range the first or last", () => {
@@ -143,10 +147,64 @@ describe("blocks", () => {
     expect(markdownBlocks("\n\n", 2).mark).toBeNull();
   });
 
+  test("a fence at the start of a line is a code block with its language and its text without the fences", () => {
+    expect(markdownBlocks(DOC).blocks[2].code).toEqual({ info: "sh", label: "sh", language: "sh", text: "# not a heading\n\necho done" });
+    expect(markdownBlocks(DOC).blocks.filter((block) => block.code)).toHaveLength(1);
+  });
+
+  test("the prose around a fence stays in blocks of its own, without the fence", () => {
+    const { blocks } = markdownBlocks("Before\n\n~~~~ ts title\nconst a = 1;\n~~~~\nAfter");
+    expect(blocks.map((block) => [block.line, block.text, block.code?.text ?? null])).toEqual([
+      [1, "Before\n", null],
+      [3, "~~~~ ts title\nconst a = 1;\n~~~~", "const a = 1;"],
+      [6, "After", null],
+    ]);
+    expect(blocks[1].code?.label).toBe("ts");
+  });
+
+  test("a fence indented in a list stays in the prose, so the list isn't cut", () => {
+    const text = "- step\n\n  ```sh\n  bun test\n  ```\n- next";
+    expect(markdownBlocks(text).blocks).toEqual([{ text, line: 1 }]);
+  });
+
+  test("a fence closes on the same mark at least as long, and an unclosed one runs to the end", () => {
+    const { blocks } = markdownBlocks("````md\n```\ninner\n```\n````\nAfter");
+    expect(blocks[0].code?.text).toBe("```\ninner\n```");
+    expect(blocks[1].text).toBe("After");
+    expect(markdownBlocks("```py\nprint(1)\n\n").blocks[0].code?.text).toBe("print(1)");
+  });
+
+  test("backticks after the opening mark make inline code, not a fence", () => {
+    const text = "```inline``` text\n# Heading";
+    expect(markdownBlocks(text).blocks.map((block) => [block.text, Boolean(block.code), block.heading ?? null])).toEqual([
+      ["```inline``` text", false, null],
+      ["# Heading", false, 1],
+    ]);
+  });
+
+  test("a fence without a language says nothing and shows plain text", () => {
+    expect(markdownBlocks("```\nplain\n```").blocks[0].code).toEqual({ info: "", label: "", language: "text", text: "plain" });
+  });
+
   test("offsets count UTF-16 units, as the text view does", () => {
     const { blocks, mark } = markdownBlocks("# Ação 🚀\n\nPrimeiro ✅", 3);
     expect(mark).toEqual({ index: 0, start: 11, end: 21 });
     expect(blocks[0].text.slice(11, 21)).toBe("Primeiro ✅");
+  });
+});
+
+describe("code languages", () => {
+  test("names the editor lacks fall back to the closest one it has", () => {
+    expect(["ts", "TypeScript", "tsx", "jsx", "javascript"].map(codeLanguage)).toEqual(["js", "js", "js", "js", "js"]);
+    expect(["shell", "console", "zsh", "toml", "jsonc", "golang", "vue"].map(codeLanguage)).toEqual(["bash", "bash", "bash", "yaml", "json", "go", "html"]);
+  });
+
+  test("other names pass through in lower case, and only the first word counts", () => {
+    expect(codeLanguage("Python")).toBe("python");
+    expect(codeLanguage("rust ignore")).toBe("rust");
+    expect(codeLanguage("{.sql}")).toBe("sql");
+    expect(codeLanguage("")).toBe("text");
+    expect(fenceLabel("ts title=\"a.ts\"")).toBe("ts");
   });
 });
 

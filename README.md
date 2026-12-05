@@ -27,7 +27,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Spaces** ([recipe](mods/spaces-tree/RECIPE.md)) shows each repository's main checkout with its worktrees under it, in folders you name, color and pin.
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, beside the **Files** ([recipe](mods/files/RECIPE.md)), Changes and Graph panels; Files also walks its tree with the arrows.
-- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
+- **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click.
 - **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
 - **Agent actions** ([recipe](mods/agent-actions/RECIPE.md)) adds `Claude session…` to a Claude's right-click menu, to copy its session or fork it, and `Review with…` to a tab's, to have another agent review the branch.

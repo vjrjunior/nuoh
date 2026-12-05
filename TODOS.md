@@ -14,18 +14,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Color code blocks and show the source in the Markdown viewer
-
-**What:** Draw each fenced code block of `mods/markdown/` as a read-only code view with the theme's colors and a Copy button, and add a Formatted · Source switch to the header.
-
-**Why:** Plans and specs carry code, and `TextView.markdown` draws it as plain text with no way to copy one block.
-
-**Context:** Split the text at fences and draw the parts in a column: `TextView.markdown` for prose, `EditorState` + `Editor` for code, sized by line count since an editor doesn't size itself. `EditorState.new` can't run in `render`. Text can't then be selected across a code block.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Canvas
 
 ### Export a canvas as a picture, and paste an image onto it

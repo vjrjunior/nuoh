@@ -38,3 +38,10 @@ test("the gallery shows the canvas's nodes in each state, its ports, bars and ru
   }
   expect(texts(section)).toContain("up to 3×");
 });
+
+test("the gallery shows the small segments and the code blocks", () => {
+  const root = render();
+  for (const id of ["kit-seg-small", "kit-seg-formatted", "kit-seg-source", "kit-code-blocks", "kit-code", "kit-code-copied"]) {
+    expect(byKey(root, id)).toBeDefined();
+  }
+});

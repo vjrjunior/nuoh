@@ -1,8 +1,8 @@
 import { View, div, image } from "gpui-kit";
-import { h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
+import { Editor, EditorState, h_flex, ScrollHandle, TextView, v_flex } from "gpui-base";
 import { exec, home, nextCommand, notify, props, readTextFile, settings, shared, theme, watchFolder } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
-import { ICON_SIZE, button, iconButton } from "../../kit/kit.js";
+import { CODE_BLOCK, ICON_SIZE, button, codeBlock, codeSyntax, iconButton, segment, segmentGroup } from "../../kit/kit.js";
 import { anchorIn, lineOf, REQUEST } from "../../lib/open-markdown.js";
 import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
 import { anchorLine, linkTarget, markdownBlocks, noHeading } from "./logic.js";
@@ -11,9 +11,16 @@ import { Picker } from "./picker.js";
 const EDITOR = { name: "Open", argv: ["open"] };
 const READING = { width: 760, text: 14 };
 const REVEAL_MS = 40;
-const GAP_ABOVE = { text: 10, heading: [28, 30, 23, 20, 18, 17] };
+const GAP_ABOVE = { text: 10, code: 12, heading: [28, 30, 23, 20, 18, 17] };
+const COPIED_MS = 1500;
+const MODES = [
+  ["formatted", "Formatted"],
+  ["source", "Source"],
+];
 
-const gapAbove = (block) => (block.heading ? GAP_ABOVE.heading[block.heading - 1] : GAP_ABOVE.text);
+const gapAbove = (block) => (block.code ? GAP_ABOVE.code : block.heading ? GAP_ABOVE.heading[block.heading - 1] : GAP_ABOVE.text);
+const codeKey = (code) => `${code.language}\n${code.text}`;
+const codeFont = () => settings()?.font_family ?? settings()?.font;
 
 function message(text, t) {
   return div().p(16).text_size(12).text_color(t.dim).child(text);
@@ -30,6 +37,11 @@ export default class Markdown extends View {
     this.history = [];
     this.reads = 0;
     this.watches = 0;
+    this.mode = "formatted";
+    this.codes = new Map();
+    this.source = null;
+    this.copied = null;
+    this.copies = 0;
     this.dir = null;
     this.watching = null;
     this.file = null;
@@ -50,10 +62,12 @@ export default class Markdown extends View {
         const line = lineOf(request.line);
         const anchor = anchorIn(request.anchor);
         if (request.file === this.file) {
+          if (anchor || line) this.setMode("formatted", cx);
           if (anchor) this.jump(anchor, cx);
           else if (line) this.goTo(line, cx);
           continue;
         }
+        if (anchor || line) this.setMode("formatted", cx);
         if (this.file) this.history.push(this.file);
         this.show(request.file, cx, line, anchor);
       }
@@ -62,11 +76,12 @@ export default class Markdown extends View {
 
   show(file, cx, line = null, anchor = null) {
     this.file = file;
-    this.blocks = null;
     this.raw = undefined;
     this.missing = false;
     this.anchor = anchor;
     this.line = line;
+    this.arrange();
+    this.dropSource();
     this.marked = Boolean(line);
     this.revealing = Boolean(line);
     this.reload(cx);
@@ -88,6 +103,7 @@ export default class Markdown extends View {
       this.missing = text == null;
       if (this.anchor && text != null) this.place();
       this.arrange();
+      this.fillSource();
       if (this.revealing && this.blocks) {
         this.revealing = false;
         this.reveal(cx);
@@ -100,6 +116,85 @@ export default class Markdown extends View {
     const laid = this.raw == null ? null : markdownBlocks(this.raw, this.line);
     this.blocks = laid?.blocks ?? null;
     this.mark = laid?.mark ?? null;
+    this.fitCode();
+  }
+
+  fitCode() {
+    const spare = this.codes;
+    const kept = new Map();
+    for (const block of this.blocks ?? []) {
+      if (!block.code) continue;
+      const key = codeKey(block.code);
+      const state = spare.get(key)?.pop() ?? this.codeState(block.code);
+      block.state = state;
+      kept.set(key, [...(kept.get(key) ?? []), state]);
+    }
+    for (const left of spare.values()) for (const state of left) state.release();
+    this.codes = kept;
+  }
+
+  codeState(code) {
+    return EditorState.new({
+      language: code.language,
+      value: code.text,
+      readonly: true,
+      line_numbers: false,
+      folding: false,
+      soft_wrap: false,
+      font_family: codeFont(),
+      font_size: CODE_BLOCK.text,
+      syntax: codeSyntax(theme()),
+    });
+  }
+
+  fillSource() {
+    if (this.mode !== "source" || this.raw == null) return this.dropSource();
+    if (this.source) {
+      if (this.source.value() !== this.raw) this.source.set_value(this.raw);
+      return;
+    }
+    this.source = EditorState.new({
+      language: "markdown",
+      value: this.raw,
+      readonly: true,
+      soft_wrap: true,
+      font_family: codeFont(),
+      font_size: CODE_BLOCK.text,
+      syntax: codeSyntax(theme(), { markdown: true }),
+    });
+  }
+
+  dropSource() {
+    this.source?.release();
+    this.source = null;
+  }
+
+  setMode(mode, cx) {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.fillSource();
+    cx.notify();
+  }
+
+  copy(block, cx) {
+    cx.write_to_clipboard(block.code.text);
+    const mine = ++this.copies;
+    this.copied = block.line;
+    cx.timer.after(COPIED_MS, (cx) => {
+      if (this.copies !== mine) return;
+      this.copied = null;
+      cx.notify();
+    });
+    cx.notify();
+  }
+
+  close() {
+    if (this.picker) return;
+    this.watching?.cancel();
+    this.watches += 1;
+    for (const left of this.codes?.values() ?? []) for (const state of left) state.release();
+    this.codes = new Map();
+    this.dropSource();
   }
 
   place() {
@@ -212,6 +307,14 @@ export default class Markdown extends View {
       .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_start().text_size(11).text_color(t.dim).child(file ? shortFolder(folderOf(file), home()) : ""))
       .when(Boolean(file), (el) =>
         el
+          .child(
+            segmentGroup(
+              "md-mode",
+              MODES.map(([mode, label]) => segment(`md-mode-${mode}`, { label, size: "sm", selected: this.mode === mode, onClick: (cx) => this.setMode(mode, cx) }, t)),
+              t,
+              { size: "sm" },
+            ),
+          )
           .child(button("md-editor", { label: EDITOR.name, icon: "external-link", size: "sm", onClick: () => exec(EDITOR.argv[0], [...EDITOR.argv.slice(1), file]).catch(() => {}) }, t))
           .child(
             iconButton(
@@ -232,9 +335,11 @@ export default class Markdown extends View {
     if (!file) note = "No file to show";
     else if (this.missing) note = `${nameOf(file)} is gone`;
     else if (this.blocks == null) note = "Loading…";
-    const body = note
-      ? h_flex().flex_1().min_h(0).justify_center().child(div().h_full().w_full().max_w(READING.width).px(24).py(16).child(message(note, t)))
-      : v_flex()
+    let body;
+    if (note) body = h_flex().flex_1().min_h(0).justify_center().child(div().h_full().w_full().max_w(READING.width).px(24).py(16).child(message(note, t)));
+    else if (this.mode === "source" && this.source) body = div().id("md-source").flex_1().min_h(0).w_full().pt(8).child(Editor.new(this.source).size_full());
+    else
+      body = v_flex()
           .id("md-blocks")
           .flex_1()
           .min_h(0)
@@ -260,10 +365,18 @@ export default class Markdown extends View {
   }
 
   block(file, block, index, t) {
+    const marked = this.marked && this.mark?.index === index;
+    if (block.code) {
+      return codeBlock(
+        `md-code-${block.line}`,
+        { label: block.code.label, lines: block.code.text.split("\n").length, body: Editor.new(block.state).size_full(), copied: this.copied === block.line, marked, onCopy: (cx) => this.copy(block, cx) },
+        t,
+      );
+    }
     const view = TextView.markdown(`md-${file}-${block.line}`, block.text)
       .w_full()
       .selectable(true)
       .on_link_click((url, cx) => this.follow(url, cx));
-    return this.marked && this.mark?.index === index ? view.highlight_range(this.mark.start, this.mark.end, t.selection) : view;
+    return marked ? view.highlight_range(this.mark.start, this.mark.end, t.selection) : view;
   }
 }

@@ -943,3 +943,47 @@ describe("the sidebar's rows and the rail, at the design system's sizes", () => 
     expect([own(badge, "left"), own(badge, "top"), own(badge, "bg"), own(badge, "border_color")]).toEqual([[[24]], [[5]], [["t.blocked"]], [["t.surface"]]]);
   });
 });
+
+describe("the small segment and the code block", () => {
+  test("a small segment is 22 px in a 2 px padded group, for a 32 px header", () => {
+    const on = segment("formatted", { label: "Formatted", size: "sm", selected: true, onClick() {} }, t) as Node;
+    expect([own(on, "h"), own(on, "px"), own(on, "rounded"), own(on, "text_size")]).toEqual([[[22]], [[8]], [[6]], [[12]]]);
+    const group = segmentGroup("g", [on], t, { size: "sm" }) as Node;
+    expect([own(group, "p"), own(group, "rounded")]).toEqual([[[2]], [[8]]]);
+  });
+
+  test("a code block has a 28 px head with its language and Copy, and a body as tall as its lines", async () => {
+    const { codeBlock, CODE_BLOCK } = await import("../kit/kit.js");
+    const copied: unknown[] = [];
+    const node = codeBlock("c", { label: "ts", lines: 3, body: "x", onCopy: (cx: unknown) => copied.push(cx) }, t) as Node;
+    const head = byKey(node, "c-head");
+    expect(own(head, "h")).toEqual([[CODE_BLOCK.head]]);
+    expect(texts(head)).toEqual(["ts", "Copy"]);
+    expect(svgs(head)).toEqual(["mods/kit/icons/copy.svg"]);
+    expect(own(byKey(node, "c-body"), "h")).toEqual([[3 * CODE_BLOCK.line + 2 * CODE_BLOCK.pad]]);
+    click(byKey(node, "c-copy"), { stop_propagation() {} });
+    expect(copied).toHaveLength(1);
+    expect(own(node, "border_color")).toEqual([["t.border"]]);
+  });
+
+  test("a copied block says so with a check, and a marked one takes the selection color", async () => {
+    const { codeBlock } = await import("../kit/kit.js");
+    const node = codeBlock("c", { label: "", lines: 1, body: "x", copied: true, marked: true, onCopy() {} }, t) as Node;
+    expect(texts(byKey(node, "c-head"))).toContain("Copied");
+    expect(svgs(byKey(node, "c-head"))).toEqual(["mods/kit/icons/check.svg"]);
+    expect(own(node, "border_color")).toEqual([["t.selection"]]);
+    expect(own(byKey(node, "c-head"), "bg")).toEqual([["t.selection"]]);
+  });
+
+  test("a long block stops growing at 40 lines and scrolls inside", async () => {
+    const { codeHeight, CODE_BLOCK } = await import("../kit/kit.js");
+    expect(codeHeight(400)).toBe(codeHeight(CODE_BLOCK.lines));
+    expect(codeHeight(0)).toBe(codeHeight(1));
+  });
+
+  test("code takes its colors from the theme, and Markdown adds its own roles", async () => {
+    const { codeSyntax } = await import("../kit/kit.js");
+    expect(codeSyntax(t)).toMatchObject({ keyword: "t.ansi5", string: "t.ansi2", comment: "t.dim" });
+    expect(codeSyntax(t, { markdown: true })).toMatchObject({ heading: "t.accent", link: "t.ansi4", quote: "t.dim" });
+  });
+});
