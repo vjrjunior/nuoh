@@ -40,11 +40,12 @@ No file in the repo names or credits another repository, not even as the source 
   ```sh
   MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
   git -C "$MAIN" worktree add -b feat/<topic> ~/.herdr/worktrees/"$(basename "$MAIN")"/feat-<topic> main
+  bun "$MAIN/scripts/worktree-links.ts" link ~/.herdr/worktrees/"$(basename "$MAIN")"/feat-<topic>
   ```
 
 - A batch of small, related changes goes on one branch with a general name, one commit per change.
 - The main checkout, the folder the repo was cloned into, stays on `main` and may hold another session's work: leave its branch, index and files as they are.
-- Plans and specs live in the main checkout's `docs/`, by absolute path. `docs/` is git-ignored, removing a worktree deletes its ignored files, and planning files stay out of every commit, whatever a skill says.
+- Plans and specs live in the main checkout's `docs/`. A worktree made by New worktree in `nuoh` or by `/herdr-feature` gets `docs` as a link to that folder (`.worktreelinks`), so `docs/` shows in the worktree but is the main checkout's folder; in a worktree made any other way, use the absolute path. `/docs` is git-ignored, so planning files stay out of every commit, whatever a skill says. Removing the worktree removes only the link: run `bun scripts/worktree-links.ts unlink <worktree>` first when removing one by hand.
 - `bun run apply-layout` stores the folder it runs from in the layout, and `nuoh-sync` rebuilds from that folder on every Herdr update. Run it from a worktree to try a change in the window. When the branch lands or is dropped, update the main checkout and run it there before removing the worktree.
 
 ## Done

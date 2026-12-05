@@ -27,11 +27,16 @@ Name the branch (`feat/`, `fix/`, `chore/`, `docs/` or `refactor/` plus a topic)
 With the plan written, and before asking for approval:
 
 1. Reuse what exists: check `git -C "$MAIN" worktree list` and `git branch --list '<branch>'` first.
-2. Create the worktree as `AGENTS.md` › Worktrees shows.
-3. Schedule the move. When this turn ends, Move tab resumes the conversation with `claude --resume` in a space of the worktree, or a new one named after the branch:
+2. Create the worktree as `AGENTS.md` › Worktrees shows, then link the main checkout's ignored folders into it, as Herdr's New worktree does in `nuoh`: `node_modules` and each path `.worktreelinks` lists, `docs` among them. It prints each link it made and never replaces what the worktree has:
 
    ```bash
    WT=~/.herdr/worktrees/"$(basename "$MAIN")"/<branch, / as ->
+   bun "$MAIN/scripts/worktree-links.ts" link "$WT"
+   ```
+
+3. Schedule the move. When this turn ends, Move tab resumes the conversation with `claude --resume` in a space of the worktree, or a new one named after the branch:
+
+   ```bash
    sh ~/.config/herdr-app/mods/nuoh-move-tab/schedule.sh --to "$WT"
    ```
 
@@ -56,4 +61,4 @@ All of `AGENTS.md` › Done. The live checks go in one test-panel run, `$MAIN/do
 ## 7. Land
 
 - Commit each change a person would name on its own, as `AGENTS.md` › Commits says; a feature is usually one commit. Run `bun test` right before each commit.
-- Ask whether to open a PR or merge into `main`. Once it lands or is dropped, update the main checkout and run `bun run apply-layout` there. Remove the worktree last, from the main checkout, because this session runs inside it.
+- Ask whether to open a PR or merge into `main`. Once it lands or is dropped, update the main checkout and run `bun run apply-layout` there. Remove the worktree last, from the main checkout, because this session runs inside it: `bun "$MAIN/scripts/worktree-links.ts" unlink "$WT"` first, so only the links go, then `git -C "$MAIN" worktree remove "$WT"`.

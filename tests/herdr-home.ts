@@ -108,8 +108,51 @@ export default class Tabs extends View {
     const newSpace = () => run("space.new");
     return v_flex().bg(t.popover).rounded(7);`),
   "mods/picker/main.js": script(`    return v_flex().bg(t.popover).rounded(9).child(st === "idle" ? "○" : st ? "●" : "·");`),
-  "mods/worktree/main.js": script(`    if (open) return v_flex().bg(t.popover).rounded(6);
-    return v_flex().bg(t.popover).rounded(7);`),
+  "mods/worktree/main.js": `import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile } from "herdr";
+
+async function git(cwd, args, on, timeout) {
+  const r = await exec("git", args, { cwd, on, ...(timeout === undefined ? {} : { timeout }) });
+  return { ok: r.code === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? r.stdout ?? "").trim() };
+}
+
+export default class Worktree extends View {
+  init() {
+    const p = props() ?? {};
+    this.on = p.machine;
+    this.root = p.root;
+    this.repo = p.repo;
+    this.text = p.branch ?? "";
+    this.dirty = false;
+  }
+
+  async create() {
+    const branch = this.text.trim();
+    const path = \`\${this.root}/\${this.repo.name}/\${branch}\`;
+    const add = ["worktree", "add", "-b", branch, path, "HEAD"];
+    const r = await git(this.repo.top, add, this.on, 600_000);
+    if (!r.ok) return r.err || "git worktree add failed.";
+    const p = props();
+    run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab, argv: p.argv });
+    return "";
+  }
+
+  async remove(cx) {
+    const mods = [];
+    const force = this.dirty || mods.length > 0;
+    const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);
+    if (!r.ok) return r.err || "git worktree remove failed.";
+    return "";
+  }
+
+  render() {
+    const t = theme();
+    if (this.opening) return v_flex().bg(t.popover).rounded(6);
+    return v_flex().bg(t.popover).rounded(7);
+  }
+}
+`,
   "mods/machine-add/main.js": script(`    return v_flex().bg(t.popover).rounded(8);`),
   "mods/help/main.js": script(`    return v_flex().bg(t.popover).rounded(9);`),
   "frame/palette/main.js": script(`    const placeholder = "Type a command…";

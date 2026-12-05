@@ -64,3 +64,7 @@ A new kind of step touches, in order: `lib/workflow.js` (`KINDS`, and `TRIGGERS`
 ## The test panel: `test-panel.ts`
 
 Installs and drives the test panel; its commands and the run format are in [`tests/AGENTS.md`](../tests/AGENTS.md).
+
+## Worktree links: `worktree-links.ts`
+
+`bun scripts/worktree-links.ts link <worktree>` links `node_modules` and each path the main checkout's `.worktreelinks` lists into a worktree, when the main checkout has it, the worktree leaves it free and git ignores it as a file, and `unlink <worktree>` removes the links it recorded that still point into the main checkout; each prints the paths it handled. It refuses the main checkout and a folder outside git. The `/herdr-feature` skill runs `link` after making a feature's worktree and `unlink` before removing it. It runs `lib/worktree-links.js` on this machine, as the copy of Herdr's `worktree` does through `exec` ([`recipes/worktree-links.ts`](../recipes/worktree-links.ts)).

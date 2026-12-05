@@ -196,6 +196,7 @@ describe("nuoh", () => {
       "nuoh-topbar",
       "nuoh-workflow-worker",
       "nuoh-workflows",
+      "nuoh-worktree",
     ]);
   });
 
@@ -1149,6 +1150,53 @@ describe("move-tab", () => {
     ]) {
       expect(tabs).toContain(anchor);
       expect(() => generate({ "mods/tabs/main.js": tabs.replace(anchor, "") })).toThrow(/recipe move-tab:/);
+    }
+  });
+});
+
+describe("worktree-links", () => {
+  const dialog = () => generate().mods["nuoh-worktree"]?.["main.js"] ?? "";
+  const OPEN_SPACE = '    run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab, argv: p.argv });';
+  const REMOVE = '    const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);';
+  const IMPORT = 'import { run, props, closeOverlay, theme, spaces, panes, terminals, exec, home, appHome, readTextFile } from "herdr";';
+
+  test("the menus and the Spaces tree open the layout's own worktree dialog", () => {
+    const generated = generate();
+    expect(generated.mods["nuoh-menu"]?.["main.js"]).toContain('openOverlay({ mod: "nuoh-worktree", kind: "dialog"');
+    expect(generated.mods["nuoh-new-menu"]?.["main.js"]).toContain('openOverlay({ mod: "nuoh-worktree", kind: "dialog"');
+    expect(generated.mods["nuoh-spaces-tree"]?.["actions.js"]).toContain('openOverlay({ mod: "nuoh-worktree", kind: "dialog"');
+  });
+
+  test("the dialog carries the linking code, before its class", async () => {
+    const { LINKS_SOURCE } = await import("../recipes/worktree-links");
+    const text = dialog();
+    expect(text).toContain(`${LINKS_SOURCE}\n\nexport default class Worktree extends View {`);
+    expect(LINKS_SOURCE).toContain("async function linkWorktree(io, top) {");
+    expect(LINKS_SOURCE).toContain("function linkIo(on) {");
+  });
+
+  test("links right before the new space opens, and unlinks right before git removes the checkout", () => {
+    const text = dialog();
+    expect(text).toContain(`    try { await linkWorktree(linkIo(this.on), path); } catch {}\n${OPEN_SPACE}`);
+    expect(text).toContain(`    await unlinkWorktree(linkIo(this.on), this.repo.top);\n${REMOVE}`);
+  });
+
+  test("a dialog whose herdr import lost exec or readTextFile gets them back", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    const text = readFileSync(join(home, "mods/worktree/main.js"), "utf8");
+    expect(text).toContain(IMPORT);
+    const generated = generate({ "mods/worktree/main.js": text.replace(IMPORT, 'import { run, props, theme } from "herdr";') });
+    expect(generated.mods["nuoh-worktree"]?.["main.js"]).toContain('import { run, props, theme, exec, readTextFile } from "herdr";');
+  });
+
+  test("a worktree dialog that changed fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    const text = readFileSync(join(home, "mods/worktree/main.js"), "utf8");
+    for (const anchor of [IMPORT, "export default class Worktree extends View {", OPEN_SPACE, REMOVE]) {
+      expect(text).toContain(anchor);
+      expect(() => generate({ "mods/worktree/main.js": text.replace(anchor, "") })).toThrow(/recipe worktree-links:/);
     }
   });
 });

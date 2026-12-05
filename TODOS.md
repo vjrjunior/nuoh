@@ -92,18 +92,6 @@
 **Priority:** P3
 **Depends on:** Nothing
 
-### Link the main checkout's ignored folders into a new worktree
-
-**What:** After a worktree is made, link `node_modules` and each folder listed in the main checkout's `.worktreelinks` into it, only when the folder exists, the path is free and git ignores the path as a file; remove the links before Remove worktree. For Herdr's New worktree (a recipe over a copy of `worktree`) and the worktree step of `/herdr-feature`.
-
-**Why:** A new worktree starts without the main checkout's ignored folders: `docs/` exists only there, which is why plans are read by absolute path.
-
-**Context:** `.gitignore` has `docs/`, which doesn't ignore a symlink (git sees it as a file), so it would become `/docs`. If this lands, the rule in `AGENTS.md` › Worktrees about `docs/` by absolute path changes with it. Runs `ln -s` and `git check-ignore`.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ## Agents
 
 ### Fork a Codex session from the terminal menu

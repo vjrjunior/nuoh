@@ -2,6 +2,6 @@
 !preview.png
 mods/*/gpui-kit.d.ts
 mods/*/jsconfig.json
-docs/
+/docs
 .DS_Store
 node_modules
