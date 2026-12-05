@@ -18,9 +18,15 @@ const {
   needsHelp,
   needsYou,
   pruneFolds,
+  noteScreen,
   QUIET_MS,
+  READ_MS,
+  readScreens,
   rowTip,
   saveSteps,
+  screenPlan,
+  screenPrint,
+  screenStuck,
   sectionsOf,
   settlePins,
   sortOf,
@@ -28,6 +34,7 @@ const {
   STUCK_MS,
   subTree,
   trackSteps,
+  waitsOnHelpers,
   withPending,
 } = await import("../mods/agent-list/logic.js");
 
@@ -230,5 +237,114 @@ describe("what an agent is doing", () => {
     expect(loadSteps(storage)).toEqual({ t1: { k: "working|x", at: 1 } });
     store.set("steps", "[1]");
     expect(loadSteps(storage)).toEqual({});
+  });
+});
+
+describe("a stuck agent or one that waits", () => {
+  const minute = 60_000;
+  const helper = (address: string, parent: string, status: string | null, state = "live") => ({ address, parent, status, state });
+
+  test("an agent waits while a live helper, or a helper's helper, works or needs the person", () => {
+    expect(waitsOnHelpers([helper("k", "a", "working")], "a")).toBe(true);
+    expect(waitsOnHelpers([helper("k", "a", "idle"), helper("g", "k", "working")], "a")).toBe(true);
+    expect(waitsOnHelpers([helper("k", "a", "blocked")], "a")).toBe(true);
+    expect(waitsOnHelpers([helper("k", "a", "error")], "a")).toBe(true);
+    expect(waitsOnHelpers([helper("k", "a", "idle"), helper("d", "a", "done")], "a")).toBe(false);
+    expect(waitsOnHelpers([helper("k", "a", "working", "finished")], "a")).toBe(false);
+    expect(waitsOnHelpers([helper("k", "a", null)], "a")).toBe(false);
+    expect(waitsOnHelpers([helper("k", "a", null)], "a", new Map([["k", "working"]]))).toBe(true);
+  });
+
+  test("a step left alone while its helpers work stays quiet, never stuck", () => {
+    expect(activity({ status: "working", step: "Waiting for review", at: 0, now: STUCK_MS, waiting: true })?.tone).toBe("quiet");
+    expect(activity({ status: "working", step: "Waiting for review", at: 0, now: STUCK_MS, waiting: false })?.tone).toBe("stuck");
+  });
+
+  const spinner = (clock: string, glyph: string, tokens: string) =>
+    ["● Reading the plan", "", `${glyph} Cogitating… (${clock} · ↓ ${tokens} tokens · esc to interrupt)`, "", "─".repeat(20), "❯ ", "─".repeat(20), "  ⏵⏵ auto mode on · 1 shell · ↓ to manage"].join("\n");
+
+  test("a screen's print leaves out the spinner's glyph, its word and every clock, and keeps the token count", () => {
+    expect(screenPrint(spinner("12s", "✻", "4.2k"))).toBe(screenPrint(spinner("2m 13s", "✶", "4.2k")));
+    expect(screenPrint(spinner("1h 2m 3s", "·", "4.2k"))).toBe(screenPrint(spinner("12s", "✢", "4.2k")));
+    expect(screenPrint(spinner("12s", "✻", "4.2k"))).not.toBe(screenPrint(spinner("13s", "✻", "4.3k")));
+    expect(screenPrint(spinner("12s", "✻", "4.2k"))).toContain("( · ↓ 4.2k tokens · esc to interrupt)");
+    expect(screenPrint("◯ review-round  ░░░░  0/8 · 8m29s · ↓ 1.4m tokens")).toBe("review-round ░░░░ 0/8 · · ↓ 1.4m tokens");
+    expect(screenPrint("⠋ Working (1m 05s • esc to interrupt)")).toBe(screenPrint("⠙ Working (1m 06s • esc to interrupt)"));
+    expect(screenPrint("elapsed 01:42")).toBe(screenPrint("elapsed 01:43"));
+    expect(screenPrint("built in 250ms")).toBe("built in 250ms");
+  });
+
+  test("an empty or failed read has no print", () => {
+    expect(screenPrint("")).toBeNull();
+    expect(screenPrint("  \n \n")).toBeNull();
+    expect(screenPrint(null)).toBeNull();
+  });
+
+  test("a screen is stuck once the same print has been seen across 15 minutes, for the same working stamp", () => {
+    let screen = noteScreen(undefined, "a", 100, 1000);
+    expect(screen).toEqual({ since: 100, print: "a", from: 1000, seen: 1000, read: 1000 });
+    screen = noteScreen(screen, "a", 100, 1000 + STUCK_MS - 1);
+    expect(screenStuck(screen, 100)).toBe(false);
+    screen = noteScreen(screen, "a", 100, 1000 + STUCK_MS);
+    expect(screenStuck(screen, 100)).toBe(true);
+    expect(screenStuck(screen, 200)).toBe(false);
+    expect(screenStuck(noteScreen(screen, "b", 100, 1000 + STUCK_MS + minute), 100)).toBe(false);
+    expect(noteScreen(screen, "a", 200, 5000)).toEqual({ since: 200, print: "a", from: 5000, seen: 5000, read: 5000 });
+    expect(screenStuck(undefined, undefined)).toBe(false);
+  });
+
+  test("a failed read only notes the try: it neither moves nor proves the screen", () => {
+    const screen = noteScreen(undefined, "a", 100, 1000);
+    expect(noteScreen(screen, null, 100, 2000)).toEqual({ since: 100, print: "a", from: 1000, seen: 1000, read: 2000 });
+    expect(noteScreen(undefined, null, 100, 2000)).toEqual({ since: 100, print: null, from: null, seen: null, read: 2000 });
+    expect(screenStuck(noteScreen(screen, null, 100, 1000 + STUCK_MS), 100)).toBe(false);
+  });
+
+  test("a working agent with no step gets the stuck mark only when its screen is stuck and no helper works", () => {
+    const stuck = { since: 0, print: "a", from: minute, seen: minute + STUCK_MS, read: minute + STUCK_MS };
+    expect(activity({ status: "working", step: null, at: 0, now: 20 * minute, screen: stuck })).toEqual({ line: null, at: 0, tone: "stuck" });
+    expect(activity({ status: "working", step: null, at: 0, now: 20 * minute, screen: stuck, waiting: true })).toBeNull();
+    expect(activity({ status: "working", step: null, at: 5, now: 20 * minute, screen: stuck })).toBeNull();
+    expect(activity({ status: "working", step: null, at: 0, now: 20 * minute, screen: { ...stuck, seen: minute } })).toBeNull();
+    expect(activity({ status: "idle", step: null, at: 0, now: 20 * minute, screen: stuck })).toBeNull();
+  });
+
+  test("only working rows with no step, quiet for 3 minutes and waiting on no helper, are read, once a minute", () => {
+    const agents = [
+      { address: "quiet", status: "working" },
+      { address: "fresh", status: "working" },
+      { address: "step", status: "working" },
+      { address: "idle", status: "idle" },
+      { address: "parent", status: "working" },
+      { address: "unstamped", status: "working" },
+    ];
+    const terminals = [{ address: "step", report: { msg: "Reading" } }, helper("k", "parent", "working")];
+    const now = 10 * minute;
+    const at = now - QUIET_MS;
+    const steps = { quiet: { at }, fresh: { at: now - QUIET_MS + 1 }, step: { at: 0 }, idle: { at: 0 }, parent: { at: 0 } };
+    expect(screenPlan(agents, terminals, steps, {}, now)).toEqual({ screens: {}, due: [{ address: "quiet", at }] });
+    const read = { since: at, print: "x", from: now - 1000, seen: now - 1000, read: now - 1000 };
+    expect(screenPlan(agents, terminals, steps, { quiet: read }, now)).toEqual({ screens: { quiet: read }, due: [] });
+    const dueAt = (when: number) => screenPlan(agents, terminals, steps, { quiet: read }, when).due.map((row: { address: string }) => row.address);
+    expect(dueAt(now + READ_MS - 1001)).not.toContain("quiet");
+    expect(dueAt(now + READ_MS - 1000)).toContain("quiet");
+    const old = { ...read, since: 1 };
+    expect(screenPlan(agents, terminals, steps, { quiet: old, idle: read, gone: read }, now)).toEqual({ screens: {}, due: [{ address: "quiet", at }] });
+    expect(READ_MS).toBe(60_000);
+  });
+
+  test("reads go through the reader handed in, and one that throws counts as a failed read", async () => {
+    const asked: string[] = [];
+    const read = async (address: string) => {
+      asked.push(address);
+      if (address === "b") throw new Error("gone");
+      return spinner("12s", "✻", "1k");
+    };
+    const next = await readScreens({ keep: { since: 1 } }, [{ address: "a", at: 5 }, { address: "b", at: 6 }], read, 1000);
+    expect(asked).toEqual(["a", "b"]);
+    expect(next.keep).toEqual({ since: 1 });
+    expect(next.a).toMatchObject({ since: 5, from: 1000, seen: 1000, read: 1000 });
+    expect(next.a.print).toBe(screenPrint(spinner("12s", "✻", "1k")));
+    expect(next.b).toEqual({ since: 6, print: null, from: null, seen: null, read: 1000 });
   });
 });

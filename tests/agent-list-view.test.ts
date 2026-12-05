@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
-import { byKey, click, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
+import { byKey, click, flush, herdr, makeCx, type Node, own, svgs, texts, walk } from "./app-mocks";
 
 const { default: AgentList } = await import("../mods/agent-list/main.js");
 
@@ -47,12 +47,13 @@ const app = {
   props: null as Record<string, unknown> | null,
   sidebar: 268,
   timers: [] as number[],
+  ticks: new Map<number, (cx: unknown) => void>(),
 };
 
 beforeEach(() => {
   store.clear();
   store.set("idle.open", "true");
-  Object.assign(app, { agents: [], terminals: [], shared: {}, runs: [], overlays: [], closed: [], order: [], props: null, sidebar: 268, timers: [] });
+  Object.assign(app, { agents: [], terminals: [], shared: {}, runs: [], overlays: [], closed: [], order: [], props: null, sidebar: 268, timers: [], ticks: new Map() });
   Object.assign(herdr, {
     theme: () => new Proxy({}, { get: (_x, p) => (typeof p === "string" ? `t.${p}` : undefined) }),
     agents: () => app.agents,
@@ -83,10 +84,19 @@ beforeEach(() => {
     layout: () => ({ id: "root", children: [{ id: "sidebar", size: { px: app.sidebar } }] }),
     layoutOptions: () => ({}),
     focused: () => null,
+    checking: () => false,
+    window: () => ({ visible: true }),
   });
 });
 
-const cx = makeCx({ timer: { every: (ms: number) => app.timers.push(ms) } });
+const cx = makeCx({
+  timer: {
+    every: (ms: number, work: (cx: unknown) => void) => {
+      app.timers.push(ms);
+      app.ticks.set(ms, work);
+    },
+  },
+});
 
 function start(given: Record<string, unknown> = {}) {
   const view = new AgentList();
@@ -256,9 +266,9 @@ describe("the list", () => {
     expect(texts(draw(start()))).toContain("No agent status yet. Agents show up here when they report their status.");
   });
 
-  test("redraws every 30 seconds so the times move", () => {
+  test("redraws every 30 seconds so the times move, and looks at quiet screens every minute", () => {
     start();
-    expect(app.timers).toEqual([30000]);
+    expect(app.timers).toEqual([30000, 60000]);
   });
 });
 
@@ -343,6 +353,130 @@ describe("what an agent is doing", () => {
     draw(start());
     setSystemTime(new Date(1_000_000 + 16 * 60_000));
     expect(timeOf(byKey(draw(start()), "ag-a"), "16m")).toEqual([["t.blocked"]]);
+  });
+});
+
+describe("a stuck agent or one that waits", () => {
+  afterEach(() => setSystemTime());
+  const T0 = 1_000_000;
+  const minute = 60_000;
+  const at = (minutes: number) => setSystemTime(new Date(T0 + minutes * minute));
+  const tick = async () => {
+    app.ticks.get(60_000)?.(cx);
+    await flush();
+  };
+  const timeOf = (row: Node, text: string) => own(walk(row).find((node) => node.texts.includes(text)) as Node, "text_color");
+  const spinner = (tokens: string) => {
+    const elapsed = Math.round((Date.now() - T0) / 1000);
+    return [`✻ Cogitating… (${Math.floor(elapsed / 60)}m ${elapsed % 60}s · ↓ ${tokens} tokens · esc to interrupt)`, "─".repeat(20), "❯ ", "─".repeat(20)].join("\n");
+  };
+  const thinking = (tokens: () => string) => {
+    app.agents = [agent("a", "working")];
+    app.terminals = [{ address: "a", state: "live", report: { app: "claude-code", state: "working" } }];
+    at(0);
+    const view = start();
+    const asked: string[] = [];
+    view.readScreen = async (address: string) => {
+      asked.push(address);
+      return spinner(tokens());
+    };
+    draw(view);
+    return { view, asked };
+  };
+
+  test("a working agent with no step is read once a minute after 3 quiet minutes, and a spinner whose tokens stand still turns its time blocked 15 minutes later", async () => {
+    let tokens = "4.2k";
+    const { view, asked } = thinking(() => tokens);
+    at(2);
+    await tick();
+    expect(asked).toEqual([]);
+    for (let m = 3; m <= 17; m++) {
+      at(m);
+      await tick();
+    }
+    expect(asked).toEqual(Array(15).fill("a"));
+    expect(timeOf(byKey(draw(view), "ag-a"), "17m")).toEqual([["t.dim"]]);
+    const notified = cx.notified;
+    at(18);
+    await tick();
+    expect(cx.notified).toBe(notified + 1);
+    const row = byKey(draw(view), "ag-a");
+    expect(timeOf(row, "18m")).toEqual([["t.blocked"]]);
+    expect(texts(row).at(-1)).toBe("lane status panel");
+    tokens = "4.3k";
+    at(19);
+    await tick();
+    expect(cx.notified).toBe(notified + 2);
+    expect(timeOf(byKey(draw(view), "ag-a"), "19m")).toEqual([["t.dim"]]);
+  });
+
+  test("a spinner whose token count moves is never marked, and the list redraws for no read", async () => {
+    let count = 0;
+    const { view } = thinking(() => `${++count}.0k`);
+    const notified = cx.notified;
+    for (let m = 3; m <= 25; m++) {
+      at(m);
+      await tick();
+    }
+    expect(cx.notified).toBe(notified);
+    expect(timeOf(byKey(draw(view), "ag-a"), "25m")).toEqual([["t.dim"]]);
+  });
+
+  test("nothing is read while the window isn't shown", async () => {
+    const { asked } = thinking(() => "1k");
+    herdr.window = () => ({ visible: false });
+    at(5);
+    await tick();
+    expect(asked).toEqual([]);
+    herdr.window = () => ({ visible: true });
+    await tick();
+    expect(asked).toEqual(["a"]);
+  });
+
+  test("an agent whose live helper works isn't read, and its step's time stays dim past 15 minutes until the helper ends", async () => {
+    app.agents = [agent("a", "working"), agent("b", "working")];
+    const helpers = [
+      { address: "ka", parent: "a", status: "working", state: "live", program: claude },
+      { address: "kb", parent: "b", status: "working", state: "live", program: claude },
+    ];
+    app.terminals = [{ address: "a", state: "live", report: { state: "working", msg: "Waiting for review" } }, { address: "b", state: "live", report: { state: "working" } }, ...helpers];
+    at(0);
+    const view = start();
+    const asked: string[] = [];
+    view.readScreen = async (address: string) => {
+      asked.push(address);
+      return "same";
+    };
+    draw(view);
+    at(16);
+    await tick();
+    expect(asked).toEqual([]);
+    expect(timeOf(byKey(draw(view), "ag-a"), "16m")).toEqual([["t.dim"]]);
+    app.terminals = app.terminals.map((terminal) => (terminal.address === "ka" ? { ...terminal, state: "finished" } : terminal));
+    expect(timeOf(byKey(draw(view), "ag-a"), "16m")).toEqual([["t.blocked"]]);
+  });
+
+  test("the reader asks herdr-core for the screen alone, and a failed read gives nothing", async () => {
+    const calls: string[][] = [];
+    let code = 0;
+    herdr.hc = async (args: string[]) => {
+      calls.push(args);
+      return { code, stdout: "screen", stderr: "" };
+    };
+    const view = start();
+    expect(await view.readScreen("vps/t7")).toBe("screen");
+    code = 1;
+    expect(await view.readScreen("t3")).toBeNull();
+    expect(calls).toEqual([
+      ["read", "vps/t7", "--lines", "0"],
+      ["read", "t3", "--lines", "0"],
+    ]);
+  });
+
+  test("a check starts no screen reads", () => {
+    herdr.checking = () => true;
+    start();
+    expect(app.timers).toEqual([30000]);
   });
 });
 

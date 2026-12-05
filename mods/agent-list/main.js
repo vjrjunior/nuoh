@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, checking, closeOverlay, focused, layout, layoutOptions, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme } from "herdr";
+import { agents, checking, closeOverlay, focused, hc, layout, layoutOptions, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme, window } from "herdr";
 import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, answerButtons, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot } from "../../kit/kit.js";
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
@@ -13,6 +13,7 @@ import {
   FOLDS,
   IDLE_OPEN,
   PENDING_PINS,
+  READ_MS,
   SORTS,
   SORT_KEY,
   activity,
@@ -27,14 +28,18 @@ import {
   needsHelp,
   needsYou,
   pruneFolds,
+  readScreens,
   readStore,
   rowTip,
   saveSteps,
+  screenPlan,
+  screenStuck,
   sectionsOf,
   settlePins,
   sortOf,
   stepOf,
   trackSteps,
+  waitsOnHelpers,
   withPending,
   writeStore,
 } from "./logic.js";
@@ -51,6 +56,11 @@ const EMPTY = "No agent status yet. Agents show up here when they report their s
 const EMPTY_TIP = "An agent inside tmux, or an older version of one, may not report its status.";
 const STEP_TONE = { fresh: "muted", quiet: "dim", stuck: "blocked" };
 
+async function screenOf(address) {
+  const result = await hc(["read", address, "--lines", "0"]);
+  return result?.code === 0 ? result.stdout : null;
+}
+
 export default class AgentList extends View {
   init(given, cx) {
     this.menu = Boolean({ ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) }.sortMenu);
@@ -62,9 +72,32 @@ export default class AgentList extends View {
     this.pending = readStore(null, PENDING_PINS, {});
     this.closed = new Set();
     this.doing = new Map();
+    this.screens = {};
+    this.reading = false;
+    this.readScreen = screenOf;
     this.hovered = null;
     if (!checking()) for (const [terminal, pinned] of Object.entries(this.pending)) run("terminal.pin", { terminal, pinned });
     cx.timer.every(REDRAW, (cx) => cx.notify());
+    if (!checking()) cx.timer.every(READ_MS, (cx) => this.look(cx));
+  }
+
+  look(cx) {
+    if (this.reading || window()?.visible === false) return;
+    const now = Date.now();
+    const plan = screenPlan(agents() ?? [], terminals() ?? [], this.steps, this.screens, now);
+    this.screens = plan.screens;
+    if (plan.due.length === 0) return;
+    this.reading = true;
+    cx.spawn(async (cx) => {
+      try {
+        const next = await readScreens(this.screens, plan.due, this.readScreen, now);
+        const flipped = plan.due.some(({ address, at }) => screenStuck(next[address], at) !== screenStuck(this.screens[address], at));
+        this.screens = next;
+        if (flipped) cx.notify();
+      } finally {
+        this.reading = false;
+      }
+    });
   }
 
   since(agent) {
@@ -77,13 +110,27 @@ export default class AgentList extends View {
       this.changed = next.changed;
       saveChanged(this.changed);
     }
-    const reports = new Map((terminals() ?? []).map((terminal) => [terminal.address, stepOf(terminal)]));
+    const all = terminals() ?? [];
+    const reports = new Map(all.map((terminal) => [terminal.address, stepOf(terminal)]));
     const steps = trackSteps(this.steps, list.map((agent) => ({ address: agent.address, status: agent.status, step: reports.get(agent.address) ?? null })), now);
     if (steps.dirty) {
       this.steps = steps.steps;
       saveSteps(this.steps);
     }
-    this.doing = new Map(list.map((agent) => [agent.address, activity({ status: agent.status, step: reports.get(agent.address) ?? null, at: this.steps[agent.address]?.at, now })]));
+    const listed = new Map(list.map((agent) => [agent.address, agent.status]));
+    this.doing = new Map(
+      list.map((agent) => [
+        agent.address,
+        activity({
+          status: agent.status,
+          step: reports.get(agent.address) ?? null,
+          at: this.steps[agent.address]?.at,
+          now,
+          waiting: agent.status === "working" && waitsOnHelpers(all, agent.address, listed),
+          screen: this.screens[agent.address],
+        }),
+      ]),
+    );
     const folds = pruneFolds(this.folds, new Set(list.map((agent) => agent.address)), now);
     if (folds !== this.folds) {
       this.folds = folds;

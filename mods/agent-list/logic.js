@@ -186,10 +186,74 @@ export function trackSteps(steps, list, now) {
   return dirty ? { steps: next, dirty } : { steps, dirty };
 }
 
-export function activity({ status, step, at, now }) {
-  if (status !== "working" || !step) return null;
+const BUSY = new Set(["working", "blocked"]);
+
+export function waitsOnHelpers(terminals, address, listed = new Map()) {
+  return subTree(terminals, address).some(({ terminal }) => BUSY.has(kidStatus(terminal, listed)));
+}
+
+export const READ_MS = 60000;
+const GLYPH = /^\s*[·•✢✳✶✻✽*⏺●◯○◐◓◑◒◴◵◶◷|/\\\-⠀-⣿](?=\s|$)/u;
+const VERB = /^\s*[\p{L}'’-]+…/u;
+const DURATION = /(^|[^\w.])\d+(?:\.\d+)?[hms](?:\s?\d+(?:\.\d+)?[hms])*(?!\w)(?!\s*tokens)/g;
+const CLOCK = /(^|[^\w:.])\d{1,2}:\d{2}(?::\d{2})?(?![\w:])/g;
+
+function screenLine(line) {
+  const glyph = GLYPH.exec(line);
+  const rest = glyph ? line.slice(glyph[0].length).replace(VERB, "") : line;
+  return rest.replace(DURATION, "$1").replace(CLOCK, "$1").replace(/\s+/g, " ").trim();
+}
+
+export function screenPrint(text) {
+  if (typeof text !== "string") return null;
+  const lines = text.split(/\r?\n/).map(screenLine).filter(Boolean);
+  return lines.length > 0 ? lines.join("\n") : null;
+}
+
+export function noteScreen(screen, print, since, now) {
+  const own = screen?.since === since ? screen : null;
+  if (print == null) return { since, print: own?.print ?? null, from: own?.from ?? null, seen: own?.seen ?? null, read: now };
+  if (own?.print === print) return { ...own, seen: now, read: now };
+  return { since, print, from: now, seen: now, read: now };
+}
+
+export function screenStuck(screen, since) {
+  return screen != null && screen.since === since && screen.print != null && screen.seen - screen.from >= STUCK_MS;
+}
+
+export function screenPlan(agents, terminals, steps, screens, now) {
+  const listed = new Map(agents.map((agent) => [agent.address, agent.status]));
+  const reports = new Map(terminals.map((terminal) => [terminal.address, stepOf(terminal)]));
+  const kept = {};
+  const due = [];
+  for (const agent of agents) {
+    const at = steps[agent.address]?.at;
+    if (agent.status !== "working" || reports.get(agent.address) || at == null || now - at < QUIET_MS) continue;
+    if (waitsOnHelpers(terminals, agent.address, listed)) continue;
+    if (screens[agent.address]?.since === at) kept[agent.address] = screens[agent.address];
+    const read = kept[agent.address]?.read;
+    if (read == null || now - read >= READ_MS) due.push({ address: agent.address, at });
+  }
+  return { screens: kept, due };
+}
+
+export async function readScreens(screens, due, read, now) {
+  const next = { ...screens };
+  for (const { address, at } of due) {
+    let text = null;
+    try {
+      text = await read(address);
+    } catch {}
+    next[address] = noteScreen(next[address], screenPrint(text), at, now);
+  }
+  return next;
+}
+
+export function activity({ status, step, at, now, waiting = false, screen = null }) {
+  if (status !== "working") return null;
+  if (!step) return !waiting && screenStuck(screen, at) ? { line: null, at: at ?? now, tone: "stuck" } : null;
   const quiet = Math.max(0, now - (at ?? now));
-  return { line: step, at: at ?? now, tone: quiet >= STUCK_MS ? "stuck" : quiet >= QUIET_MS ? "quiet" : "fresh" };
+  return { line: step, at: at ?? now, tone: quiet >= STUCK_MS && !waiting ? "stuck" : quiet >= QUIET_MS ? "quiet" : "fresh" };
 }
 
 export function loadSteps(storage) {

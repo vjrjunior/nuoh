@@ -118,18 +118,6 @@
 
 ## Agents
 
-### Tell a stuck agent from one that waits
-
-**What:** Leave out of the Agents list's stuck mark an agent whose turn waits on its sub-agents, and mark a working agent that reports no step when its screen stops changing.
-
-**Why:** The time turns `blocked` after 15 minutes on one step, which a Claude running a long background review also does, and an agent with no `msg` in its report is never marked at all.
-
-**Context:** The step and its stamp are in `mods/agent-list/logic.js` (`stepOf`, `trackSteps`, `activity`). A parent's live sub-agents are in `terminals()` by `parent`; a Claude that waits says so in its `msg`. Claude Code's spinner shows a clock and a token count, and a clock that keeps going with the tokens standing still is a stuck agent: that needs a screen read (`hc read`), so it should only run for a row already quiet for 3 minutes.
-
-**Effort:** M
-**Priority:** P3
-**Depends on:** Nothing
-
 ### Find the session of a Claude with its own config folder
 
 **What:** Read a Claude's session in `Claude session…` (`mods/agent-actions/`), Move tab and Comeback when it runs with `CLAUDE_CONFIG_DIR`, from that folder's `sessions/` and `projects/` instead of `~/.claude/`.
