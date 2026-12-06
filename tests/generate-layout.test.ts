@@ -211,6 +211,36 @@ describe("the kit", () => {
     expect(Object.keys(mods["nuoh-palette"] ?? {}).sort()).toEqual(["main.js", "mod.json"]);
   });
 
+  test("a repo mod that a recipe patches to import the kit gets its own copy of it", () => {
+    const { generate } = setup();
+    const patchGraph: Recipe = {
+      name: "graph-patch",
+      mods: [{ name: "git-graph", from: "repo" }],
+      apply({ copies }) {
+        exact(copies["git-graph"] as Copy, "export default class Graph {}", 'import { KIT } from "../../kit/kit.js";\nexport default class Graph {}');
+      },
+    };
+    const graph = generate([withKit, patchGraph]).mods["nuoh-git-graph"] ?? {};
+    expect(graph["main.js"]).toContain('import { KIT } from "./kit.js";');
+    expect(graph["kit.js"]).toContain('{ name: "nuoh-kit" }');
+  });
+
+  test("a repo mod that has the kit and gets another kit module from a recipe keeps one copy of each", () => {
+    const { repo, generate } = setup();
+    writeFileSync(join(repo, "kit/table.js"), "export default {};\n");
+    writeFileSync(join(repo, "kit/types.js"), 'import TABLE from "./table.js";\nimport { KIT } from "./kit.js";\nexport const typeIcon = () => KIT.name;\n');
+    const patchUser: Recipe = {
+      name: "user-patch",
+      mods: [{ name: "user", from: "repo" }],
+      apply({ copies }) {
+        exact(copies.user as Copy, "export default class Mod {}", 'import { typeIcon } from "../../kit/types.js";\nexport default class Mod {}');
+      },
+    };
+    const user = generate([withKit, userRecipe, patchUser]).mods["nuoh-user"] ?? {};
+    expect(Object.keys(user).sort()).toEqual(["kit.js", "main.js", "mod.json", "table.js", "types.js"]);
+    expect(user["main.js"]).toContain('import { typeIcon } from "./types.js";');
+  });
+
   test("a copy of Herdr's mods that imports the kit refuses as a repo mod does", () => {
     const { generate } = setup();
     expect(() => generate([patchTabs('import { KIT } from "../../kit/kit.js";')])).toThrow("tabs uses the kit, but nuoh has no kit");

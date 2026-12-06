@@ -1,10 +1,8 @@
 import { CARD_LINE, GAP, HIDDEN_LINE, PANE_RADIUS } from "./frame";
-import { GIT_GRAPH, GRAPH_RADIUS } from "./git-graph-panel";
 import { type Copy, exact, findNode, type LayoutNode, type Recipe, RecipeError } from "./recipe";
 
 const CARD = { background: "surface", border: { width: 1, color: CARD_LINE }, radius: PANE_RADIUS, shadow: "md" };
-const PANEL_INSET = 6;
-const WELL_RADIUS = 10;
+const PANEL_LINE = 1;
 const VEIL = 0.4;
 const HEADER = { content: { mod: "pane-header" }, height: 42, position: "top", reveal: "always", program_background: true };
 
@@ -33,7 +31,7 @@ function cardPanels(layout: LayoutNode): void {
   const body = findNode(layout, "work-body");
   const children = (body.children as LayoutNode[] | undefined) ?? [];
   if (!children.some((child) => child.id === "sheet")) throw new RecipeError("layout node sheet is not in work-body");
-  for (const child of children) if (child.id !== "sheet") Object.assign(child, CARD, { padding: PANEL_INSET });
+  for (const child of children) if (child.id !== "sheet") Object.assign(child, CARD, { padding: PANEL_LINE });
 }
 
 function groupPanelButtons(tabs: Copy): void {
@@ -45,12 +43,11 @@ function groupPanelButtons(tabs: Copy): void {
 
 export const nuohCards: Recipe = {
   name: "nuoh-cards",
-  mods: [{ name: "agent-list", from: "repo" }, { name: "pane-header", from: "repo" }, { name: "tabs", from: "mods" }, GIT_GRAPH],
+  mods: [{ name: "agent-list", from: "repo" }, { name: "pane-header", from: "repo" }, { name: "tabs", from: "mods" }],
   apply({ copies, layout }) {
     cardSidebar(layout);
     cardPanes(layout);
     cardPanels(layout);
     groupPanelButtons(copies.tabs as Copy);
-    exact(copies[GIT_GRAPH.name] as Copy, GRAPH_RADIUS, `.rounded(${WELL_RADIUS})`);
   },
 };

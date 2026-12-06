@@ -83,7 +83,14 @@ export default class Tabs extends View {
   "mods/agents/main.js": script(`    const sort = () => openOverlay({ mod: "agents", kind: "popup", width: 200, height: 140, props: { sortMenu: true } });
     return v_flex().bg(t.popover).rounded(8).child(div().rounded_bl(6));`),
   "mods/files/main.js": script("    return div().rounded(10);"),
-  "mods/changes/main.js": script("    return div().rounded(10);"),
+  "mods/changes/main.js":
+    'import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props } from "herdr";\n' +
+    script(`    const bare = props()?.bare === true;
+    return v_flex().id("changes").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
+      .when(!bare, el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
+      .child(h_flex().h(bare ? 32 : 42).flex_none().px(14).gap(8).items_center()
+        .child(div().flex_1()).child(div().text_size(11).text_color(t.ansi2).child(\`+\${add}\`)).child(div().text_size(11).text_color(t.ansi1).child(\`−\${del}\`)))
+      .child(div().flex_1());`),
   "mods/workspace-status/main.js": script(`    return div().rounded(3).on_click(() => run("app.palette"));`),
   "mods/pane/main.js": script("    return div().rounded(4);"),
   "mods/menu/main.js": 'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";\n' + script(`    const tree = () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: {} });

@@ -208,6 +208,7 @@ describe("nuoh", () => {
       "nuoh-agent-actions",
       "nuoh-agent-list",
       "nuoh-canvas",
+      "nuoh-changes",
       "nuoh-comeback",
       "nuoh-copy-mode",
       "nuoh-files",
@@ -412,7 +413,7 @@ describe("nuoh", () => {
     expect(JSON.parse(header["mod.json"] ?? "{}").place).toBe("none");
   });
 
-  test("the panels and any block an extra puts beside the panes are cards that hold the panel 6 px in", () => {
+  test("the panels and any block an extra puts beside the panes are cards that hold the panel inside their line", () => {
     const panelExtra = {
       name: "side-panel",
       mods: [],
@@ -423,20 +424,53 @@ describe("nuoh", () => {
     const home = tempDir();
     makeHerdrHome(home);
     const layout = JSON.parse(generateIn(home, [panelExtra]).layoutText);
-    const card = { background: "surface", border: { width: 1, color: "#FFFFFF12" }, radius: 14, shadow: "md", padding: 6 };
+    const card = { background: "surface", border: { width: 1, color: "#FFFFFF12" }, radius: 14, shadow: "md", padding: 1 };
     expect(findNode(layout, "panel")).toMatchObject({ type: "column", hidden: true, ...card });
     expect(findNode(layout, "side")).toMatchObject({ type: "block", hidden: true, size: { px: 380 }, ...card });
     expect(findNode(layout, "main")?.background).toBe("canvas");
     expect(findNode(layout, "main")?.padding).toBeUndefined();
   });
 
-  test("the Graph is nuoh's own copy, its box a 10 px well like Files and Changes", () => {
+  test("the Graph is nuoh's own copy, drawn as a pane: header, filter bar and a flush body", () => {
     const generated = generate();
     expect(graphChild(generated)).toEqual({ id: "graph", type: "block", content: { mod: "nuoh-git-graph" } });
     const graph = generated.mods["nuoh-git-graph"]?.["graph.js"] ?? "";
-    expect(graph).toContain('v_flex().id("git-graph").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border)');
+    expect(graph).toContain('v_flex().id("git-graph").size_full().min_h(0).rounded(BODY_RADIUS).overflow_hidden().bg(t.background)\n');
     expect(graph).not.toContain("paneFrame(layout())?.radius");
+    expect(graph).toContain("return h_flex().h(PANE_HEADER).flex_none().min_w(0).pl(10).pr(6).gap(8).items_center().bg(t.surface).rounded_t(BODY_RADIUS)");
+    expect(graph).toContain('paneTile(kitIcon("git-graph", { size: 14, color: t.muted }), t)');
+    expect(graph).toContain('child(ws ? "Manygit" : "Graph")');
+    expect(graph).not.toContain('bg(t.accent + "26")');
+    expect(graph).toContain("panePlace(this.root, ready ? where : null, home())");
+    expect(graph).toContain('iconButton("graph-close", { icon: "x", tooltip: "Close", stop: true, onClick: () => run("layout.hide", { id: "panel" }) }, t)');
+    expect(graph).toContain("return h_flex().flex_none().min_w(0).pl(10).pr(6).pb(8).gap(8).items_center().bg(t.surface)");
+    expect(graph).toContain('.child(segmentGroup("graph-scope", [], t)');
+    expect(graph).toContain('import { BODY_RADIUS, PANE_HEADER, iconButton, icon as kitIcon, panePlace, paneTile, segment as kitSegment, segmentGroup } from "./kit.js";');
+    expect(graph).toContain('updates, run } from "herdr";');
+    expect(generated.mods["nuoh-git-graph"]?.["kit.js"]).toContain("export function paneHeader(");
     expect(graph).toContain('openOverlay({ mod: "nuoh-git-graph", kind: "popup"');
+  });
+
+  test("Changes is nuoh's own copy of Herdr's, with the pane header and its counts leading the body", () => {
+    const generated = generate();
+    const body = findNode(JSON.parse(generated.layoutText), "changes");
+    expect(body?.content).toEqual({ mod: "nuoh-changes" });
+    const changes = generated.mods["nuoh-changes"]?.["main.js"] ?? "";
+    expect(changes).toContain('import { BODY_RADIUS, chip, heading, iconButton, paneHeader, panePlace } from "./kit.js";');
+    expect(changes).toContain('theme, settings, window, props, home, run } from "herdr";');
+    expect(changes).toContain(".rounded(BODY_RADIUS).bg(t.background)");
+    expect(changes).not.toContain("el.rounded(10)");
+    expect(changes).toContain('paneHeader("changes-head", { icon: "git-compare", title: "Changes"');
+    expect(changes).toContain('run("layout.hide", { id: "panel" })');
+    expect(changes).toContain('heading("Uncommitted", t)');
+    expect(changes).not.toContain("h(bare ? 32 : 42)");
+    expect(generated.mods["nuoh-changes"]?.["kit.js"]).toContain("export function paneHeader(");
+  });
+
+  test("a Changes that changed fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home, { "mods/changes/main.js": 'import { View } from "gpui-kit";\nimport { theme, settings, window, props } from "herdr";\nexport default class Changes extends View {}\n' });
+    expect(() => generateIn(home)).toThrow("recipe changes:");
   });
 
   test("the + sits right after the last tab, and the panel buttons sit in a group at the right", () => {

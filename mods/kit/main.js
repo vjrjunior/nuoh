@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -280,6 +280,50 @@ export default class Kit extends View {
           .border_color(t.border)
           .child(cardHeader("kit-ch-chip", { icon: "bot", label: "Agents", count: 4 }, t).child(h_flex().gap(4).items_center().child(statusChip("blocked", t, { label: "1 needs you" })).child(ghost("kit-ch-sort", "list-filter")))),
       );
+    const paneHeaders = v_flex()
+      .w(368)
+      .gap(8)
+      .child(
+        v_flex()
+          .h(150)
+          .p(1)
+          .rounded(14)
+          .bg(t.surface)
+          .border_1()
+          .border_color(t.border)
+          .child(
+            paneHeader(
+              "kit-ph-terminal",
+              { icon: "terminal", title: "Workspace redesign", chip: statusChip("working", t), place: panePlace("/home/me/code/nuoh", "main", "/home/me"), actions: [ghost("kit-ph-split", "columns-2"), ghost("kit-ph-close", "x")] },
+              t,
+            ),
+          )
+          .child(paneBody(t).p(14).child(div().text_size(12.5).text_color(t.muted).child("$ bun test"))),
+      )
+      .child(
+        v_flex()
+          .h(170)
+          .p(1)
+          .rounded(14)
+          .bg(t.surface)
+          .border_1()
+          .border_color(t.border)
+          .child(paneHeader("kit-ph-panel", { icon: "git-graph", title: "Graph", place: panePlace("/home/me/code/nuoh", "main", "/home/me"), actions: [ghost("kit-ph-refresh", "refresh-cw"), ghost("kit-ph-panel-close", "x")] }, t))
+          .child(
+            paneFilter(
+              "kit-ph-filter",
+              [
+                segmentGroup(
+                  "kit-ph-scope",
+                  [segment("kit-ph-all", { label: "All branches", selected: true, onClick: noop }, t), segment("kit-ph-current", { label: "Current", onClick: noop }, t)],
+                  t,
+                ),
+              ],
+              t,
+            ),
+          )
+          .child(paneBody(t).p(6).child(div().px(8).text_size(13).text_color(t.foreground).child("Write plans and test panel runs in English"))),
+      );
     const viewParts = v_flex()
       .gap(8)
       .child(row().gap(10).child(viewTile("layers", t)).child(paneTile(icon("command", { size: 14, color: t.muted }), t)))
@@ -525,6 +569,7 @@ export default class Kit extends View {
       .child(section("avatars", "Avatars", t).child(row().child(avatar("nuoh", { fill: t.accent, letter: t.accent_foreground })).child(avatar("work", { fill: t.done, letter: t.accent_foreground }, { size: 28, radius: 8 }))))
       .child(section("inputs", "Inputs", t).child(inputs))
       .child(section("card-headers", "Card headers", t).child(cardHeaders))
+      .child(section("pane-headers", "Pane headers", t).child(paneHeaders))
       .child(section("view-parts", "View parts", t).child(viewParts))
       .child(section("lines", "Detail lines", t).child(lines))
       .child(section("timeline", "Timeline steps", t).child(timeline))

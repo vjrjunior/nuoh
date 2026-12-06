@@ -81,11 +81,21 @@ const row = (root: Node, pid: number) => byKey(root, `ports-row-${pid}`);
 const stopButton = (root: Node, pid: number) => byKey(root, `ports-stop-${pid}`);
 const lsofRuns = () => ran.filter(([command, flag]) => command === "lsof" && flag === "-nP").length;
 
+describe("the header", () => {
+  test("is the pane header: the radio icon, Ports, its count as a chip, this computer, refresh and close", async () => {
+    const { cx, root } = await mount();
+    const head = byKey(root(), "ports-head");
+    expect(svgs(head)).toEqual(["mods/kit/icons/radio.svg", "mods/kit/icons/refresh-cw.svg", "mods/kit/icons/x.svg"]);
+    click(byKey(root(), "ports-close"), cx);
+    expect(runs).toContainEqual(["layout.hide", { id: "panel" }]);
+  });
+});
+
 describe("the list", () => {
   test("shows each listener's ports, program, age, pane and folder, the ones in panes first", async () => {
     const { root } = await mount();
     const view = root();
-    expect(texts(byKey(view, "ports-head"))).toEqual(["Ports", "2 listening"]);
+    expect(texts(byKey(view, "ports-head"))).toEqual(["Ports", "2 listening", "This computer"]);
     expect(texts(row(view, 4312)).slice(0, 5)).toEqual([":5173", "node", expect.stringMatching(/^(\d+m|\d+h|now)$/), "web › pnpm dev", "~/code/web"]);
     expect(texts(row(view, 616)).slice(0, 4)).toEqual([":7000", "ControlCenter", expect.any(String), "No pane runs it"]);
     const list = byKey(view, "ports-list");

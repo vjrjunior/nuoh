@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, panes, props, run, settings, theme } from "herdr";
-import { TEXT, iconButton, paneTile, programIcon, statusChip, zoomChip } from "../../kit/kit.js";
+import { iconButton, paneHeader, paneTile, programIcon, statusChip, zoomChip } from "../../kit/kit.js";
 import { inkOn } from "../../lib/ink.js";
 import { isNarrow, paneTitle, placeLabel, showsZoom, zoomCount } from "./logic.js";
 
@@ -19,16 +19,12 @@ export default class PaneHeader extends View {
 
   buttons(me, all, t) {
     const pane = me.pane;
-    return h_flex()
-      .flex_none()
-      .gap(2)
-      .items_center()
-      .child(this.button(`split-right-${pane}`, "columns-2", "Split right", "pane.split", { direction: "right", pane }, t))
-      .child(this.button(`split-down-${pane}`, "rows-2", "Split down", "pane.split", { direction: "down", pane }, t))
-      .when(showsZoom(me, all), (el) =>
-        el.child(this.button(`zoom-${pane}`, me.zoomed ? "minimize-2" : "maximize-2", me.zoomed ? "Unzoom" : "Zoom", "pane.zoom", { pane }, t)),
-      )
-      .child(this.button(`close-${pane}`, "x", "Close pane", "pane.close", { pane }, t));
+    return [
+      this.button(`split-right-${pane}`, "columns-2", "Split right", "pane.split", { direction: "right", pane }, t),
+      this.button(`split-down-${pane}`, "rows-2", "Split down", "pane.split", { direction: "down", pane }, t),
+      ...(showsZoom(me, all) ? [this.button(`zoom-${pane}`, me.zoomed ? "minimize-2" : "maximize-2", me.zoomed ? "Unzoom" : "Zoom", "pane.zoom", { pane }, t)] : []),
+      this.button(`close-${pane}`, "x", "Close pane", "pane.close", { pane }, t),
+    ];
   }
 
   render() {
@@ -39,14 +35,20 @@ export default class PaneHeader extends View {
     const chip = statusChip(me.status, t);
     const hidden = zoomCount(me, all);
     const place = isNarrow(this.width, settings()?.zoom) ? "" : placeLabel(me, home());
-    return h_flex()
-      .id("pane-header")
+    const badges = [chip, hidden > 1 ? zoomChip(`unzoom-${me.pane}`, { count: hidden, onClick: () => run("pane.zoom", { pane: me.pane }) }, t) : null].filter(Boolean);
+    return paneHeader(
+      "pane-header",
+      {
+        tile: paneTile(programIcon(me.program, { size: PROGRAM_ICON, color: t.muted, fallback: "terminal" }, t), t),
+        title: paneTitle(me),
+        muted: !me.focused,
+        chip: badges.length === 0 ? null : badges.length === 1 ? badges[0] : h_flex().flex_none().gap(8).items_center().children(badges),
+        place,
+        actions: this.hovered ? this.buttons(me, all, t) : [],
+      },
+      t,
+    )
       .size_full()
-      .min_w(0)
-      .pl(10)
-      .pr(6)
-      .gap(8)
-      .items_center()
       .on_size_change((size, cx) => {
         if (size.width === this.width) return;
         this.width = size.width;
@@ -56,13 +58,6 @@ export default class PaneHeader extends View {
         this.hovered = hovered;
         cx.notify();
       })
-      .on_click(() => run("pane.focus", { pane: me.pane }))
-      .child(paneTile(programIcon(me.program, { size: PROGRAM_ICON, color: t.muted, fallback: "terminal" }, t), t))
-      .child(div().min_w(0).truncate().text_size(TEXT.xl).font_medium().text_color(me.focused ? t.foreground : t.muted).child(paneTitle(me)))
-      .when(chip != null, (el) => el.child(chip))
-      .when(hidden > 1, (el) => el.child(zoomChip(`unzoom-${me.pane}`, { count: hidden, onClick: () => run("pane.zoom", { pane: me.pane }) }, t)))
-      .child(div().flex_1())
-      .when(place !== "", (el) => el.child(div().min_w(0).truncate().text_size(TEXT.base).text_color(t.dim).child(place)))
-      .when(this.hovered, (el) => el.child(this.buttons(me, all, t)));
+      .on_click(() => run("pane.focus", { pane: me.pane }));
   }
 }

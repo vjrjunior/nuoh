@@ -1,11 +1,11 @@
 import { View, div, image } from "gpui-kit";
 import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, settings, shared, spaces, theme, watchFolder, window } from "herdr";
+import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, run, settings, shared, spaces, theme, watchFolder, window } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
-import { CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, segment, segmentGroup } from "../../kit/kit.js";
+import { BODY_RADIUS, CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, paneTile, segment, segmentGroup } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { folderOf, nameOf, shortFolder } from "../../lib/paths.js";
+import { folderOf, nameOf } from "../../lib/paths.js";
 import { editorName, movePath, openInEditor, openWithApp } from "./actions.js";
 import {
   ALL_FILES,
@@ -658,10 +658,7 @@ export default class Files extends View {
       .size_full()
       .min_h(0)
       .overflow_hidden()
-      .rounded(RADIUS.panel)
-      .bg(t.background)
-      .border_1()
-      .border_color(t.border)
+      .rounded(BODY_RADIUS)
       .text_color(t.foreground)
       .text_size(TEXT.lg)
       .track_focus(this.handle)
@@ -671,77 +668,81 @@ export default class Files extends View {
       .child(this.header(t))
       .when(!this.preview && Boolean(this.root), (el) =>
         el.child(
-          h_flex()
-            .flex_none()
-            .px(8)
-            .py(6)
-            .gap(6)
-            .items_center()
-            .border_b_1()
-            .border_color(t.border)
-            .child(div().flex_1().min_w(0).child(input(this.input, t, { kind: "search", height: CONTROL.row, focused: this.typing })))
-            .child(
+          paneFilter(
+            "files-filter",
+            [
+              div().flex_1().min_w(0).child(input(this.input, t, { kind: "search", height: CONTROL.large, focused: this.typing })),
               segmentGroup(
                 "files-mode",
                 [
-                  segment("files-mode-names", { label: "Names", tooltip: "Find files by name", selected: this.mode === "names", size: "sm", onClick: (cx) => this.setMode("names", cx) }, t),
-                  segment("files-mode-text", { label: "Text", tooltip: "Find text inside files", selected: this.mode === "text", size: "sm", onClick: (cx) => this.setMode("text", cx) }, t),
+                  segment("files-mode-names", { label: "Names", tooltip: "Find files by name", selected: this.mode === "names", onClick: (cx) => this.setMode("names", cx) }, t),
+                  segment("files-mode-text", { label: "Text", tooltip: "Find text inside files", selected: this.mode === "text", onClick: (cx) => this.setMode("text", cx) }, t),
                 ],
                 t,
-                { size: "sm" },
               ),
-            ),
+            ],
+            t,
+          ),
         ),
       )
-      .child(this.body(t));
+      .child(paneBody(t).child(this.body(t)));
+  }
+
+  hidePanel() {
+    run("layout.hide", { id: "panel" });
+  }
+
+  branch() {
+    return panes().find((pane) => pane.pane === this.pane)?.branch ?? null;
   }
 
   header(t) {
-    const bar = h_flex().id("files-head").flex_none().h(36).pl(12).pr(6).gap(8).items_center().border_b_1().border_color(t.border);
+    const close = iconButton("files-close", { icon: "x", tooltip: "Close", stop: true, onClick: () => this.hidePanel() }, t);
     if (this.preview) {
       const path = join(this.root, this.preview.path);
       const editor = editorName();
-      return bar
-        .pl(6)
-        .child(iconButton("files-back", { icon: "arrow-left", tooltip: "Back to files", size: "sm", onClick: (cx) => this.back(cx) }, t))
-        .child(this.fileImage(this.preview.path))
-        .child(div().flex_none().max_w(160).truncate().font_semibold().child(nameOf(path)))
-        .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(folderOf(this.preview.path) || ""))
-        .when(!this.on, (el) => el.child(button("files-editor", { label: editor ?? "Open", icon: "external-link", size: "sm", onClick: () => openInEditor(path) }, t)));
-    }
-    const title = this.root ? nameOf(this.root) : "Files";
-    const where = !this.root ? "" : this.on ? `${this.on}:${folderOf(this.root)}` : shortFolder(folderOf(this.root), home());
-    return bar
-      .when(this.target === "", (el) => el.bg(t.accent + DROP_ALPHA))
-      .on_mouse_move((event, cx) => this.overRow("", event, cx))
-      .on_mouse_up("left", (_event, cx) => this.dropOn("", cx))
-      .child(div().flex_none().max_w(180).truncate().font_semibold().child(title))
-      .child(div().flex_1().min_w(0).truncate().text_size(TEXT.sm).text_color(t.dim).child(where))
-      .when(Boolean(this.root), (el) =>
-        el
-          .child(
-            iconButton(
-              "files-changed",
-              { icon: "git-compare", tooltip: this.changedOnly ? "Show all files" : "Show changed files only", color: this.changedOnly ? t.accent : t.muted, selected: this.changedOnly, size: "sm", onClick: (cx) => this.setChangedOnly(!this.changedOnly, cx) },
-              t,
-            ),
-          )
-          .child(
-            iconButton(
-              "files-collapse",
-              {
-                icon: "chevrons-down-up",
-                tooltip: "Collapse all",
-                size: "sm",
-                onClick: (cx) => {
-                  this.open = new Set();
-                  cx.notify();
-                },
-              },
-              t,
-            ),
-          ),
+      return paneHeader(
+        "files-head",
+        {
+          tile: paneTile(this.fileImage(this.preview.path), t),
+          title: nameOf(path),
+          place: folderOf(this.preview.path) || "",
+          actions: [
+            iconButton("files-back", { icon: "arrow-left", tooltip: "Back to files", onClick: (cx) => this.back(cx) }, t),
+            ...(this.on ? [] : [button("files-editor", { label: editor ?? "Open", icon: "external-link", size: "sm", onClick: () => openInEditor(path) }, t)]),
+            close,
+          ],
+        },
+        t,
       );
+    }
+    const place = !this.root ? "" : this.on ? `${this.on}:${panePlace(this.root, this.branch(), null)}` : panePlace(this.root, this.branch(), home());
+    const actions = !this.root
+      ? [close]
+      : [
+          iconButton(
+            "files-changed",
+            { icon: "git-compare", tooltip: this.changedOnly ? "Show all files" : "Show changed files only", color: this.changedOnly ? t.accent : t.muted, selected: this.changedOnly, onClick: (cx) => this.setChangedOnly(!this.changedOnly, cx) },
+            t,
+          ),
+          iconButton(
+            "files-collapse",
+            {
+              icon: "chevrons-down-up",
+              tooltip: "Collapse all",
+              onClick: (cx) => {
+                this.open = new Set();
+                cx.notify();
+              },
+            },
+            t,
+          ),
+          close,
+        ];
+    return paneHeader("files-head", { icon: "file-text", title: "Files", place, actions }, t)
+      .when(this.target === "", (el) => el.bg(t.accent + DROP_ALPHA).rounded_t(BODY_RADIUS))
+      .on_mouse_move((event, cx) => this.overRow("", event, cx))
+      .on_mouse_up("left", (_event, cx) => this.dropOn("", cx));
   }
 
   dragged(path) {

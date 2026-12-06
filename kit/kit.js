@@ -466,6 +466,39 @@ export function paneTile(content, t) {
   return h_flex().size(24).flex_none().items_center().justify_center().rounded(7).bg(t.foreground + "0D").child(content);
 }
 
+export const PANE_HEADER = 42;
+export const BODY_RADIUS = 13;
+
+export function panePlace(folder, branch, homeDir) {
+  const short = !folder ? "" : homeDir && (folder === homeDir || folder.startsWith(`${homeDir}/`)) ? `~${folder.slice(homeDir.length)}` : folder;
+  return [short, branch].filter(Boolean).join(" · ");
+}
+
+export function paneHeader(id, { tile, icon: iconName, title, muted = false, chip: badge = null, place = "", actions = [] }, t) {
+  return h_flex()
+    .id(id)
+    .h(PANE_HEADER)
+    .flex_none()
+    .min_w(0)
+    .pl(10)
+    .pr(6)
+    .gap(8)
+    .items_center()
+    .child(tile ?? paneTile(icon(iconName, { size: ICON_SIZE.lg, color: t.muted }), t))
+    .child(div().min_w(0).truncate().text_size(TEXT.xl).font_medium().text_color(muted ? t.muted : t.foreground).child(title))
+    .when(badge != null, (el) => el.child(badge))
+    .child(div().flex_1().min_w(0).truncate().text_right().text_size(TEXT.base).text_color(t.dim).when(Boolean(place), (el) => el.child(place)))
+    .when(actions.length > 0, (el) => el.child(h_flex().flex_none().gap(2).items_center().children(actions)));
+}
+
+export function paneFilter(id, children, t) {
+  return h_flex().id(id).flex_none().min_w(0).pl(10).pr(6).pb(8).gap(8).items_center().text_color(t.foreground).children(children);
+}
+
+export function paneBody(t) {
+  return v_flex().flex_1().min_h(0).min_w(0).bg(t.background).rounded_b(BODY_RADIUS);
+}
+
 export function menuItem(id, { icon: iconName, image: picture, program, dot, label, description, detail, selected = false, check = false, danger = false, disabled = false, onClick }, t) {
   const color = disabled ? t.dim : danger ? t.blocked : t.foreground;
   const iconColor = disabled ? t.dim : danger ? t.blocked : t.muted;

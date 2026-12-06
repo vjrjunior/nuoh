@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { byKey, calls, find, flush, herdr, makeCx, type Node, texts, walk } from "./app-mocks";
+import { byKey, calls, find, flush, herdr, makeCx, type Node, svgs, texts, walk } from "./app-mocks";
 
 const { default: Files, locate } = await import("../mods/files/main.js");
 const { DUPLICATE, GIT_STATE: GIT_SCRIPT, LIST: LIST_SCRIPT, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
@@ -114,9 +114,18 @@ describe("the tree", () => {
   test("it shows the focused pane's repository, folders first", async () => {
     const { shown } = await open();
     const list = shown();
-    expect(list).toContain("app");
-    expect(list).toContain("~/w");
+    expect(list).toContain("Files");
+    expect(list).toContain("~/w/app");
     expect(list.indexOf("src")).toBeLessThan(list.indexOf("README.md"));
+  });
+
+  test("its header is the pane header: the Files icon and title, the folder and the pane's branch, and close hides the panel", async () => {
+    herdr.panes = () => [{ pane: "p1", tab: "t1", terminal: "t7", cwd, branch: "main" }];
+    const { view, cx, shown } = await open();
+    expect(shown()).toContain("~/w/app · main");
+    expect(svgs(node(view, cx, "files-head"))).toContain("mods/kit/icons/file-text.svg");
+    fire(view, cx, "files-close");
+    expect(ran).toContainEqual(["layout.hide", { id: "panel" }]);
   });
 
   test("a folder opens on a click and closes on another", async () => {
@@ -958,7 +967,7 @@ describe("a space on another machine", () => {
   test("its repository is found, listed and read for git there, with the machine before its folder", async () => {
     const { view, cx, shown } = await open();
     expect(execs.find(([command]) => command === "git")?.[2]).toEqual({ cwd: `${ROOT}/src`, on: "vps" });
-    expect(shown()).toEqual(expect.arrayContaining(["app", "vps:/Users/me/w", "src", "README.md"]));
+    expect(shown()).toEqual(expect.arrayContaining(["Files", "vps:/Users/me/w/app", "src", "README.md"]));
     expect(sent(LIST_SCRIPT)).toEqual(["vps"]);
     expect(sent(GIT_SCRIPT)).toEqual(["vps"]);
     expect(colorOf(node(view, cx, "file-notes.txt"))).toContain("t.ansi2");

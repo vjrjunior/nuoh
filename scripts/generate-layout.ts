@@ -40,10 +40,10 @@ function installKit(mod: string, options: GenerateOptions, files: Record<string,
   while (wanted.length > 0) {
     const name = wanted.pop() as string;
     if (added.has(name)) continue;
-    if (own.has(name)) throw new RecipeError(`${mod}/${name} has the name of a module in kit/`);
     const path = join(options.repo, "kit", name);
     if (!existsSync(path)) throw new RecipeError(`${mod}: kit/${name} not found`);
     const text = readFileSync(path, "utf8");
+    if (own.has(name) && files[name] !== text) throw new RecipeError(`${mod}/${name} has the name of a module in kit/`);
     added.add(name);
     files[name] = text;
     for (const match of text.matchAll(KIT_SIBLING)) wanted.push(match[2] as string);
@@ -196,7 +196,7 @@ export function generateWith(recipes: Recipe[], options: GenerateOptions): Gener
   const modKeys: Record<string, Record<string, string>> = {};
   applyRecipes(recipes, { copies, layout: main, replacements, keys, modKeys, repo: options.repo, bun: options.bun, editor: options.editor });
   for (const copy of Object.values(copies)) {
-    if (sources[copy.name]?.from !== "repo") installKit(copy.name, options, copy.files);
+    installKit(copy.name, options, copy.files);
     if (copy.files["kit.js"] !== undefined && !Object.hasOwn(copies, "kit")) throw new RecipeError(`${copy.name} uses the kit, but ${LAYOUT} has no kit`);
   }
   const layout = finishLayout(main, options);

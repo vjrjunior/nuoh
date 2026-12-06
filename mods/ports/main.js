@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, exec, home, layout, panes, run, spaces, terminals, theme, window } from "herdr";
-import { ICON_SIZE, RADIUS, TEXT, confirmButton, emptyState, icon, iconButton } from "../../kit/kit.js";
+import { BODY_RADIUS, ICON_SIZE, RADIUS, TEXT, chip, confirmButton, emptyState, icon, iconButton, paneBody, paneHeader } from "../../kit/kit.js";
 import { shortFolder } from "../../lib/paths.js";
 import { shortAgo } from "../../lib/time.js";
 import { BLOCK, POLL_MS, SIGNALS, afterSignal, armedNote, blockShown, keepStops, portsText, scan, shownRows, signal } from "./logic.js";
@@ -86,38 +86,28 @@ export default class Ports extends View {
       .size_full()
       .min_h(0)
       .overflow_hidden()
-      .rounded(RADIUS.panel)
-      .bg(t.background)
-      .border_1()
-      .border_color(t.border)
+      .rounded(BODY_RADIUS)
       .text_color(t.foreground)
       .text_size(TEXT.lg)
       .child(this.header(rows, t))
-      .child(this.body(rows, t));
+      .child(paneBody(t).child(this.body(rows, t)));
   }
 
   header(rows, t) {
-    return h_flex()
-      .id("ports-head")
-      .flex_none()
-      .h(36)
-      .pl(12)
-      .pr(6)
-      .gap(8)
-      .items_center()
-      .border_b_1()
-      .border_color(t.border)
-      .child(div().flex_none().font_semibold().child("Ports"))
-      .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .truncate()
-          .text_size(TEXT.sm)
-          .text_color(t.dim)
-          .when(rows != null, (el) => el.child(`${rows.length} listening`)),
-      )
-      .child(iconButton("ports-refresh", { icon: "refresh-cw", tooltip: "Read the ports again", size: "sm", onClick: (cx) => this.refresh(cx) }, t));
+    return paneHeader(
+      "ports-head",
+      {
+        icon: "radio",
+        title: "Ports",
+        chip: rows == null ? null : chip(`${rows.length} listening`, {}, t),
+        place: "This computer",
+        actions: [
+          iconButton("ports-refresh", { icon: "refresh-cw", tooltip: "Read the ports again", onClick: (cx) => this.refresh(cx) }, t),
+          iconButton("ports-close", { icon: "x", tooltip: "Close", stop: true, onClick: () => run("layout.hide", { id: "panel" }) }, t),
+        ],
+      },
+      t,
+    );
   }
 
   body(rows, t) {
