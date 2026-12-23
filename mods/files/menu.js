@@ -19,7 +19,7 @@ const NAMED = { "new-file": "file", "new-folder": "folder", rename: "rename" };
 export const menuHeight = (count) => PAD * 2 + TITLE + count * ROW;
 
 export function itemsFor(path, dir, root = false, remote = false) {
-  return menuItems({ dir, root, remote, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
+  return menuItems({ path, dir, root, remote, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
 }
 
 export class FileMenu {

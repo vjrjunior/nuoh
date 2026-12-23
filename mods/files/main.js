@@ -5,7 +5,7 @@ import { fileIcon } from "../../kit/file-icons.js";
 import { BODY_RADIUS, CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, paneTile, segment, segmentGroup } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { folderOf, nameOf } from "../../lib/paths.js";
+import { folderOf, nameOf, isWinPath } from "../../lib/paths.js";
 import { editorName, movePath, openInEditor, openWithApp } from "./actions.js";
 import {
   ALL_FILES,
@@ -41,6 +41,10 @@ import {
   snippet,
   statusOf,
   treeRows,
+  LIST_PS,
+  GIT_STATE_PS,
+  ALL_FILES_PS,
+  SEARCH_PS,
 } from "./logic.js";
 import { FileMenu, itemsFor, MENU_WIDTH, menuHeight } from "./menu.js";
 import { NameDialog } from "./name.js";
@@ -102,6 +106,7 @@ export default class Files extends View {
     this.cwdOn = null;
     this.root = null;
     this.on = null;
+    this.windows = false;
     this.place = placeKey(null, null);
     this.failed = false;
     this.pollAt = 0;
@@ -181,6 +186,7 @@ export default class Files extends View {
     if (where.cwd === this.cwd && on === this.cwdOn) return;
     this.cwd = where.cwd;
     this.cwdOn = on;
+    this.windows = !on && !String(where.cwd ?? "").startsWith("/") && (window()?.platform === "windows" || isWinPath(where.cwd));
     if (!where.cwd) return this.switchTo(null, on, cx);
     const asked = placeKey(on, where.cwd);
     const known = this.tops.get(asked);
@@ -194,6 +200,20 @@ export default class Files extends View {
       this.switchTo(top, on, cx);
       cx.notify();
     });
+  }
+
+  async sh(posix, windows, args = [], options = {}) {
+    if (this.windows) {
+      return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", windows], options).catch(() => null);
+    }
+    return exec("sh", ["-c", posix, ...args], options).catch(() => null);
+  }
+
+  async ask(posix, windows, args = [], options = {}) {
+    if (this.windows) {
+      return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", windows], options).catch(() => null);
+    }
+    return exec("sh", ["-c", posix, ...args], options).catch(() => null);
   }
 
   switchTo(root, on, cx) {
@@ -265,7 +285,7 @@ export default class Files extends View {
         limited ||= cut;
         entries.set(folder, kept);
       }
-      const state = await exec("sh", ["-c", GIT_STATE], { cwd: root, on }).catch(() => null);
+      const state = await this.sh(GIT_STATE, GIT_STATE_PS(), [], { cwd: root, on }).catch(() => null);
       if (ticket !== this.reads) return;
       this.entries = entries;
       this.limited = limited;
@@ -280,7 +300,7 @@ export default class Files extends View {
   }
 
   async list(root, folder, on = this.on) {
-    const result = await exec("sh", ["-c", LIST, "sh", join(root, folder)], { on }).catch(() => null);
+    const result = await this.sh(LIST, LIST_PS(join(root, folder)), ["sh", join(root, folder)], { on });
     return result?.code === 0 ? parseListing(result.stdout) : null;
   }
 
@@ -289,7 +309,7 @@ export default class Files extends View {
     if (!root || this.all) return;
     this.all = { place, files: null };
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", ALL_FILES], { cwd: root, on }).catch(() => null);
+      const result = await this.sh(ALL_FILES, ALL_FILES_PS(), [], { cwd: root, on });
       if (this.place !== place) return;
       this.all = { place, files: result?.code === 0 ? parseAllFiles(result.stdout).files : [] };
       cx.notify();
@@ -338,7 +358,7 @@ export default class Files extends View {
     }
     this.searching = true;
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", SEARCH, "sh", query], { cwd: root, on }).catch(() => null);
+      const result = await this.sh(SEARCH, SEARCH_PS(query), ["sh", query], { cwd: root, on });
       this.searching = false;
       const found = result?.code === 0 ? parseSearch(result.stdout) : null;
       if (this.place === place) this.hits = { place, query, lines: found?.lines ?? [] };
