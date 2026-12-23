@@ -20,13 +20,13 @@ Asked only to install the layout on someone's machine? Follow [`INSTALL.md`](INS
 
 ## Herdr's guide
 
-`~/.config/herdr-app/AGENTS.md` is the contract for everything built here: the app's files, its commands, the mod API, and what is read-only. Herdr rewrites it on every start and update, so read it at the start of every session that plans or builds, all of it, in one read. Searching or skimming it has already cost a wrong plan (themes do not reload live) and an edit to a read-only shipped layout. Claude Code loads it through `CLAUDE.md`. `herdr.d.ts` and `gpui-kit.d.ts` next to it are the API, and `herdr-app --version` says which version it describes.
+`~/.config/herdr-app/AGENTS.md` is the contract for everything built here: the app's files, its commands, the mod API, and what is read-only. Herdr rewrites it on every start and update, so all of it must be in context before you plan or build. Claude Code loads it whole through `CLAUDE.md`; read it yourself, in one read, only when it is not in context or a reminder says it changed. Searching or skimming it has already cost a wrong plan (themes do not reload live) and an edit to a read-only shipped layout. `herdr.d.ts` and `gpui-kit.d.ts` next to it are the API, and `herdr-app --version` says which version it describes.
 
 The guide speaks to someone editing the app's folder by hand. Here that folder is an output: change `recipes/` and `mods/`, then run `bun run apply-layout`, which builds `mods/nuoh-*`, `layouts/nuoh.json` and the `layout:nuoh` section of `keys.json` from the Herdr installed. Shipped layouts and mods, `frame/` and `layouts/.state/` stay untouched, even for a test.
 
 ## Planning
 
-1. Read Herdr's guide, as above.
+1. Have Herdr's guide in context, as above.
 2. Look for prior art before designing a mod, a layout or a behavior: `gh search repos --topic herdr-mod --limit 100`, `gh search repos --topic herdr-layout --limit 100` and `gh search repos "herdr <idea>"`. Herdr's shipped mods in `~/.config/herdr-app/mods/` are prior art too.
 3. For each candidate that fits, read its `RECIPE.md` and its code, not only the README: what it does well, what doesn't fit here (a frozen copy of Herdr's mods, hooks, a single OS) and its license. Then adopt it whole at a commit, as Git Graph is; build ours from its ideas; or skip it. Before adopting one, tell the user if it reaches the network, runs programs (`exec`, `hc`) or reads files outside its folder.
 4. Write the plan in the main checkout's `docs/`. It is ready when it has a **Prior art** section (the searches run, each candidate with its link, verdict and what we take from it; "nothing fits" counts when the searches are listed), names the sections of Herdr's guide it relies on, and says how the feature looks in `nuoh`.
