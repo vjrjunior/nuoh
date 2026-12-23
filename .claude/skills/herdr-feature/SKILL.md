@@ -61,4 +61,4 @@ All of `AGENTS.md` › Done. The live checks go in one test-panel run, `$MAIN/do
 ## 7. Land
 
 - Commit each change a person would name on its own, as `AGENTS.md` › Commits says; a feature is usually one commit. Run `bun test` right before each commit.
-- Ask whether to open a PR or merge into `main`. Once it lands or is dropped, update the main checkout and run `bun run apply-layout` there. Remove the worktree last, from the main checkout, because this session runs inside it: `bun "$MAIN/scripts/worktree-links.ts" unlink "$WT"` first, so only the links go, then `git -C "$MAIN" worktree remove "$WT"`.
+- Push the branch, open a PR and tell the user it is ready to merge. The merge is theirs: never merge into `main` unless they ask. Once it lands or is dropped, update the main checkout and run `bun run apply-layout` there. Remove the worktree last, from the main checkout, because this session runs inside it: `bun "$MAIN/scripts/worktree-links.ts" unlink "$WT"` first, so only the links go, then `git -C "$MAIN" worktree remove "$WT"`.
