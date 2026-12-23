@@ -1,5 +1,6 @@
 import { placeOf } from "../../lib/checkouts.js";
-import { expandHome, folderOf, nameOf, shortFolder } from "../../lib/paths.js";
+import { expandHome, folderOf, isWinPath, nameOf, shortFolder } from "../../lib/paths.js";
+import { psq } from "../../lib/powershell.js";
 
 export const POPUP = { width: 560, height: 446 };
 export const TAB_REQUEST = "places.tab";
@@ -20,6 +21,25 @@ export const LIST = `find -L "$1" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2
 export const REPOS = `for f in "$@"; do c=$(git -C "$f" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && printf '%s\\t%s\\n' "$f" "$c"; done; true`;
 export const EXISTING = `for f in "$@"; do [ -d "$f" ] && printf '%s\\n' "$f"; done; true`;
 
+export const EXISTING_PS = (paths) =>
+  `foreach ($f in @(${paths.map(psq).join(",")})) { if (Test-Path -LiteralPath $f -PathType Container) { $f } }; exit 0`;
+
+export const LIST_PS = (dir) =>
+  `Get-ChildItem -LiteralPath ${psq(dir)} -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '.*' } | Sort-Object Name | Select-Object -First ${LISTED_LIMIT} -ExpandProperty FullName; exit 0`;
+
+export const REPOS_PS = (paths) =>
+  `foreach ($f in @(${paths.map(psq).join(",")})) { $c = git -C $f rev-parse --path-format=absolute --git-common-dir 2>$null; if ($LASTEXITCODE -eq 0 -and $c) { $f + [char]9 + $c } }; exit 0`;
+
+export const INDEX_PS = (home) =>
+  `$out=New-Object System.Collections.Generic.List[string];$skip=@(${SKIPPED.map(psq).join(",")});` +
+  `function Walk($p,$d){if($d -ge ${INDEX_DEPTH} -or $out.Count -ge ${INDEX_LIMIT}){return};` +
+  `foreach($c in Get-ChildItem -LiteralPath $p -Directory -Force -ErrorAction SilentlyContinue){` +
+  `if($out.Count -ge ${INDEX_LIMIT}){return};` +
+  `if($c.Name.StartsWith('.') -or $skip -contains $c.Name){continue};` +
+  `$out.Add($c.FullName);` +
+  `if(-not($c.Attributes -band [System.IO.FileAttributes]::ReparsePoint)){Walk $c.FullName ($d+1)}}};` +
+  `Walk ${psq(home)} 0;$out;exit 0`;
+
 export const isTemp = (path) => TEMP.some((rule) => rule.test(path));
 
 const lines = (text) =>
@@ -32,7 +52,7 @@ export function readRecent(text) {
   try {
     const recent = JSON.parse(text)?.recent;
     if (!Array.isArray(recent)) return [];
-    return [...new Set(recent.map((one) => one?.folder).filter((folder) => typeof folder === "string" && folder.startsWith("/") && !isTemp(folder)))];
+    return [...new Set(recent.map((one) => one?.folder).filter((folder) => typeof folder === "string" && (folder.startsWith("/") || isWinPath(folder)) && !isTemp(folder)))];
   } catch {
     return [];
   }
@@ -47,7 +67,9 @@ export function parseRepos(text) {
   return repos;
 }
 
-export const parseFolders = (text) => lines(text).filter((line) => line.startsWith("/"));
+const DRIVE_ROOT = /^[A-Za-z]:\\$/;
+
+export const parseFolders = (text) => lines(text).filter((line) => line.startsWith("/") || isWinPath(line) || DRIVE_ROOT.test(line));
 
 export function rowOf(path, home, tag = null) {
   return { path, name: path === "/" ? "/" : nameOf(path), where: shortFolder(path, home), tag };
@@ -110,10 +132,12 @@ export function foldersToAsk(sections) {
 
 export function typedPath(text, home) {
   const typed = String(text ?? "").trim();
-  if (!/^[~/]/.test(typed)) return null;
-  const path = typed === "~" ? `${String(home).replace(/\/+$/, "")}/` : expandHome(typed, home);
-  const cut = path.lastIndexOf("/");
-  return { dir: cut > 0 ? path.slice(0, cut) : "/", prefix: path.slice(cut + 1), path };
+  if (!/^[~/]/.test(typed) && !isWinPath(typed)) return null;
+  const base = String(home).replace(/[\\/]+$/, "");
+  const path = typed === "~" ? `${base}${base.includes("\\") ? "\\" : "/"}` : expandHome(typed, home);
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const dir = cut > 0 ? path.slice(0, cut) : "/";
+  return { dir: /^[A-Za-z]:$/.test(dir) ? `${dir}\\` : dir, prefix: path.slice(cut + 1), path };
 }
 
 export function browseRows(typed, listed, home) {
@@ -159,7 +183,8 @@ export function searchIndex(index, text, home, { except = [], limit = SEARCH_LIM
 }
 
 export function intoFolder(path, home) {
-  return `${shortFolder(path, home).replace(/\/+$/, "")}/`;
+  const sep = String(path).includes("\\") ? "\\" : "/";
+  return `${shortFolder(path, home).replace(/[\\/]+$/, "")}${sep}`;
 }
 
 export function upFolder(text, home) {

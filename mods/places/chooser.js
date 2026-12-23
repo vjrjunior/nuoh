@@ -1,14 +1,19 @@
 import { div } from "gpui-kit";
 import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, focused, home, panes, pickFolder, readTextFile, run, setShared, shared, spaces, theme } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, home, panes, pickFolder, readTextFile, run, setShared, shared, spaces, theme, window } from "herdr";
 import { CONTROL, TEXT, heading, input, menuItem } from "../../kit/kit.js";
 import { PLACES_KEY, readPlaces, setPlace } from "../../lib/checkouts.js";
-import { shortFolder } from "../../lib/paths.js";
+import { isWinPath, shortFolder } from "../../lib/paths.js";
+import { PS_PREFIX } from "../../lib/powershell.js";
 import {
   EXISTING,
+  EXISTING_PS,
   INDEX,
+  INDEX_PS,
   LIST,
+  LIST_PS,
   REPOS,
+  REPOS_PS,
   browseRows,
   filterSections,
   foldersToAsk,
@@ -38,6 +43,7 @@ export class Chooser {
     this.mode = this.space ? "space" : "new";
     this.machine = (this.space ?? all.find((space) => space.id === focused()?.space))?.machine ?? null;
     this.home = this.machine ? null : home();
+    this.windows = !this.machine && !String(this.home ?? "").startsWith("/") && (window()?.platform === "windows" || isWinPath(this.home));
     this.repos = new Map();
     this.recent = [];
     this.listed = new Map();
@@ -60,15 +66,20 @@ export class Chooser {
     return exec("sh", ["-c", script, "sh", ...args], { ...(this.machine ? { on: this.machine } : {}), ...(timeout ? { timeout } : {}) });
   }
 
+  ask(posix, windows, args = [], timeout) {
+    if (!this.windows) return this.sh(posix, args, timeout);
+    return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS_PREFIX + windows], { ...(timeout ? { timeout } : {}) });
+  }
+
   load(cx) {
     cx.spawn(async (cx) => {
       try {
         if (this.machine) this.home = (await this.sh('printf %s "$HOME"')).stdout.trim() || "/";
         const asked = foldersToAsk(this.base());
-        if (asked.length > 0) this.repos = parseRepos((await this.sh(REPOS, asked)).stdout);
+        if (asked.length > 0) this.repos = parseRepos((await this.ask(REPOS, REPOS_PS(asked), asked)).stdout);
         if (!this.machine && this.mode === "new") {
           const recent = readRecent(await readTextFile(`${appHome()}/view.json`).catch(() => ""));
-          if (recent.length > 0) this.recent = parseFolders((await this.sh(EXISTING, recent)).stdout);
+          if (recent.length > 0) this.recent = parseFolders((await this.ask(EXISTING, EXISTING_PS(recent), recent)).stdout);
         }
       } catch {}
       this.loaded = true;
@@ -83,7 +94,7 @@ export class Chooser {
     this.indexing = true;
     cx.notify();
     try {
-      const out = await this.sh(INDEX, [], INDEX_TIMEOUT);
+      const out = await this.ask(INDEX, INDEX_PS(this.home ?? ""), [], INDEX_TIMEOUT);
       indexes.set(key, { at: Date.now(), folders: parseFolders(out.stdout) });
     } catch {}
     this.indexing = false;
@@ -124,7 +135,7 @@ export class Chooser {
     if (typed && !this.listed.has(typed.dir)) {
       this.listed.set(typed.dir, null);
       cx.spawn(async (cx) => {
-        const out = await this.sh(LIST, [typed.dir]).catch(() => ({ stdout: "" }));
+        const out = await this.ask(LIST, LIST_PS(typed.dir), [typed.dir]).catch(() => ({ stdout: "" }));
         this.listed.set(typed.dir, parseFolders(out.stdout));
         cx.notify();
       });
@@ -151,7 +162,7 @@ export class Chooser {
     const row = this.rows()[this.at];
     if (row?.path) return row.path;
     const typed = typedPath(this.filter, this.home);
-    return typed ? typed.path.replace(/\/+$/, "") || "/" : null;
+    return typed ? typed.path.replace(/[\\/]+$/, "") || "/" : null;
   }
 
   choose(row, cx) {
@@ -167,14 +178,15 @@ export class Chooser {
   }
 
   async commit(path, cx) {
-    const there = parseFolders((await this.sh(EXISTING, [path]).catch(() => ({ stdout: "" }))).stdout).includes(path);
+    const checked = /^[A-Za-z]:$/.test(path) ? `${path}\\` : path;
+    const there = parseFolders((await this.ask(EXISTING, EXISTING_PS([checked]), [checked]).catch(() => ({ stdout: "" }))).stdout).includes(checked);
     if (!there) {
       this.note = `No folder at ${shortFolder(path, this.home)}`;
       cx.notify();
       return;
     }
-    if (this.mode === "new") run("space.new", { folder: path, machine: this.machine ?? "" });
-    else setShared(PLACES_KEY, setPlace(shared(PLACES_KEY), this.space.id, path));
+    if (this.mode === "new") run("space.new", { folder: checked, machine: this.machine ?? "" });
+    else setShared(PLACES_KEY, setPlace(shared(PLACES_KEY), this.space.id, checked));
     closeOverlay(this.overlay);
   }
 
