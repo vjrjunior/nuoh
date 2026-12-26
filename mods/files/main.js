@@ -5,17 +5,22 @@ import { fileIcon } from "../../kit/file-icons.js";
 import { BODY_RADIUS, CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, paneTile, segment, segmentGroup } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { folderOf, nameOf } from "../../lib/paths.js";
+import { folderOf, isWinPath, nameOf } from "../../lib/paths.js";
+import { powershell } from "../../lib/powershell.js";
 import { editorName, movePath, openInEditor, openWithApp } from "./actions.js";
 import {
   ALL_FILES,
+  ALL_FILES_PS,
   CHANGE_KEY,
   GIT_STATE,
+  GIT_STATE_PS,
   LIST,
+  LIST_PS,
   MATCHES,
   PER_FILE,
   REFRESH_MS,
   SEARCH,
+  SEARCH_PS,
   TOTAL,
   canDrop,
   changedRows,
@@ -196,6 +201,11 @@ export default class Files extends View {
     });
   }
 
+  script(posix, windows, args, { root, on, cwd }) {
+    const [command, given] = !on && isWinPath(root) ? powershell(windows) : ["sh", ["-c", posix, ...args]];
+    return exec(command, given, { ...(cwd ? { cwd } : {}), on }).catch(() => null);
+  }
+
   switchTo(root, on, cx) {
     const place = placeKey(on, root);
     if (place === this.place) return;
@@ -265,7 +275,7 @@ export default class Files extends View {
         limited ||= cut;
         entries.set(folder, kept);
       }
-      const state = await exec("sh", ["-c", GIT_STATE], { cwd: root, on }).catch(() => null);
+      const state = await this.script(GIT_STATE, GIT_STATE_PS, [], { root, on, cwd: root });
       if (ticket !== this.reads) return;
       this.entries = entries;
       this.limited = limited;
@@ -280,7 +290,7 @@ export default class Files extends View {
   }
 
   async list(root, folder, on = this.on) {
-    const result = await exec("sh", ["-c", LIST, "sh", join(root, folder)], { on }).catch(() => null);
+    const result = await this.script(LIST, LIST_PS(join(root, folder)), ["sh", join(root, folder)], { root, on });
     return result?.code === 0 ? parseListing(result.stdout) : null;
   }
 
@@ -289,7 +299,7 @@ export default class Files extends View {
     if (!root || this.all) return;
     this.all = { place, files: null };
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", ALL_FILES], { cwd: root, on }).catch(() => null);
+      const result = await this.script(ALL_FILES, ALL_FILES_PS, [], { root, on, cwd: root });
       if (this.place !== place) return;
       this.all = { place, files: result?.code === 0 ? parseAllFiles(result.stdout).files : [] };
       cx.notify();
@@ -338,7 +348,7 @@ export default class Files extends View {
     }
     this.searching = true;
     cx.spawn(async (cx) => {
-      const result = await exec("sh", ["-c", SEARCH, "sh", query], { cwd: root, on }).catch(() => null);
+      const result = await this.script(SEARCH, SEARCH_PS(query), ["sh", query], { root, on, cwd: root });
       this.searching = false;
       const found = result?.code === 0 ? parseSearch(result.stdout) : null;
       if (this.place === place) this.hits = { place, query, lines: found?.lines ?? [] };

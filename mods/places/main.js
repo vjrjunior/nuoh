@@ -1,8 +1,10 @@
 import { View, div } from "gpui-kit";
 import { checking, exec, focused, nextCommand, panes, props, run, setShared, shared, spaces } from "herdr";
 import { PLACES_KEY, keepPlaces, placeOf, readPlaces } from "../../lib/checkouts.js";
+import { isWinPath } from "../../lib/paths.js";
+import { powershell } from "../../lib/powershell.js";
 import { Chooser } from "./chooser.js";
-import { EXISTING, KEEP_MS, TAB_REQUEST, freshRequest, parseFolders, tabArgs } from "./logic.js";
+import { EXISTING, EXISTING_PS, KEEP_MS, TAB_REQUEST, freshRequest, parseFolders, tabArgs } from "./logic.js";
 
 const PLACES = { name: "places" };
 
@@ -40,7 +42,10 @@ export default class Places extends View {
     const space = (spaces() ?? []).find((candidate) => candidate.id === id) ?? null;
     const folder = space ? placeOf(space, panes() ?? [], readPlaces(shared(PLACES_KEY))) : null;
     const there = folder
-      ? await exec("sh", ["-c", EXISTING, "sh", folder], space.machine ? { on: space.machine } : {}).then(
+      ? await (!space.machine && isWinPath(folder)
+          ? exec(...powershell(EXISTING_PS([folder])))
+          : exec("sh", ["-c", EXISTING, "sh", folder], space.machine ? { on: space.machine } : {})
+        ).then(
           (out) => parseFolders(out.stdout).includes(folder),
           () => false,
         )

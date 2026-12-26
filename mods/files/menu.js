@@ -6,7 +6,7 @@ import { CONFIRM_MS, ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.
 import { openCanvas } from "../../lib/open-canvas.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
 import { announce, duplicate, editorName, newTerminal, openInEditor, reveal, trash } from "./actions.js";
-import { nameOf } from "../../lib/paths.js";
+import { isWinPath, nameOf, nativePath } from "../../lib/paths.js";
 import { kindOfFile, menuItems, TRASH_ARMED } from "./logic.js";
 import { NAME_DIALOG, nameProps } from "./name.js";
 
@@ -19,7 +19,7 @@ const NAMED = { "new-file": "file", "new-folder": "folder", rename: "rename" };
 export const menuHeight = (count) => PAD * 2 + TITLE + count * ROW;
 
 export function itemsFor(path, dir, root = false, remote = false) {
-  return menuItems({ dir, root, remote, markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
+  return menuItems({ dir, root, remote, windows: isWinPath(path), markdown: !dir && kindOfFile(path) === "markdown", canvas: !dir && kindOfFile(path) === "canvas", editor: editorName() });
 }
 
 export class FileMenu {
@@ -45,7 +45,7 @@ export class FileMenu {
     else if (item.id === "editor") openInEditor(path);
     else if (item.id === "terminal") newTerminal(path);
     else if (item.id === "reveal") reveal(path);
-    else if (item.id === "copy") cx.write_to_clipboard(path);
+    else if (item.id === "copy") cx.write_to_clipboard(nativePath(path));
     else if (item.id === "copy-relative") cx.write_to_clipboard(relative);
   }
 

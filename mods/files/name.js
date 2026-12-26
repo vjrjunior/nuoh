@@ -2,7 +2,7 @@ import { div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { closeOverlay, theme } from "herdr";
 import { TEXT, button, input, refusal } from "../../kit/kit.js";
-import { folderOf, nameOf } from "../../lib/paths.js";
+import { folderOf, isWinPath, nameOf } from "../../lib/paths.js";
 import { announce, makeFile, makeFolder, movePath } from "./actions.js";
 import { cleanName, nameProblem, stemRange } from "./logic.js";
 
@@ -38,8 +38,10 @@ export class NameDialog {
   submit(cx) {
     if (this.busy) return;
     const { action, folder, path, root, overlay } = this.given;
-    const name = cleanName(this.input.value());
-    this.problem = nameProblem(name, { nested: action !== "rename" });
+    const typed = this.input.value();
+    const windows = isWinPath(folder);
+    const name = cleanName(windows ? typed.replace(/\\/g, "/") : typed);
+    this.problem = nameProblem(name, { nested: action !== "rename", windows });
     if (this.problem) return cx.notify();
     const target = `${folder.replace(/\/+$/, "")}/${name}`;
     if (action === "rename" && target === path) return closeOverlay(overlay);

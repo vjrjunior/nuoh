@@ -4,6 +4,7 @@
 
 - A test never touches the real app folder. `tempDir()` makes a `nuoh-test-` folder that `removeTempDirs()`, in `afterEach`, deletes; a script run gets its own `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `HERDR_APP_HOME` from `makeHomes()`.
 - Logic and view go in separate files: `<name>.test.ts` tests the pure module (`mods/<name>/logic.js`, a `lib/` module), `<name>-view.test.ts` the view through `app-mocks.ts`.
+- `powershell.test.ts` runs the Windows scripts of Files and Places in a real PowerShell, `powershell` or `pwsh` on `PATH`, and skips those tests where there is none. Run it with one after changing a `_PS` script.
 - Code that waits takes its clock from outside: Move tab's mover gets an `io`, and `fakeIo` in `move-tab-move.test.ts` makes its `sleep` add to a counter that its `now` returns.
 
 ## Helpers
