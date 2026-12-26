@@ -588,3 +588,16 @@ describe("reading on another machine", () => {
     expect(menuItems({ dir: true, root: true, markdown: false, editor: null, remote: true }).map((item) => item.id)).toEqual(["terminal", "copy"]);
   });
 });
+
+describe("on Windows", () => {
+  test("the row menu reveals in Explorer", () => {
+    expect(menuItems({ dir: false, markdown: false, editor: null, windows: true }).find((item) => item.id === "reveal")?.label).toBe("Reveal in Explorer");
+  });
+
+  test("a name can't hold what Windows refuses, and can elsewhere", () => {
+    expect(nameProblem("a:b.ts", { windows: true })).toBe('A name can\'t hold < > : " | ? *');
+    expect(nameProblem("docs/what?.md", { nested: true, windows: true })).not.toBeNull();
+    expect(nameProblem("[id] ’x’.ts", { windows: true })).toBeNull();
+    expect(nameProblem("a:b.ts")).toBeNull();
+  });
+});

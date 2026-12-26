@@ -1,4 +1,5 @@
-import { CANVAS_FILE, folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
+import { CANVAS_FILE, folderOf, MARKDOWN_FILE, nameOf, nativePath } from "../../lib/paths.js";
+import { IS_LINK_PS, psq } from "../../lib/powershell.js";
 
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
@@ -85,146 +86,93 @@ export const TRASH =
   "else osascript -e 'on run argv' -e 'tell application \"Finder\" to delete (POSIX file (item 1 of argv))' -e 'end run' \"$1\" >/dev/null 2>&1; fi; " +
   'if [ -e "$1" ] || [ -L "$1" ]; then printf failed; else printf ok; fi';
 
-const skipItem = (name) => (name.includes("\r") ? `'Icon' + [char]13` : `'${name.replace(/'/g, "''")}'`);
+const skipped = (names) => `$skip=@(${names.map((name) => (name.endsWith("\r") ? `(${psq(name.slice(0, -1))}+[char]13)` : psq(name))).join(",")});`;
+const SKIP_LISTED = skipped([".git", ...SYSTEM_NAMES, ...SYSTEM_ANY_CASE]);
+const SKIP_FOUND = skipped([".git", "node_modules", ...SYSTEM_NAMES, ...SYSTEM_ANY_CASE]);
+const IS_SKIPPED = `$skip -contains $f.Name -or $f.Name.StartsWith('${SYSTEM_PREFIX}')`;
+const write = (value) => `[Console]::Out.Write(${value})`;
 
-const SYSTEM_PS = [skipItem(".git"), ...SYSTEM_NAMES.map(skipItem), ...SYSTEM_ANY_CASE.map((name) => skipItem(name))].join(",");
-const FIND_PS = [skipItem(".git"), skipItem("node_modules"), ...SYSTEM_NAMES.map(skipItem), ...SYSTEM_ANY_CASE.map((name) => skipItem(name))].join(",");
+const TO_TOP_PS = "$top=git rev-parse --show-toplevel 2>$null;if($top){Set-Location -LiteralPath $top};";
 
-const walkSetup = (skipArray) => {
-  const skip = `$s=@(${skipArray})`;
-  const setup = `$base=(Get-Location).Path;$o=New-Object System.Collections.Generic.List[string];${skip};` +
-    `function Walk($rel,$depth){` +
-    `if($o.Count -ge ${FOUND} -or $depth -ge 6){return};` +
-    `$dir=if($rel -eq ''){$base}else{Join-Path $base $rel};` +
-    `foreach($f in Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue){` +
-    `if($o.Count -ge ${FOUND}){return};` +
-    `if($s -contains $f.Name -or $f.Name -like '._*'){continue};` +
-    `$name=if($rel -eq ''){$f.Name}else{$rel+'\\'+$f.Name};` +
-    `if($f.PSIsContainer){Walk $name ($depth+1)}else{$o.Add($name.Replace('\\','/'))}` +
-    `}};Walk '' 0;`;
-  return setup;
-};
+const FIND_FILES_PS =
+  `$base=(Get-Location).ProviderPath;$found=New-Object System.Collections.Generic.List[string];${SKIP_FOUND}` +
+  "function Walk($folder,$inside,$depth){" +
+  "foreach($f in Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue){" +
+  `if($found.Count -ge ${FOUND}){return};` +
+  `if(${IS_SKIPPED}){continue};` +
+  "if(-not $f.PSIsContainer){$found.Add($inside+$f.Name)}" +
+  `elseif($depth -lt 6 -and -not(${IS_LINK_PS})){Walk $f.FullName ($inside+$f.Name+'/') ($depth+1)}` +
+  "}};Walk $base '' 1;";
 
-export const LIST_PS = (folder) => {
-  const dir = `'${folder.replace(/'/g, "''")}'`;
-  return `if(-not(Test-Path -LiteralPath ${dir})){exit 1};` +
-    `$o=New-Object System.Collections.Generic.List[string];` +
-    `$s=@(${SYSTEM_PS});` +
-    `foreach($f in Get-ChildItem -LiteralPath ${dir} -Force -ErrorAction SilentlyContinue){` +
-    `if($s -contains $f.Name -or $f.Name -like '._*'){continue};` +
-    `if($f.PSIsContainer){$o.Add('d');$o.Add($f.Name)}else{$o.Add('f');$o.Add($f.Name)}` +
-    `};` +
-    `[Console]::Out.Write(($o -join [char]0)+[char]0);exit 0`;
-};
+export const LIST_PS = (folder) =>
+  `try{$items=@(Get-ChildItem -LiteralPath ${psq(folder)} -Force -ErrorAction Stop)}catch{exit 1};` +
+  `$o=New-Object System.Text.StringBuilder;${SKIP_LISTED}` +
+  `foreach($f in $items){if(${IS_SKIPPED}){continue};` +
+  "[void]$o.Append($(if($f.PSIsContainer){'d'}else{'f'})).Append([char]0).Append($f.Name).Append([char]0)};" +
+  `${write(`$o.ToString()+'${DONE_MARK}'+[char]0`)};exit 0`;
 
-export const GIT_STATE_PS = () =>
-  `$top=git rev-parse --show-toplevel 2>$null;if(-not $top){exit 0};` +
-  `$st=[string](git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=all 2>$null);` +
-  `$ig=[string](git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>$null);` +
-  `[Console]::Out.Write($top+[char]0+$st+':ignored:'+[char]0+$ig+':done:'+[char]0);exit 0`;
+export const GIT_STATE_PS =
+  `${TO_TOP_PS}if(-not $top){exit 0};` +
+  "$state=git --no-optional-locks -c core.fsmonitor=false status --porcelain=v1 -z --no-renames --untracked-files=all 2>$null;" +
+  "$ignored=git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>$null;" +
+  `${write(`$top+[char]0+$state+'${IGNORED_MARK}'+[char]0+$ignored+'${DONE_MARK}'+[char]0`)};exit 0`;
 
-export const ALL_FILES_PS = () => {
-  const walk = walkSetup(FIND_PS);
-  return `$top=git rev-parse --show-toplevel 2>$null;` +
-    `if($top){[Console]::Out.Write($top+[char]0+[string](git --no-optional-locks ls-files --cached --others --exclude-standard -z 2>$null));exit 0};` +
-    `${walk}` +
-    `[Console]::Out.Write((Get-Location).Path+[char]0+($o -join [char]0));exit 0`;
-};
+export const ALL_FILES_PS =
+  `${TO_TOP_PS}if($top){$listed=git --no-optional-locks ls-files --cached --others --exclude-standard -z;${write("$top+[char]0+$listed")};exit 0};` +
+  `${FIND_FILES_PS}${write("$base+[char]0+($found -join [char]0)+[char]0")};exit 0`;
 
-export const SEARCH_PS = (query) => {
-  const walk = walkSetup(FIND_PS);
-  const q = `'${query.replace(/'/g, "''")}'`;
-  return `$top=git rev-parse --show-toplevel 2>$null;` +
-    `if($top){` +
-    `[Console]::Out.Write($top+[char]0);` +
-    `$out=git --no-optional-locks -c core.fsmonitor=false grep -n -I -i -F -z --untracked -m ${PER_FILE} -e ${q} 2>$null;` +
-    `if($out){$out=$out | Select-Object -First ${MATCHES};` +
-    `if($out -is [array]){$out=$out -join [char]10};` +
-    `if($out.Length -gt ${SEARCH_BYTES}){$out=$out.Substring(0,${SEARCH_BYTES})};` +
-    `[Console]::Out.Write($out)};` +
-    `exit 0};` +
-    `[Console]::Out.Write((Get-Location).Path+[char]0);` +
-    `${walk}` +
-    `$found=@();` +
-    `foreach($rel in $o){` +
-    `$full=Join-Path $base $rel;` +
-    `if(-not(Test-Path -LiteralPath $full -PathType Leaf)){continue};` +
-    `try{` +
-    `$bytes=[System.IO.File]::ReadAllBytes($full);` +
-    `$len=[Math]::Min($bytes.Length,8192);` +
-    `$isBinary=$false;` +
-    `for($i=0;$i -lt $len;$i++){if($bytes[$i] -eq 0){$isBinary=$true;break}};` +
-    `if($isBinary){continue};` +
-    `$lines=[System.IO.File]::ReadLines($full,[System.Text.Encoding]::UTF8);` +
-    `$ln=0;$hits=0;` +
-    `foreach($line in $lines){` +
-    `$ln++;` +
-    `if($line.IndexOf(${q},[StringComparison]::OrdinalIgnoreCase) -ge 0){` +
-    `$found+=@($rel+[char]0+$ln+':'+$line);` +
-    `$hits++;` +
-    `if($hits -ge ${PER_FILE} -or $found.Count -ge ${MATCHES}){break}` +
-    `}` +
-    `};` +
-    `if($found.Count -ge ${MATCHES}){break}` +
-    `}catch{continue}` +
-    `};` +
-    `if($found){[Console]::Out.Write(($found -join [char]10))};` +
-    `exit 0`;
-};
+const HAS_NUL_PS =
+  "function HasNul($file){$s=[IO.File]::OpenRead($file);" +
+  "try{$b=New-Object byte[] 8192;$n=$s.Read($b,0,8192);return ($n -gt 0 -and [Array]::IndexOf($b,[byte]0,0,$n) -ge 0)}finally{$s.Dispose()}};";
 
-export const MAKE_FOLDER_PS = (folder) => {
-  const dir = `'${folder.replace(/'/g, "''")}'`;
-  return `if(Test-Path -LiteralPath ${dir}){'taken';exit 0};` +
-    `try{New-Item -ItemType Directory -Path ${dir} -Force | Out-Null}catch{exit 1};` +
-    `[Console]::Out.Write('ok');exit 0`;
-};
+export const SEARCH_PS = (query) =>
+  `$q=${psq(query)};${TO_TOP_PS}` +
+  "if($top){$base=$top;" +
+  `$lines=@($q | git --no-optional-locks -c core.fsmonitor=false grep -n -I -i -F -z --untracked -m ${PER_FILE} -f - 2>$null | Select-Object -First ${MATCHES})` +
+  `}else{${FIND_FILES_PS}${HAS_NUL_PS}` +
+  "$lines=New-Object System.Collections.Generic.List[string];" +
+  `foreach($name in $found){if($lines.Count -ge ${MATCHES}){break};` +
+  "try{$file=[IO.Path]::Combine($base,$name);if(HasNul $file){continue};$at=0;$hits=0;" +
+  "foreach($line in [IO.File]::ReadLines($file)){$at++;" +
+  "if($line.IndexOf($q,[StringComparison]::OrdinalIgnoreCase) -lt 0){continue};" +
+  `$lines.Add($name+[char]0+$at+':'+$line);$hits++;if($hits -ge ${PER_FILE} -or $lines.Count -ge ${MATCHES}){break}}` +
+  "}catch{}}};" +
+  `$text=$lines -join [char]10;if($text.Length -gt ${SEARCH_BYTES}){$text=$text.Substring(0,${SEARCH_BYTES})};` +
+  `${write("$base+[char]0+$text")};exit 0`;
 
-export const MAKE_ROOM_PS = (path) => {
-  const file = `'${path.replace(/'/g, "''")}'`;
-  const dir = `Split-Path -Parent ${file}`;
-  return `if(Test-Path -LiteralPath ${file}){'taken';exit 0};` +
-    `try{New-Item -ItemType Directory -Path (${dir}) -Force | Out-Null}catch{exit 1};` +
-    `[Console]::Out.Write('ok');exit 0`;
-};
+const TAKEN_PS = (path) => `if(Test-Path -LiteralPath ${psq(path)}){${write("'taken'")};exit 0};`;
+const TRY_PS = (work) => `try{${work}}catch{exit 1};${write("'ok'")};exit 0`;
 
-export const MOVE_PS = (from, to) => {
-  const src = `'${from.replace(/'/g, "''")}'`;
-  const dst = `'${to.replace(/'/g, "''")}'`;
-  return `if(Test-Path -LiteralPath ${dst}){` +
-    `if((Get-Item -LiteralPath ${src}).FullName -ne (Get-Item -LiteralPath ${dst}).FullName){'taken';exit 0}` +
-    `};` +
-    `try{Move-Item -LiteralPath ${src} -Destination ${dst} -ErrorAction Stop}catch{exit 1};` +
-    `[Console]::Out.Write('ok');exit 0`;
-};
+export const MAKE_FOLDER_PS = (path) => TAKEN_PS(path) + TRY_PS(`[void][IO.Directory]::CreateDirectory(${psq(path)})`);
 
-export const DUPLICATE_PS = (path, dir, name, ext) => {
-  const src = `'${path.replace(/'/g, "''")}'`;
-  const dest = `'${dir.replace(/'/g, "''")}'`;
-  const stem = `'${name.replace(/'/g, "''")}'`;
-  const extension = `'${ext.replace(/'/g, "''")}'`;
-  return `$n=1;` +
-    `while($true){` +
-    `$suffix=if($n -eq 1){' copy'+${extension}}else{' copy '+$n+${extension}};` +
-    `$t=${dest}+'/'+$stem+$suffix;` +
-    `if(-not(Test-Path -LiteralPath $t)){break};` +
-    `$n=$n+1` +
-    `};` +
-    `try{Copy-Item -LiteralPath ${src} -Destination $t -Recurse -Force -ErrorAction Stop}catch{exit 1};` +
-    `[Console]::Out.Write('ok'+[char]0+$t);exit 0`;
-};
+export const MAKE_ROOM_PS = (path) => TAKEN_PS(path) + TRY_PS(`[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName(${psq(path)}))`);
 
-export const TRASH_PS = (path) => {
-  const item = `'${path.replace(/'/g, "''")}'`;
-  return `Add-Type -AssemblyName Microsoft.VisualBasic;` +
-    `try{` +
-    `if(Test-Path -LiteralPath ${item} -PathType Container){` +
-    `[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory(${item},'OnlyErrorDialogs','SendToRecycleBin')` +
-    `}else{` +
-    `[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(${item},'OnlyErrorDialogs','SendToRecycleBin')` +
-    `}` +
-    `}catch{}` +
-    `if(Test-Path -LiteralPath ${item}){'failed'}else{[Console]::Out.Write('ok')};exit 0`;
-};
+export const MOVE_PS = (from, to) =>
+  `$a=${psq(from)};$b=${psq(to)};$same=$a -eq $b;if(-not $same){${TAKEN_PS(to)}};` +
+  TRY_PS(
+    "if(-not [IO.Directory]::Exists($a)){[IO.File]::Move($a,$b)}elseif(-not $same){[IO.Directory]::Move($a,$b)}else{" +
+      "$between=$a+'.'+[guid]::NewGuid().ToString('N');[IO.Directory]::Move($a,$between);" +
+      "try{[IO.Directory]::Move($between,$b)}catch{[IO.Directory]::Move($between,$a);throw}}",
+  );
+
+export const DUPLICATE_PS = (path, dir, stem, extension) =>
+  `$stem=${psq(`${dir.replace(/[\\/]+$/, "")}/${stem} copy`)};$ext=${psq(extension)};$t=$stem+$ext;$n=2;` +
+  "while(Test-Path -LiteralPath $t){$t=$stem+' '+$n+$ext;$n++};" +
+  `try{Copy-Item -LiteralPath ${psq(path)} -Destination $t -Recurse -Force -ErrorAction Stop}catch{exit 1};` +
+  `${write("'ok'+[char]0+$t")};exit 0`;
+
+export const TRASH_PS = (path) =>
+  `$p=${psq(path)};` +
+  "try{Add-Type -AssemblyName Microsoft.VisualBasic;" +
+  "if([IO.Directory]::Exists($p)){[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p,'OnlyErrorDialogs','SendToRecycleBin')}" +
+  "else{[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p,'OnlyErrorDialogs','SendToRecycleBin')}}catch{};" +
+  `if(Test-Path -LiteralPath $p){${write("'failed'")}}else{${write("'ok'")}};exit 0`;
+
+export const OPEN_PS = (path) => `Invoke-Item -LiteralPath ${psq(path)}`;
+
+export const OPEN_IN_PS = (argv, path) => `& ${[...argv, path].map(psq).join(" ")}`;
+
+export const REVEAL_PS = (path) => `Start-Process explorer.exe -ArgumentList ('/select,"'+${psq(nativePath(path))}+'"')`;
 
 export function changeResult(result) {
   if (!result || result.code !== 0) return { error: true };
@@ -234,10 +182,11 @@ export function changeResult(result) {
   return { error: true };
 }
 
-export function nameProblem(name, { nested = false } = {}) {
+export function nameProblem(name, { nested = false, windows = false } = {}) {
   const text = String(name ?? "").trim();
   if (!text) return "Type a name";
   if (!nested && text.includes("/")) return 'A name can\'t hold "/"';
+  if (windows && /[<>:"|?*]/.test(text)) return 'A name can\'t hold < > : " | ? *';
   const parts = text.replace(/\/+$/, "").split("/");
   if (parts.some((part) => part === "" || part === "." || part === "..")) return 'Use names apart from "." and "..", split by "/"';
   return null;
@@ -497,7 +446,7 @@ export function clampEntries(entries, used) {
   return { kept: entries.slice(0, room), limited: entries.length > room };
 }
 
-export function menuItems({ path, dir, markdown, canvas = false, editor, root = false, remote = false }) {
+export function menuItems({ dir, markdown, canvas = false, editor, root = false, remote = false, windows = false }) {
   const items = [];
   if (remote) {
     if (markdown) items.push({ id: "open", label: "Open beside", icon: "file-text" });
@@ -510,8 +459,7 @@ export function menuItems({ path, dir, markdown, canvas = false, editor, root = 
   if (canvas) items.push({ id: "canvas", label: "Open in Canvas", icon: "shapes" });
   items.push({ id: "editor", label: editor ? `Open in ${editor}` : "Open with default app", icon: "external-link" });
   if (dir) items.push({ id: "terminal", label: "New terminal here", icon: "terminal" });
-  const revealLabel = isWinPath(path) ? "Reveal in Explorer" : "Reveal in Finder";
-  items.push({ id: "reveal", label: revealLabel, icon: "folder-open" });
+  items.push({ id: "reveal", label: windows ? "Reveal in Explorer" : "Reveal in Finder", icon: "folder-open" });
   items.push({ id: "copy", label: "Copy path", icon: "copy" });
   if (!root) items.push({ id: "copy-relative", label: "Copy relative path", icon: "copy" });
   items.push({ id: "new-file", label: "New file…", icon: "file-plus" });

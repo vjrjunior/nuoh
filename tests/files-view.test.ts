@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { byKey, calls, find, flush, herdr, makeCx, type Node, svgs, texts, walk } from "./app-mocks";
 
 const { default: Files, locate } = await import("../mods/files/main.js");
-const { DUPLICATE, GIT_STATE: GIT_SCRIPT, LIST: LIST_SCRIPT, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
+const { ALL_FILES_PS, DUPLICATE, GIT_STATE: GIT_SCRIPT, GIT_STATE_PS, LIST: LIST_SCRIPT, LIST_PS, MAKE_FOLDER, MAKE_ROOM, MOVE, OPEN_PS, REVEAL_PS, SEARCH, SEARCH_PS, TRASH, TRASH_PS } = await import("../mods/files/logic.js");
 
 const ROOT = "/Users/me/w/app";
 const OTHER = "/Users/me/w/other";
@@ -1086,5 +1086,87 @@ describe("a space on another machine", () => {
     await flush();
     expect(sent(LIST_SCRIPT).at(-1)).toBeNull();
     expect(watches.map((watch) => watch.dir)).toEqual([OTHER]);
+  });
+});
+
+describe("a repository on Windows", () => {
+  const WIN = "C:/dev/app";
+  let commands: string[];
+
+  beforeEach(() => {
+    commands = [];
+    cwd = "C:\\dev\\app\\src";
+    herdr.exec = (async (command: string, args: string[], options?: Record<string, unknown>) => {
+      execs.push([command, args, options]);
+      if (command === "git") return { code: 0, stdout: `${WIN}\n`, stderr: "" };
+      if (command !== "powershell") throw new Error(`${command} isn't on Windows`);
+      const script = args.at(-1) as string;
+      commands.push(script);
+      if (script.endsWith(LIST_PS(WIN))) return { code: 0, stdout: entries([["src", true], ["a.ts", false]]), stderr: "" };
+      if (script.endsWith(LIST_PS(`${WIN}/src`))) return { code: 0, stdout: entries([["b.ts", false]]), stderr: "" };
+      if (script.endsWith(GIT_STATE_PS)) return { code: 0, stdout: [WIN, " M a.ts", ":ignored:", ":done:", ""].join("\0"), stderr: "" };
+      if (script.endsWith(ALL_FILES_PS)) return { code: 0, stdout: [WIN, "a.ts", "src/b.ts", ""].join("\0"), stderr: "" };
+      if (script.endsWith(SEARCH_PS("needle"))) return { code: 0, stdout: `${WIN}\0src/b.ts\u00003\0a needle`, stderr: "" };
+      return { code: 0, stdout: "ok", stderr: "" };
+    }) as never;
+  });
+
+  async function menu(props: Record<string, unknown>) {
+    const cx = makeCx();
+    const view = new Files();
+    view.init({ overlay: "o9", root: WIN, ...props }, cx);
+    return { view, cx };
+  }
+
+  test("the tree, its marks, an open folder, the name filter and Text all go through PowerShell", async () => {
+    const { view, cx, shown } = await open();
+    expect(shown()).toEqual(expect.arrayContaining(["src", "a.ts", "M"]));
+    fire(view, cx, "file-src");
+    await flush();
+    expect(shown()).toContain("b.ts");
+    view.input.set_value("b.ts");
+    view.input.emit("change", cx);
+    await flush();
+    expect(byKey(view.render(cx), "match-src/b.ts")).toBeDefined();
+    view.query = "needle";
+    view.mode = "text";
+    view.search(cx);
+    await flush();
+    expect(view.hits.lines).toEqual([{ path: "src/b.ts", line: 3, text: "a needle" }]);
+  });
+
+  test("the menu opens, reveals and trashes with PowerShell, and copies the path as Windows writes it", async () => {
+    const { view, cx } = await menu({ role: "menu", path: `${WIN}/a.ts`, relative: "a.ts", dir: false });
+    expect(texts(view.render(cx))).toContain("Reveal in Explorer");
+    fire(view, cx, "files-menu-copy");
+    fire(view, cx, "files-menu-reveal");
+    fire(view, cx, "files-menu-editor");
+    fire(view, cx, "files-menu-trash");
+    fire(view, cx, "files-menu-trash");
+    await flush();
+    expect(cx.clipboard).toEqual(["C:\\dev\\app\\a.ts"]);
+    expect(commands.map((script, at) => script.endsWith([REVEAL_PS, OPEN_PS, TRASH_PS][at]?.(`${WIN}/a.ts`) as string))).toEqual([true, true, true]);
+    expect(shared["files.change"]).toMatchObject({ root: WIN, from: `${WIN}/a.ts`, to: null });
+  });
+
+  test("a backslash in a new file's name goes into a folder, and a rename refuses it", async () => {
+    const made = await menu({ role: "name", action: "file", folder: WIN, path: WIN, dir: true });
+    made.view.menu.input.set_value("docs\\a.md");
+    made.view.menu.input.emit("submit", made.cx);
+    await flush();
+    expect(written).toEqual([[`${WIN}/docs/a.md`, "", null]]);
+    const renamed = await menu({ role: "name", action: "rename", folder: WIN, path: `${WIN}/a.ts`, dir: false });
+    renamed.view.menu.input.set_value("src\\a.ts");
+    renamed.view.menu.input.emit("submit", renamed.cx);
+    await flush();
+    expect(texts(renamed.view.render(renamed.cx))).toContain('A name can\'t hold "/"');
+    expect(commands).toHaveLength(1);
+  });
+
+  test("another machine's Windows-looking folder still asks its sh", async () => {
+    machine = "vps";
+    await open();
+    expect(commands).toEqual([]);
+    expect(execs.some(([command]) => command === "sh")).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { byKey, calls, click, find, flush, herdr, makeCx, type Node, texts } from "./app-mocks";
-import { EXISTING, INDEX, KEEP_MS, LIST, REPOS } from "../mods/places/logic.js";
+import { EXISTING, EXISTING_PS, INDEX, KEEP_MS, LIST, LIST_PS, REPOS, REPOS_PS } from "../mods/places/logic.js";
 
 const { default: Places } = await import("../mods/places/main.js");
 
@@ -260,5 +260,54 @@ describe("Change directory", () => {
     expect(app.shared["space.places"]).toEqual({ s1: "/Users/me/breez-brain" });
     expect(app.runs).toEqual([]);
     expect(app.closed).toEqual(["o2"]);
+  });
+});
+
+describe("on Windows", () => {
+  const API = "C:\\dev\\api";
+  let scripts: string[];
+
+  beforeEach(() => {
+    scripts = [];
+    herdr.home = (() => "C:\\Users\\me") as never;
+    herdr.spaces = (() => [{ id: "s2", name: "api", folder: API, machine: null, tabs: [{ id: "b" }] }]) as never;
+    herdr.panes = (() => [{ pane: "p3", tab: "b", cwd: API }]) as never;
+    herdr.readTextFile = (async () => null) as never;
+    herdr.exec = (async (command: string, args: string[]) => {
+      if (command !== "powershell") throw new Error(`${command} isn't on Windows`);
+      const script = args.at(-1) as string;
+      scripts.push(script);
+      const out = (lines: string[]) => ({ code: 0, stdout: lines.map((line) => `${line}\r\n`).join(""), stderr: "" });
+      if (script.endsWith(REPOS_PS([API]))) return out([`${API}\tC:/dev/api/.git`]);
+      if (script.endsWith(LIST_PS("C:\\dev"))) return out([API, "C:\\dev\\web"]);
+      for (const path of [API, "C:\\dev\\web", "D:\\"]) if (script.endsWith(EXISTING_PS([path]))) return out([path]);
+      return out([]);
+    }) as never;
+  });
+
+  test("New space shows each folder once, lists a typed one and starts there", async () => {
+    const { view, cx, draw } = await open();
+    expect(rowTexts(draw())).toEqual([`api · ${API}`, "Choose… · The system's folder picker"]);
+    type(view, cx, "C:\\dev\\w");
+    await flush();
+    view.chooser.input.emit("submit", cx);
+    await flush();
+    expect(app.runs).toEqual([["space.new", { folder: "C:\\dev\\web", machine: "" }]]);
+  });
+
+  test("a drive alone can be typed", async () => {
+    const { view, cx } = await open();
+    type(view, cx, "D:\\");
+    await flush();
+    view.chooser.input.emit("submit", cx);
+    await flush();
+    expect(app.runs).toEqual([["space.new", { folder: "D:\\", machine: "" }]]);
+  });
+
+  test("a new tab starts in the space's kept folder", async () => {
+    app.shared["space.places"] = { s2: API };
+    app.commands = ["tab"];
+    await open({ role: "worker" });
+    expect(app.runs).toEqual([["tab.new", { space: "s2", folder: API }]]);
   });
 });

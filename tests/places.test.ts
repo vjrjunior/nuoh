@@ -165,3 +165,34 @@ describe("a new tab", () => {
     expect(tabArgs({ space: null, folder: null, request: { argv: [] } })).toEqual({});
   });
 });
+
+describe("on Windows", () => {
+  const WIN_HOME = "C:\\Users\\me";
+
+  test("a repository git names with slashes is the folder a terminal names with backslashes", () => {
+    const repos = parseRepos("C:\\dev\\api\tC:/dev/api/.git\r\nC:\\wt\\x\tC:/dev/web/.git\r\n");
+    expect([...repos]).toEqual([["C:\\dev\\api", "C:\\dev\\api"], ["C:\\wt\\x", "C:\\dev\\web"]]);
+    const sections = newSpaceSections({ spaces: [space("s1", "api", ["a"])], panes: [{ tab: "a", cwd: "C:\\dev\\api" }], places: {}, repos, home: WIN_HOME });
+    expect(sections.map((one) => one.title)).toEqual(["Spaces"]);
+  });
+
+  test("folders and recent spaces with a drive or a share count, the temporary ones don't", () => {
+    expect(parseFolders("C:\\dev\r\nD:\\\r\n\\\\srv\\share\r\nnoise\r\n")).toEqual(["C:\\dev", "D:\\", "\\\\srv\\share"]);
+    expect(readRecent(JSON.stringify({ recent: [{ folder: "C:\\dev" }, { folder: `${WIN_HOME}\\AppData\\Local\\Temp\\x` }] }))).toEqual(["C:\\dev"]);
+  });
+
+  test("a typed path lists its folder, with either slash, down to the drive", () => {
+    expect(typedPath("C:\\dev\\ap", WIN_HOME)).toEqual({ dir: "C:\\dev", prefix: "ap", path: "C:\\dev\\ap" });
+    expect(typedPath("C:/de", WIN_HOME)).toEqual({ dir: "C:\\", prefix: "de", path: "C:/de" });
+    expect(typedPath("~", WIN_HOME)).toMatchObject({ dir: WIN_HOME, prefix: "" });
+    expect(typedPath("~/dev/a", WIN_HOME)).toMatchObject({ dir: `${WIN_HOME}\\dev`, prefix: "a" });
+    expect(intoFolder(`${WIN_HOME}\\dev`, WIN_HOME)).toBe("~\\dev\\");
+    expect(upFolder("C:\\dev\\", WIN_HOME)).toBe("C:\\");
+    expect(upFolder("C:\\", WIN_HOME)).toBe("C:\\");
+  });
+
+  test("a backslash elsewhere is part of a name", () => {
+    expect(typedPath("/w/a\\b", HOME)).toEqual({ dir: "/w", prefix: "a\\b", path: "/w/a\\b" });
+    expect(intoFolder("/w/a\\b", HOME)).toBe("/w/a\\b/");
+  });
+});

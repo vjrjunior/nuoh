@@ -1,10 +1,10 @@
 import { div } from "gpui-kit";
 import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { appHome, checking, closeOverlay, exec, focused, home, panes, pickFolder, readTextFile, run, setShared, shared, spaces, theme, window } from "herdr";
+import { appHome, checking, closeOverlay, exec, focused, home, panes, pickFolder, readTextFile, run, setShared, shared, spaces, theme } from "herdr";
 import { CONTROL, TEXT, heading, input, menuItem } from "../../kit/kit.js";
 import { PLACES_KEY, readPlaces, setPlace } from "../../lib/checkouts.js";
 import { isWinPath, shortFolder } from "../../lib/paths.js";
-import { PS_PREFIX } from "../../lib/powershell.js";
+import { powershell } from "../../lib/powershell.js";
 import {
   EXISTING,
   EXISTING_PS,
@@ -43,7 +43,7 @@ export class Chooser {
     this.mode = this.space ? "space" : "new";
     this.machine = (this.space ?? all.find((space) => space.id === focused()?.space))?.machine ?? null;
     this.home = this.machine ? null : home();
-    this.windows = !this.machine && !String(this.home ?? "").startsWith("/") && (window()?.platform === "windows" || isWinPath(this.home));
+    this.windows = !this.machine && isWinPath(this.home);
     this.repos = new Map();
     this.recent = [];
     this.listed = new Map();
@@ -68,7 +68,7 @@ export class Chooser {
 
   ask(posix, windows, args = [], timeout) {
     if (!this.windows) return this.sh(posix, args, timeout);
-    return exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", PS_PREFIX + windows], { ...(timeout ? { timeout } : {}) });
+    return exec(...powershell(windows), timeout ? { timeout } : {});
   }
 
   load(cx) {
@@ -162,7 +162,7 @@ export class Chooser {
     const row = this.rows()[this.at];
     if (row?.path) return row.path;
     const typed = typedPath(this.filter, this.home);
-    return typed ? typed.path.replace(/[\\/]+$/, "") || "/" : null;
+    return typed ? typed.path.replace(isWinPath(typed.path) ? /[\\/]+$/ : /\/+$/, "") || "/" : null;
   }
 
   choose(row, cx) {

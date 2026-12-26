@@ -25,7 +25,7 @@ import { envRead, ownFolder, readEnv, valueInArgv, valueInEnv, varFolder, withVa
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
 import { findNode, isNarrow, sidebarPx } from "../lib/layout-tree.js";
 import { connectSteps, isRebuilt, loginCommand, machineGroups, parseMachines, stopsOnLogout } from "../lib/machines.js";
-import { expandHome, folderOf, MARKDOWN_FILE, nameOf, normalPath, shortFolder } from "../lib/paths.js";
+import { expandHome, folderOf, isWinPath, MARKDOWN_FILE, nameOf, nativePath, normalPath, shortFolder } from "../lib/paths.js";
 import { longAgo, shortAgo } from "../lib/time.js";
 import { mostUrgent, RANK } from "../lib/urgency.js";
 
@@ -414,6 +414,31 @@ describe("paths", () => {
     expect(expandHome("~/work/app", "/Users/me/")).toBe("/Users/me/work/app");
     expect(expandHome("~me/app", "/Users/me")).toBe("~me/app");
     expect(expandHome("/srv/~/x", "/Users/me")).toBe("/srv/~/x");
+  });
+
+  test("a Windows path has a drive or a share, with either slash", () => {
+    for (const path of ["C:\\w", "c:/w", "C:\\", "\\\\srv\\share", "\\\\srv\\share\\w", "//srv/share/w"]) expect(isWinPath(path)).toBe(true);
+    for (const path of ["/w/app", "C:", "a/b", "a:b", "~\\w", "", null]) expect(isWinPath(path)).toBe(false);
+  });
+
+  test("a Windows path's name and folder stop at its drive or share", () => {
+    expect([nameOf("C:\\w\\a.md"), nameOf("C:/w/app/"), nameOf("C:\\"), nameOf("\\\\srv\\share\\w")]).toEqual(["a.md", "app", "C:\\", "w"]);
+    expect([folderOf("C:\\w\\a.md"), folderOf("C:/w"), folderOf("C:\\"), folderOf("C:\\w/a.md")]).toEqual(["C:\\w", "C:/", "C:\\", "C:\\w"]);
+    expect([folderOf("\\\\srv\\share\\w"), folderOf("\\\\srv\\share")]).toEqual(["\\\\srv\\share\\", "\\\\srv\\share\\"]);
+    expect([nativePath("C:/w/a.md"), nativePath("/w/a.md")]).toEqual(["C:\\w\\a.md", "/w/a.md"]);
+  });
+
+  test("a backslash in a name elsewhere is part of the name", () => {
+    expect(nameOf("/w/a\\b.md")).toBe("a\\b.md");
+    expect(folderOf("/w/a\\b.md")).toBe("/w");
+    expect(expandHome("~\\x", "/Users/me")).toBe("~\\x");
+  });
+
+  test("~ stands for a Windows home too", () => {
+    expect(shortFolder("C:\\Users\\me\\w", "C:\\Users\\me")).toBe("~\\w");
+    expect(shortFolder("C:\\Users\\meg", "C:\\Users\\me")).toBe("C:\\Users\\meg");
+    expect(expandHome("~/w/app", "C:\\Users\\me")).toBe("C:\\Users\\me\\w\\app");
+    expect(expandHome("~\\w", "C:\\Users\\me")).toBe("C:\\Users\\me\\w");
   });
 
   test("Markdown files end in .md, .markdown or .mdx, in any case", () => {

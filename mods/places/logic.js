@@ -1,6 +1,6 @@
 import { placeOf } from "../../lib/checkouts.js";
-import { expandHome, folderOf, isWinPath, nameOf, shortFolder } from "../../lib/paths.js";
-import { psq } from "../../lib/powershell.js";
+import { expandHome, folderOf, isWinPath, nameOf, nativePath, shortFolder } from "../../lib/paths.js";
+import { IS_LINK_PS, psq } from "../../lib/powershell.js";
 
 export const POPUP = { width: 560, height: 446 };
 export const TAB_REQUEST = "places.tab";
@@ -13,7 +13,7 @@ export const LISTED_LIMIT = 500;
 export const SEARCH_LIMIT = 60;
 export const SKIPPED = ["node_modules", "vendor", "Library", "Applications", "Pictures", "Music", "Movies", "__pycache__", "venv"];
 
-const TEMP = [/^\/tmp(\/|$)/, /^\/private\/tmp(\/|$)/, /^\/private\/var\/folders(\/|$)/, /^\/var\/folders(\/|$)/];
+const TEMP = [/^\/tmp(\/|$)/, /^\/private\/tmp(\/|$)/, /^\/private\/var\/folders(\/|$)/, /^\/var\/folders(\/|$)/, /^[A-Za-z]:[\\/]Users[\\/][^\\/]+[\\/]AppData[\\/]Local[\\/]Temp([\\/]|$)/i];
 const PRUNE = ["'.*'", ...SKIPPED.map((name) => `'${name}'`)].map((name) => `-name ${name}`).join(" -o ");
 
 export const INDEX = `find -L "$HOME" -mindepth 1 -maxdepth ${INDEX_DEPTH} \\( ${PRUNE} \\) -prune -o -type d -print 2>/dev/null | head -n ${INDEX_LIMIT}`;
@@ -21,24 +21,21 @@ export const LIST = `find -L "$1" -mindepth 1 -maxdepth 1 -type d ! -name '.*' 2
 export const REPOS = `for f in "$@"; do c=$(git -C "$f" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && printf '%s\\t%s\\n' "$f" "$c"; done; true`;
 export const EXISTING = `for f in "$@"; do [ -d "$f" ] && printf '%s\\n' "$f"; done; true`;
 
-export const EXISTING_PS = (paths) =>
-  `foreach ($f in @(${paths.map(psq).join(",")})) { if (Test-Path -LiteralPath $f -PathType Container) { $f } }; exit 0`;
+export const EXISTING_PS = (paths) => `foreach($p in @(${paths.map(psq).join(",")})){if(Test-Path -LiteralPath $p -PathType Container){$p}};exit 0`;
 
 export const LIST_PS = (dir) =>
-  `Get-ChildItem -LiteralPath ${psq(dir)} -Directory -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -notlike '.*' } | Sort-Object Name | Select-Object -First ${LISTED_LIMIT} -ExpandProperty FullName; exit 0`;
+  `Get-ChildItem -LiteralPath ${psq(dir)} -Directory -ErrorAction SilentlyContinue | Where-Object {-not $_.Name.StartsWith('.')} | ` +
+  `Sort-Object Name | Select-Object -First ${LISTED_LIMIT} | ForEach-Object {$_.FullName};exit 0`;
 
 export const REPOS_PS = (paths) =>
-  `foreach ($f in @(${paths.map(psq).join(",")})) { $c = git -C $f rev-parse --path-format=absolute --git-common-dir 2>$null; if ($LASTEXITCODE -eq 0 -and $c) { $f + [char]9 + $c } }; exit 0`;
+  `foreach($p in @(${paths.map(psq).join(",")})){$c=git -C $p rev-parse --path-format=absolute --git-common-dir 2>$null;if($c){$p+[char]9+$c}};exit 0`;
 
 export const INDEX_PS = (home) =>
-  `$out=New-Object System.Collections.Generic.List[string];$skip=@(${SKIPPED.map(psq).join(",")});` +
-  `function Walk($p,$d){if($d -ge ${INDEX_DEPTH} -or $out.Count -ge ${INDEX_LIMIT}){return};` +
-  `foreach($c in Get-ChildItem -LiteralPath $p -Directory -Force -ErrorAction SilentlyContinue){` +
-  `if($out.Count -ge ${INDEX_LIMIT}){return};` +
-  `if($c.Name.StartsWith('.') -or $skip -contains $c.Name){continue};` +
-  `$out.Add($c.FullName);` +
-  `if(-not($c.Attributes -band [System.IO.FileAttributes]::ReparsePoint)){Walk $c.FullName ($d+1)}}};` +
-  `Walk ${psq(home)} 0;$out;exit 0`;
+  `$skip=@(${SKIPPED.map(psq).join(",")});` +
+  "function Walk($folder,$depth){foreach($f in Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue){" +
+  "if($f.Name.StartsWith('.') -or $skip -contains $f.Name){continue};$f.FullName;" +
+  `if($depth -lt ${INDEX_DEPTH} -and -not(${IS_LINK_PS})){Walk $f.FullName ($depth+1)}}};` +
+  `Walk ${psq(home)} 1 | Select-Object -First ${INDEX_LIMIT};exit 0`;
 
 export const isTemp = (path) => TEMP.some((rule) => rule.test(path));
 
@@ -62,14 +59,12 @@ export function parseRepos(text) {
   const repos = new Map();
   for (const line of lines(text)) {
     const [folder, common] = line.split("\t");
-    if (folder && common?.endsWith("/.git")) repos.set(folder, common.slice(0, -5));
+    if (folder && common?.endsWith("/.git")) repos.set(folder, folder.includes("\\") ? nativePath(common.slice(0, -5)) : common.slice(0, -5));
   }
   return repos;
 }
 
-const DRIVE_ROOT = /^[A-Za-z]:\\$/;
-
-export const parseFolders = (text) => lines(text).filter((line) => line.startsWith("/") || isWinPath(line) || DRIVE_ROOT.test(line));
+export const parseFolders = (text) => lines(text).filter((line) => line.startsWith("/") || isWinPath(line));
 
 export function rowOf(path, home, tag = null) {
   return { path, name: path === "/" ? "/" : nameOf(path), where: shortFolder(path, home), tag };
@@ -133,9 +128,9 @@ export function foldersToAsk(sections) {
 export function typedPath(text, home) {
   const typed = String(text ?? "").trim();
   if (!/^[~/]/.test(typed) && !isWinPath(typed)) return null;
-  const base = String(home).replace(/[\\/]+$/, "");
-  const path = typed === "~" ? `${base}${base.includes("\\") ? "\\" : "/"}` : expandHome(typed, home);
-  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  const windows = isWinPath(typed) || isWinPath(home);
+  const path = typed === "~" ? `${String(home).replace(windows ? /[\\/]+$/ : /\/+$/, "")}${windows ? "\\" : "/"}` : expandHome(typed, home);
+  const cut = windows ? Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) : path.lastIndexOf("/");
   const dir = cut > 0 ? path.slice(0, cut) : "/";
   return { dir: /^[A-Za-z]:$/.test(dir) ? `${dir}\\` : dir, prefix: path.slice(cut + 1), path };
 }
@@ -183,8 +178,8 @@ export function searchIndex(index, text, home, { except = [], limit = SEARCH_LIM
 }
 
 export function intoFolder(path, home) {
-  const sep = String(path).includes("\\") ? "\\" : "/";
-  return `${shortFolder(path, home).replace(/[\\/]+$/, "")}${sep}`;
+  const short = shortFolder(path, home);
+  return isWinPath(path) ? `${short.replace(/[\\/]+$/, "")}\\` : `${short.replace(/\/+$/, "")}/`;
 }
 
 export function upFolder(text, home) {
