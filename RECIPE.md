@@ -50,7 +50,7 @@ root                row, gradient, padding 8, gap 8
    │  └─ work       column, gap 8
    │     ├─ work-top       row 46px, window_drag: tabs → tabs, machine 160px → topbar { role: "machine" }
    │     └─ work-body      row, gap 8: sheet (column) › main → { tab: "active" }, header pane-header
-   │                       panel (column, hidden) › panel-body (stack): files → files, changes → changes (nuoh's copy of Herdr's), graph → git-graph, ports → ports
+   │                       panel (column, hidden) › panel-body (stack): files → files, changes → changes, graph → git-graph, ports → ports
    └─ workflows     column, gap 8: workflows-bar 46px, window_drag → workflows { role: "bar" }, workflows-body → workflows { role: "body" }
 ```
 

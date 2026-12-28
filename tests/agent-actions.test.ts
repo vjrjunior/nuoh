@@ -6,9 +6,7 @@ import {
   ALREADY,
   CODEX_NOTES,
   NO_PROMPTS,
-  REPO_STATE,
   SEND_FIRST,
-  chooseBase,
   clip,
   codexArgv,
   codexHomeOf,
@@ -26,7 +24,6 @@ import {
   nextEnabled,
   openFiles,
   parseMeta,
-  parseRepoState,
   readCodex,
   programsIn,
   reviewOf,
@@ -40,6 +37,7 @@ import {
   treeFrom,
   withoutName,
 } from "../mods/agent-actions/logic.js";
+import { chooseBase, parseRepoState, REPO_STATE } from "../lib/repo-base.js";
 import { removeTempDirs, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);

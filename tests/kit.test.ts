@@ -169,6 +169,8 @@ const ADOPTERS = [
   "mods/markdown/picker.js",
   "mods/files/main.js",
   "mods/files/menu.js",
+  "mods/changes/main.js",
+  "mods/changes/diff-view.js",
   "mods/move-tab/main.js",
   "mods/ports/main.js",
   "tools/test-panel/main.js",
