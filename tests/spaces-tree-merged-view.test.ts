@@ -65,6 +65,18 @@ async function judged() {
 const kid = (view: { render(): Node }, path: string) => pathTo(view.render(), `kid-${path}`)?.at(-1) as Node;
 
 describe("marks on worktree rows", () => {
+  test("a worktree whose checks fail reads failing in place of its own mark, unless another mod's line covers it", async () => {
+    const { view } = await judged();
+    const state: Record<string, unknown> = { "checks.state": { '[null,"/w/app/two"]': { state: "failing", failed: [{ name: "test" }] }, '[null,"/w/app/one"]': { state: "passed", failed: [] } } };
+    const before = herdr.shared as (key: string) => unknown;
+    herdr.shared = ((key: string) => state[key] ?? before(key)) as never;
+    expect(texts(kid(view, "/w/app/two"))).toContain("failing");
+    expect(texts(kid(view, "/w/app/two"))).not.toContain("local");
+    expect(texts(kid(view, "/w/app/one"))).toContain("merged");
+    state["spaces-tree.lines"] = { "/w/app/two": { text: "PR open", tone: "blocked" } };
+    expect(texts(kid(view, "/w/app/two"))).not.toContain("failing");
+  });
+
   test("a squash-merged worktree reads merged and a local-only one reads local, through the mod's git", async () => {
     const { view, calls } = await judged();
     expect(texts(kid(view, "/w/app/one"))).toContain("merged");

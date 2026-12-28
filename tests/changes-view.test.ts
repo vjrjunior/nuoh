@@ -3,7 +3,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { byKey, click, find, herdr, makeCx, type Node, own, texts } from "./app-mocks";
+import { byKey, click, find, flush, herdr, makeCx, type Node, own, texts } from "./app-mocks";
+import { READ_LOG } from "../lib/check-log.js";
 import { removeTempDirs, tempDir } from "./helpers";
 
 const { default: Changes } = await import("../mods/changes/main.js");
@@ -24,6 +25,8 @@ let working: Record<string, any>[];
 let sent: string[][];
 let overlays: Record<string, any>[];
 let app: string;
+let opened: string[];
+let logsRead: string[];
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
 const write = (path: string, text: string) => writeFileSync(join(dir, path), text);
@@ -58,6 +61,8 @@ beforeEach(() => {
   working = [{ address: "t7", pane: "p1", tab: "t1", seq: 1, status: "idle", title: "Fix the list", program: { name: "Claude" } }];
   sent = [];
   overlays = [];
+  opened = [];
+  logsRead = [];
   app = tempDir();
   listed = [{ pane: "p1", tab: "t1", terminal: "t7", cwd }];
   (globalThis as any).localStorage = { items: {} as Record<string, string>, getItem(key: string) { return this.items[key] ?? null; }, setItem(key: string, value: string) { this.items[key] = value; } };
@@ -76,6 +81,14 @@ beforeEach(() => {
       if (command === "hc") {
         sent.push(args);
         return { code: 0, stdout: "", stderr: "" };
+      }
+      if (command === "open") {
+        opened.push(args[0] as string);
+        return { code: 0, stdout: "", stderr: "" };
+      }
+      if (command === "sh" && args[1] === READ_LOG) {
+        logsRead.push(args[3] as string);
+        return { code: 0, stdout: "step Run bun test\n----- log -----\n2026-12-28T03:35:24.01Z boom\n2026-12-28T03:35:24.02Z ##[error]Process completed with exit code 1.\n", stderr: "" };
       }
       if (command === "herdr-app") {
         did.push([args[1], JSON.parse(args[2])]);
@@ -605,4 +618,95 @@ test("a point finds its row among rows of different heights", () => {
   const tops = [0, 20, 60, 80];
   expect([-1, 0, 19, 20, 59, 60, 79, 80].map((y) => rowAt(tops, y))).toEqual([-1, 0, 0, 1, 1, 2, 2, -1]);
   expect(rowAt([0], 0)).toBe(-1);
+});
+
+describe("the pull request's checks", () => {
+  const shown = (root: Node, key: string) => find(root, (node: Node) => node.key === key);
+  const failed = [{ name: "test", url: "https://github.com/me/app/actions/runs/1/job/7", job: "7" }, { name: "deploy", url: "https://deploys.example/1", job: null }];
+  const checks = (more: Record<string, unknown> = {}) => (shared["checks.state"] = { [JSON.stringify([null, dir])]: { repo: "me/app", number: 12, url: "https://github.com/me/app/pull/12", sha: "abcdef0", branch: "main", state: "failing", total: 3, running: 0, failed, ...more } });
+
+  test("nothing shows without a pull request, or for another branch's", async () => {
+    const { draw } = await open();
+    expect(shown(draw(), "changes-checks")).toBeNull();
+    checks({ branch: "other" });
+    expect(shown(draw(), "changes-checks")).toBeNull();
+  });
+
+  test("each state has its line", async () => {
+    const { draw } = await open();
+    const line = (more: Record<string, unknown>) => {
+      checks(more);
+      return texts(byKey(draw(), "changes-checks-strip"));
+    };
+    expect(line({ state: "passed", failed: [] })).toEqual(["Checks passed", "#12"]);
+    expect(line({ state: "running", running: 2, failed: [] })).toEqual(["2 of 3 checks running", "#12"]);
+    expect(line({ state: "none", total: 0, failed: [] })).toEqual(["No checks", "#12"]);
+    expect(line({ state: "cancelled", failed: [] })).toEqual(["Checks cancelled", "#12"]);
+    expect(line({ running: 1 })).toEqual(["2 checks failing, 1 running", "#12"]);
+    shared["checks.state"] = { [JSON.stringify([null, dir])]: { problem: "signin" } };
+    expect(texts(byKey(draw(), "changes-checks-strip"))).toEqual(["Sign in with gh auth login to see the checks"]);
+  });
+
+  test("a row reads its log on the first click only, and a service's check just opens", async () => {
+    checks();
+    const { cx, draw } = await open();
+    expect(logsRead).toEqual([]);
+    click(byKey(draw(), "changes-check-0-head"), cx);
+    expect(texts(byKey(draw(), "changes-check-0"))).toContain("Reading the log…");
+    await flush(20);
+    expect(texts(byKey(draw(), "changes-check-0"))).toEqual(["test", "Run bun test", "boom", "Error: Process completed with exit code 1."]);
+    click(byKey(draw(), "changes-check-0-head"), cx);
+    click(byKey(draw(), "changes-check-0-head"), cx);
+    await flush(20);
+    expect(logsRead).toEqual(["repos/me/app/actions/jobs/7"]);
+    click(byKey(draw(), "changes-check-1-page"), cx);
+    expect(opened).toEqual(["https://deploys.example/1"]);
+  });
+
+  test("Send to agent sends the error once per commit", async () => {
+    checks();
+    const { cx, draw } = await open();
+    click(byKey(draw(), "changes-checks-send"), cx);
+    await flush(30);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.slice(0, 3)).toEqual(["send", "--", "t7"]);
+    expect(sent[0]?.[3]).toContain('test, step "Run bun test"');
+    expect(sent[0]?.[3]).toContain("boom");
+    expect(texts(byKey(draw(), "changes-checks-send"))).toContain("Sent");
+    click(byKey(draw(), "changes-checks-send"), cx);
+    await flush(30);
+    expect(sent).toHaveLength(1);
+    checks({ sha: "1234567" });
+    expect(texts(byKey(draw(), "changes-checks-send"))).toContain("Send to agent");
+  });
+
+  test("an agent waiting for an answer isn't written to, and its log isn't read", async () => {
+    checks();
+    working = [{ ...working[0], status: "blocked" }];
+    const { cx, draw } = await open();
+    click(byKey(draw(), "changes-checks-send"), cx);
+    await flush(30);
+    expect(sent).toEqual([]);
+    expect(logsRead).toEqual([]);
+    expect(notices[0]?.body).toMatch(/the error would answer it/);
+    expect(texts(byKey(draw(), "changes-checks-send"))).toContain("Send to agent");
+  });
+
+  test("when only another service's checks failed, Open takes the place of Send", async () => {
+    checks({ failed: [failed[1]] });
+    const { cx, draw } = await open();
+    expect(shown(draw(), "changes-checks-send")).toBeNull();
+    click(byKey(draw(), "changes-checks-open"), cx);
+    expect(opened).toEqual(["https://deploys.example/1"]);
+  });
+
+  test("a folded strip stays folded until the next commit", async () => {
+    checks();
+    const { cx, draw } = await open();
+    const rows = () => shown(draw(), "changes-checks-rows");
+    click(byKey(draw(), "changes-checks-strip"), cx);
+    expect(rows()).toBeNull();
+    checks({ sha: "1234567" });
+    expect(rows()).not.toBeNull();
+  });
 });
