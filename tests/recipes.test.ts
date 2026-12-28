@@ -213,6 +213,7 @@ describe("nuoh", () => {
       "nuoh-copy-mode",
       "nuoh-files",
       "nuoh-git-graph",
+      "nuoh-go-to-file",
       "nuoh-kit",
       "nuoh-markdown",
       "nuoh-menu",
@@ -737,7 +738,7 @@ describe("spaces-tree", () => {
   test("makes Pin to top and Unpin write the pins the tree worked out", () => {
     const generated = generate();
     const menu = generated.mods["nuoh-menu"]?.["main.js"] ?? "";
-    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, setShared } from "herdr";');
+    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, setShared, notify } from "herdr";');
     expect(menu).toContain('    closeOverlay(props()?.overlay);\n    if (it[1] === "spaces-pin" || it[1] === "spaces-unpin") return setShared("spaces.pinned", it[2].pins);\n');
   });
 
@@ -930,7 +931,7 @@ describe("markdown viewer", () => {
 
   test("a Cmd-click on a Markdown path goes to the layout's own viewer", () => {
     const generated = generate();
-    expect(JSON.parse(generated.layoutText).link_handlers).toEqual(["nuoh-markdown", "nuoh-canvas"]);
+    expect(JSON.parse(generated.layoutText).link_handlers).toEqual(["nuoh-markdown", "nuoh-go-to-file", "nuoh-canvas"]);
     expect(meta(generated, "markdown").link_handlers).toEqual([{ kind: "file", pattern: "(?i)\\.(md|markdown|mdx)$" }]);
     expect(generated.mods["nuoh-markdown"]?.["link.js"]).toContain('import { openMarkdown } from "./open-markdown.js";');
   });
@@ -999,12 +1000,64 @@ describe("canvas view", () => {
   });
 });
 
+describe("go-to-file", () => {
+  test("cmd-o and the palette open nuoh's own popup, and it takes Cmd-clicks after Markdown", () => {
+    const generated = generate();
+    expect(generated.keys["cmd-o"]).toBe("mod.open:nuoh-go-to-file");
+    expect(meta(generated, "go-to-file").palette).toEqual([{ title: "Go to file…", command: "mod.open", args: { name: "nuoh-go-to-file" }, group: "Files", words: "open find quick fuzzy recent" }]);
+    expect(meta(generated, "go-to-file").overlay).toEqual({ kind: "popup", at: "top", offset: 40, width: 560, height: 420 });
+    expect(generated.mods["nuoh-go-to-file"]?.["link.js"]).toContain('from "./open-file.js"');
+  });
+
+  test("the configured editor reaches it and Files, and without one neither has any", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    const opener = (generated: ReturnType<typeof generate>, mod: string) => generated.mods[mod]?.["open-file.js"] ?? "";
+    const zed = generateLayout([], { home, version: "0.1.10", repo, bun: "/bin/bun", editor: { name: "Zed", argv: ["zed"] } });
+    for (const mod of ["nuoh-go-to-file", "nuoh-files"]) {
+      expect(opener(zed, mod)).toContain('const EDITOR = {"name":"Zed","argv":["zed"]};');
+      expect(opener(generate(), mod)).toContain("const EDITOR = null;");
+    }
+  });
+});
+
+describe("equalize", () => {
+  const menu = () => generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+
+  test("adds Equalize panes under Zoom, only in a tab with two panes or more", () => {
+    expect(menu()).toContain(
+      '              ["Zoom", "pane.zoom", { pane: tg.pane }],\n' +
+        '              ...(panes().filter((other) => other.tab === panes().find((own) => own.pane === tg.pane)?.tab).length > 1 ? [["Equalize panes", "equalize-panes", { pane: tg.pane }]] : []),',
+    );
+  });
+
+  test("it runs before the menu closes, since a closed menu's calls are dropped", () => {
+    const text = menu();
+    expect(text.indexOf('if (it[1] === "equalize-panes")')).toBeGreaterThan(-1);
+    expect(text.indexOf('if (it[1] === "equalize-panes")')).toBeLessThan(text.indexOf("    closeOverlay(props()?.overlay);\n"));
+    expect(text).toContain("async function equalizePanes(");
+    expect(text).toContain('const EQUALIZE_KIT = { name: "nuoh-kit" };');
+    expect(text).toMatch(/^import \{ .*\bnotify\b.* \} from "herdr";$/m);
+  });
+
+  test("the terminal's menu has room for its 13 rows, an agent waiting included", () => {
+    expect(meta(generate(), "menu").overlay).toEqual({ width: 240, height: 440 });
+  });
+
+  test("a menu that changed its Zoom fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    editFile(join(home, "mods/menu/main.js"), '["Zoom", "pane.zoom"', '["Zoom in", "pane.zoom"');
+    expect(() => generateIn(home)).toThrow(/recipe equalize: menu: expected 1 of/);
+  });
+});
+
 describe("files", () => {
   test("shows our Files in the panel", () => {
     const generated = generate();
     expect(findNode(JSON.parse(generated.layoutText), "files")?.content).toEqual({ mod: "nuoh-files" });
     const names = Object.keys(generated.mods["nuoh-files"] ?? {});
-    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "name.js", "open-canvas.js", "open-markdown.js", "paths.js"]);
+    expect(names.sort()).toEqual(["actions.js", "file-icon-table.js", "file-icons.js", "find-files.js", "icon-rules.js", "kit.js", "logic.js", "main.js", "menu.js", "mod.json", "name.js", "open-canvas.js", "open-file.js", "open-markdown.js", "paths.js"]);
   });
 
   test("the kit carries the type icons unchanged, once, where Files and Markdown read them", () => {
@@ -1096,24 +1149,10 @@ describe("agent-actions", () => {
   });
 
   test("a menu that changed fails the recipe", () => {
-    const withoutRun = [
-      'import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec } from "herdr";',
-      '        ["New tab", "tab.new", { space: tg.space }],',
-      '        ["New space", "space.new", {}],',
-      '        ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),',
-      '        ["Close", "tab.close", { id: tg.id }],',
-      '        ["Close", "space.close", { id: tg.id }],',
-      "    closeOverlay(props()?.overlay);",
-      '  const name = command.endsWith(".close") ? "x" : "terminal";',
-      '    const icon = command === "worktree" ? "git-branch" : "terminal";',
-      "function menuIcon(command, args) {",
-      "function shortcut(name, args) {",
-      '    if (it[1] === "worktree") tree();',
-      "      const inTab = panes().some((pane) => pane.pane === tg.pane);",
-      "      return [",
-      "",
-    ].join("\n");
-    expect(() => generate({ "mods/menu/main.js": withoutRun })).toThrow(/recipe agent-actions: menu: expected 1 of "    else run/);
+    const home = tempDir();
+    makeHerdrHome(home);
+    editFile(join(home, "mods/menu/main.js"), "    else run(it[1], it[2]);", "");
+    expect(() => generateIn(home)).toThrow(/recipe agent-actions: menu: expected 1 of "    else run/);
   });
 });
 

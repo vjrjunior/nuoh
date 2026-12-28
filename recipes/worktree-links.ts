@@ -18,10 +18,9 @@ import {
   pointsInto,
   unlinkWorktree,
 } from "../lib/worktree-links.js";
-import { type Copy, exact, pattern, type Recipe } from "./recipe";
+import { type Copy, exact, herdrImport, type Recipe } from "./recipe";
 
 const CLASS = "export default class Worktree extends View {";
-const HERDR_IMPORT = /^import \{([^}\n]*)\} from "herdr";$/m;
 const OPEN_SPACE = '    run("space.new", { folder: path, machine: this.on ?? "", tab: p.tab, argv: p.argv });';
 const REMOVE = '    const r = await git(this.repo.main, ["worktree", "remove", ...(force ? ["--force"] : []), this.repo.top], this.on, 600_000);';
 const NEEDED = ["exec", "readTextFile"];
@@ -41,10 +40,7 @@ export const worktreeLinks: Recipe = {
   mods: [{ name: "worktree", from: "mods" }],
   apply({ copies }) {
     const worktree = copies.worktree as Copy;
-    pattern([worktree], HERDR_IMPORT, (_whole, names) => {
-      const listed = names.split(",").map((name) => name.trim()).filter(Boolean);
-      return `import { ${[...listed, ...NEEDED.filter((name) => !listed.includes(name))].join(", ")} } from "herdr";`;
-    }, 1);
+    herdrImport(worktree, NEEDED);
     exact(worktree, CLASS, `${LINKS_SOURCE}\n\n${CLASS}`);
     exact(worktree, OPEN_SPACE, `    try { await linkWorktree(linkIo(this.on), path); } catch {}\n${OPEN_SPACE}`);
     exact(worktree, REMOVE, `    await unlinkWorktree(linkIo(this.on), this.repo.top);\n${REMOVE}`);

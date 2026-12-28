@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  ALL_FILES,
   canDrop,
   changedRows,
   changeResult,
@@ -16,29 +15,23 @@ import {
   GIT_STATE,
   hitRows,
   isIgnored,
-  isSystemFile,
-  kindOfFile,
   LIST,
   languageOf,
   letterOf,
   lineRange,
   MAKE_FOLDER,
   MAKE_ROOM,
-  matches,
-  MATCHES,
   menuItems,
   MOVE,
   movedPath,
   nameProblem,
   nextPoll,
-  parseAllFiles,
   parseEntries,
   parseGitState,
   parseListing,
   parseSearch,
   PER_FILE,
   PER_FOLDER,
-  placeKey,
   previewText,
   REFRESH_MS,
   relativeTo,
@@ -51,6 +44,8 @@ import {
   TRASH,
   treeRows,
 } from "../mods/files/logic.js";
+import { ALL_FILES, isSystemFile, MATCHES, parseAllFiles, placeKey } from "../lib/find-files.js";
+import { kindOfFile } from "../lib/paths.js";
 import { removeTempDirs, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);
@@ -207,71 +202,6 @@ describe("the tree", () => {
       "0 notes.md",
     ]);
     expect(changedRows(null)).toEqual([]);
-  });
-});
-
-describe("filtering by name", () => {
-  const files = ["docs/plans/files.md", "mods/files/main.js", "mods/files/logic.js", "tests/files.test.ts", "README.md", "src/profile.ts"];
-
-  test("names that start with the text come first, then names that hold it, then folders", () => {
-    expect(matches(files, "files")).toEqual(["docs/plans/files.md", "tests/files.test.ts", "mods/files/main.js", "mods/files/logic.js"]);
-  });
-
-  test("every word must be in the path, in any case", () => {
-    expect(matches(files, "MODS logic")).toEqual(["mods/files/logic.js"]);
-  });
-
-  test("an empty filter matches nothing, and the list stops at the limit", () => {
-    expect(matches(files, "  ")).toEqual([]);
-    expect(matches(files, "s", 2)).toHaveLength(2);
-  });
-
-  test("every file of the repository is listed from its top, untracked ones too, ignored ones not", () => {
-    const top = repo();
-    writeFileSync(join(top, "src/untracked.ts"), "");
-    const listed = parseAllFiles(sh(ALL_FILES, [], join(top, "src")));
-    expect(listed.root).toBe(top);
-    expect(listed.files.sort()).toEqual([".gitignore", "README.md", "gone.txt", "src/a.ts", "src/deep/b.ts", "src/untracked.ts"]);
-  });
-
-  test("outside a repository the folder is searched, without node_modules", () => {
-    const folder = tempDir();
-    mkdirSync(join(folder, "a/node_modules"), { recursive: true });
-    writeFileSync(join(folder, "a/x.md"), "");
-    writeFileSync(join(folder, "a/node_modules/y.js"), "");
-    const listed = parseAllFiles(sh(ALL_FILES, [], folder));
-    expect(listed.files).toEqual(["a/x.md"]);
-  });
-
-  const ODD = ["ação.md", "日本.md", "com espaço.md", "linha\nnova.md"];
-
-  test("names with accents, other scripts, spaces and line breaks come back as written, in a repository", () => {
-    const top = repo();
-    for (const name of ODD) writeFileSync(join(top, "src", name), "");
-    git(top, "add", "src/ação.md", "src/linha\nnova.md");
-    const listed = parseAllFiles(sh(ALL_FILES, [], top));
-    expect(listed.root).toBe(top);
-    expect(listed.files.filter((path) => !path.endsWith(".ts")).sort()).toEqual([".gitignore", "README.md", "gone.txt", ...ODD.map((name) => `src/${name}`)].sort());
-    expect(listed.files.every((path) => existsSync(join(top, path)))).toBe(true);
-  });
-
-  test("names with accents, other scripts, spaces and line breaks come back as written, outside a repository", () => {
-    const folder = tempDir();
-    mkdirSync(join(folder, "docs"));
-    for (const name of ODD) writeFileSync(join(folder, "docs", name), "");
-    const listed = parseAllFiles(sh(ALL_FILES, [], folder));
-    expect(listed.root).toBe(folder);
-    expect(listed.files.sort()).toEqual(ODD.map((name) => `docs/${name}`).sort());
-    expect(listed.files.every((path) => existsSync(join(folder, path)))).toBe(true);
-  });
-
-  test("outside a repository the search stops at 20,000 files", () => {
-    const folder = tempDir();
-    for (let index = 0; index <= 20000; index++) writeFileSync(join(folder, `f${index}`), "");
-    writeFileSync(join(folder, "linha\nnova.md"), "");
-    const files = parseAllFiles(sh(ALL_FILES, [], folder)).files;
-    expect(files).toHaveLength(20000);
-    expect(files.every((path) => existsSync(join(folder, path)))).toBe(true);
   });
 });
 

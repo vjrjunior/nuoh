@@ -64,6 +64,15 @@ export function kitImport(copy: Copy, names: string[], file = "main.js"): void {
   copy.files[file] = text.replace(GPUI_IMPORT, (found) => `${found}\n${line}`);
 }
 
+const HERDR_IMPORT = /^import \{([^}\n]*)\} from "herdr";$/m;
+
+export function herdrImport(copy: Copy, needed: string[]): void {
+  pattern([copy], HERDR_IMPORT, (_whole, names) => {
+    const listed = names.split(",").map((name) => name.trim()).filter(Boolean);
+    return `import { ${[...listed, ...needed.filter((name) => !listed.includes(name))].join(", ")} } from "herdr";`;
+  }, 1);
+}
+
 export function span(copy: Copy, from: string, until: string, to: string): void {
   const found = count(copy, from);
   if (found !== 1) throw new RecipeError(`${copy.name}: expected 1 of ${JSON.stringify(from)}, found ${found}`);

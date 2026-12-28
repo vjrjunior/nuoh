@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { byKey, calls, find, flush, herdr, makeCx, type Node, svgs, texts, walk } from "./app-mocks";
 
-const { default: Files, locate } = await import("../mods/files/main.js");
+const { default: Files } = await import("../mods/files/main.js");
+const { locate } = await import("../lib/find-files.js");
+const { openInFiles } = await import("../lib/open-file.js");
 const { DUPLICATE, GIT_STATE: GIT_SCRIPT, LIST: LIST_SCRIPT, MAKE_FOLDER, MAKE_ROOM, MOVE, SEARCH, TRASH } = await import("../mods/files/logic.js");
 
 const ROOT = "/Users/me/w/app";
@@ -1086,5 +1088,48 @@ describe("a space on another machine", () => {
     await flush();
     expect(sent(LIST_SCRIPT).at(-1)).toBeNull();
     expect(watches.map((watch) => watch.dir)).toEqual([OTHER]);
+  });
+});
+
+describe("a file asked for from outside", () => {
+  const request = (over: Record<string, unknown> = {}) => openInFiles({ cwd, on: null, relative: "src/a.ts", ...over }, 1);
+  const preview = (view: Record<string, any>) => view.preview?.path ?? null;
+
+  test("an open panel shows it at its line, once", async () => {
+    const { view, cx, shown } = await open();
+    request();
+    expect(ran).toEqual([
+      ["layout.select", { stack: "panel-body", child: "files" }],
+      ["layout.show", { id: "panel" }],
+    ]);
+    view.render(cx);
+    await flush();
+    expect(preview(view)).toBe("src/a.ts");
+    expect(view.preview.state.selection).toEqual({ start: 0, end: 12 });
+    expect(shown().join(" ")).toContain("a.ts");
+    view.back(cx);
+    view.render(cx);
+    expect(preview(view)).toBeNull();
+  });
+
+  test("a panel that starts with the request waits for its folder and shows it", async () => {
+    request();
+    const { view, cx } = await open();
+    view.render(cx);
+    await flush();
+    expect(preview(view)).toBe("src/a.ts");
+  });
+
+  test("a request for another folder waits, and an old one is dropped", async () => {
+    const { view, cx } = await open();
+    request({ cwd: OTHER });
+    view.render(cx);
+    await flush();
+    expect(preview(view)).toBeNull();
+    request();
+    (shared["files.request"] as { at: number }).at -= 60000;
+    view.render(cx);
+    await flush();
+    expect(preview(view)).toBeNull();
   });
 });

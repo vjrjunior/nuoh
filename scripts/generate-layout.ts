@@ -140,9 +140,13 @@ function rewireLayout(node: unknown, copies: Record<string, Copy>, prefix: strin
 function rewirePalettes(copies: Record<string, Copy>, prefix: string): void {
   for (const copy of Object.values(copies)) {
     if (!Array.isArray(copy.meta.palette)) continue;
-    copy.meta.palette = copy.meta.palette.map((entry: Record<string, unknown>) =>
-      typeof entry?.command === "string" && entry.command.startsWith(`${copy.name}.`) ? { ...entry, command: `${prefix}${entry.command}` } : entry,
-    );
+    copy.meta.palette = copy.meta.palette.map((entry: Record<string, unknown>) => {
+      if (typeof entry?.command !== "string") return entry;
+      if (entry.command.startsWith(`${copy.name}.`)) return { ...entry, command: `${prefix}${entry.command}` };
+      const args = entry.args as { name?: string } | undefined;
+      if (entry.command === "mod.open" && args?.name && Object.hasOwn(copies, args.name)) return { ...entry, args: { ...args, name: `${prefix}${args.name}` } };
+      return entry;
+    });
   }
 }
 

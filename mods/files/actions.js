@@ -2,19 +2,6 @@ import { exec, run, setShared, writeTextFile } from "herdr";
 import { folderOf, nameOf } from "../../lib/paths.js";
 import { CHANGE_KEY, changeResult, copyParts, DUPLICATE, MAKE_FOLDER, MAKE_ROOM, MOVE, TRASH } from "./logic.js";
 
-const EDITOR = null;
-
-export const editorName = () => EDITOR?.name ?? null;
-
-export function openInEditor(path) {
-  const [command, ...rest] = EDITOR?.argv ?? ["open"];
-  exec(command, [...rest, path]).catch(() => {});
-}
-
-export function openWithApp(path) {
-  exec("open", [path]).catch(() => {});
-}
-
 export function reveal(path) {
   exec("open", ["-R", path]).catch(() => {});
 }

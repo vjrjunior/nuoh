@@ -97,6 +97,7 @@ export default class Tabs extends View {
       const inTab = panes().some((pane) => pane.pane === tg.pane);
       return [
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
+              ["Zoom", "pane.zoom", { pane: tg.pane }],
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
         ["New tab", "tab.new", { space: tg.space }],
         ["Close", "tab.close", { id: tg.id }],

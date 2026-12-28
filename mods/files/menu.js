@@ -4,10 +4,11 @@ import { closeOverlay, notify, openOverlay, settings, theme } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { CONFIRM_MS, ICON_SIZE, MENU_ITEM, TEXT, menuItem } from "../../kit/kit.js";
 import { openCanvas } from "../../lib/open-canvas.js";
+import { editorName, openInEditor } from "../../lib/open-file.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { announce, duplicate, editorName, newTerminal, openInEditor, reveal, trash } from "./actions.js";
-import { nameOf } from "../../lib/paths.js";
-import { kindOfFile, menuItems, TRASH_ARMED } from "./logic.js";
+import { kindOfFile, nameOf } from "../../lib/paths.js";
+import { announce, duplicate, newTerminal, reveal, trash } from "./actions.js";
+import { menuItems, TRASH_ARMED } from "./logic.js";
 import { NAME_DIALOG, nameProps } from "./name.js";
 
 export const MENU_WIDTH = 240;

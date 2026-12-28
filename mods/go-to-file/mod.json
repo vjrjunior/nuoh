@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Go to file",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 560, "height": 420 },
+  "palette": [{ "title": "Go to file…", "command": "mod.open", "args": { "name": "go-to-file" }, "group": "Files", "words": "open find quick fuzzy recent" }],
+  "link_handlers": [{ "kind": "file", "pattern": "." }]
+}
