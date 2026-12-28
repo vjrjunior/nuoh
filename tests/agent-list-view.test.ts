@@ -644,3 +644,38 @@ test("a row's tooltip names the space, the title and the machine", () => {
 test("an empty list says why an agent may be missing", () => {
   expect(own(byKey(draw(start()), "ag-empty"), "tooltip")).toEqual([["An agent inside tmux, or an older version of one, may not report its status."]]);
 });
+
+describe("the usage footer", () => {
+  const reading = (percent: number) => ({ claude: { plan: "max", limits: [{ id: "week", hours: 168, name: null, scope: null, percent, resetsAt: Date.now() + 106 * 3_600_000 }], readAt: Date.now(), problem: null } });
+  const keysOf = () => walk(draw(start())).map((node) => node.key);
+
+  test("shows each program's most used limit under the list, and opens the limits", () => {
+    app.shared["usage.state"] = reading(78);
+    const root = draw(start());
+    expect(root.kids.map((node) => (node as Node).key).slice(-2)).toEqual(["ag-list", "ag-usage"]);
+    const row = byKey(root, "ag-usage-claude");
+    expect(texts(row)).toEqual(["78%", "4d"]);
+    expect(all(row, "w")).toContainEqual(["78%"]);
+    expect(all(row, "bg")).toContainEqual(["t.working"]);
+    click(row);
+    expect(app.overlays).toEqual([{ mod: "usage", kind: "popup", width: 300, height: 120, props: { role: "limits" } }]);
+  });
+
+  test("the folded sidebar keeps the icon, with a dot only when it is tight", () => {
+    app.sidebar = 76;
+    app.shared["usage.state"] = reading(8);
+    expect(texts(byKey(draw(start()), "ag-usage-claude"))).toEqual([]);
+    expect(all(byKey(draw(start()), "ag-usage-claude"), "bg")).toEqual([]);
+    app.shared["usage.state"] = reading(93);
+    expect(all(byKey(draw(start()), "ag-usage-claude"), "bg")).toContainEqual(["t.blocked"]);
+  });
+
+  test("goes with nothing read, and with the option on another place", () => {
+    expect(keysOf()).not.toContain("ag-usage");
+    app.shared["usage.state"] = reading(8);
+    for (const place of ["rail", "off"]) {
+      herdr.layoutOptions = () => ({ usage_limits: place });
+      expect(keysOf()).not.toContain("ag-usage");
+    }
+  });
+});

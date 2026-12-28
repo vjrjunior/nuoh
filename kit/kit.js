@@ -61,6 +61,7 @@ export const ICONS = [
   "folder-open",
   "folder-plus",
   "frame",
+  "gauge",
   "git-branch",
   "git-compare",
   "git-fork",
@@ -1649,6 +1650,74 @@ export function railTile(id, { icon: iconName, tooltip, selected = false, badge 
     .on_click((_e, cx) => onClick?.(cx))
     .child(icon(iconName, { size: 19 }))
     .when(badge != null, (el) => el.child(statusDot(badge, { size: 13 }).absolute().left(24).top(5).border(2).border_color(t.surface)));
+}
+
+function usageBar({ percent, tone = null, mark = null }, t) {
+  return div()
+    .relative()
+    .flex_1()
+    .min_w(0)
+    .h(4)
+    .rounded(2)
+    .bg(t.foreground + "14")
+    .when(percent > 0, (el) => el.child(div().absolute().left(0).top(0).h(4).w(`${Math.min(100, percent)}%`).rounded(2).bg(tone == null ? t.muted : t[tone])))
+    .when(mark != null, (el) => el.child(div().absolute().left(`${Math.min(99, mark)}%`).top(-2).w(1.5).h(8).bg(t.foreground)));
+}
+
+export const USAGE_ROW = 26;
+
+export function usageRow(id, { icon: picture, value, percent = null, tone = null, left = null, old = false, narrow = false, tooltip, onClick }, t) {
+  const program = programIcon({ icon: picture }, {}, t);
+  return h_flex()
+    .id(id)
+    .h(USAGE_ROW)
+    .flex_none()
+    .items_center()
+    .text_size(TEXT.sm)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.foreground + ROW_HOVER))
+    .when(tooltip != null, (el) => el.tooltip(tooltip))
+    .when(old, (el) => el.opacity(0.5))
+    .on_click((_e, cx) => onClick?.(cx))
+    .when(narrow, (el) =>
+      el.justify_center().child(
+        div()
+          .relative()
+          .size(ICON_SIZE.lg)
+          .flex_none()
+          .child(program)
+          .when(tone != null, (box) => box.child(statusDot(t[tone]).absolute().top(-3).right(-4))),
+      ),
+    )
+    .when(!narrow, (el) =>
+      el
+        .px(14)
+        .gap(8)
+        .child(program)
+        .child(usageBar({ percent, tone }, t))
+        .child(h_flex().w(32).flex_none().justify_end().text_color(tone == null ? t.muted : t[tone]).child(value))
+        .child(h_flex().w(26).flex_none().justify_end().text_color(t.dim).child(left ?? "")),
+    );
+}
+
+export function limitRow(id, { height = 42, label, value, percent = null, tone = null, mark = null, note = null, old = false }, t) {
+  return v_flex()
+    .id(id)
+    .h(height)
+    .flex_none()
+    .gap(6)
+    .when(old, (el) => el.opacity(0.5))
+    .child(
+      h_flex()
+        .gap(8)
+        .items_center()
+        .text_size(TEXT.base)
+        .line_height("18px")
+        .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(label))
+        .when(note != null, (el) => el.child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(note ?? "")))
+        .child(h_flex().w(34).flex_none().justify_end().text_color(tone == null ? t.foreground : t[tone]).child(value)),
+    )
+    .child(h_flex().h(8).flex_none().items_center().child(usageBar({ percent, tone, mark }, t)));
 }
 
 export const NODE_WIDTH = 300;

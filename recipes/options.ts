@@ -71,6 +71,18 @@ export const HELPERS = {
   ],
 };
 
+export const USAGE_LIMITS = {
+  kind: "choice",
+  label: "Usage limits",
+  description: "Where to show how much of the Claude and Codex limits is used. Off also silences their notices.",
+  default: "agents",
+  choices: [
+    { value: "agents", label: "Agents card" },
+    { value: "rail", label: "Rail" },
+    { value: "off", label: "Off" },
+  ],
+};
+
 export const nuohOptions: Recipe = {
   name: "nuoh-options",
   mods: [],
@@ -78,6 +90,6 @@ export const nuohOptions: Recipe = {
     findNode(layout, "sheet");
     findNode(layout, "main");
     layout.title = TITLE;
-    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, sidebar_button: SIDEBAR_BUTTON, panel_names: PANEL_NAMES, space_marks: SPACE_MARKS, helpers: HELPERS } as LayoutNode;
+    layout.options = { ...((layout.options as Record<string, unknown> | undefined) ?? {}), pane_gaps: PANE_GAPS, sidebar_button: SIDEBAR_BUTTON, panel_names: PANEL_NAMES, space_marks: SPACE_MARKS, helpers: HELPERS, usage_limits: USAGE_LIMITS } as LayoutNode;
   },
 };

@@ -10,6 +10,7 @@ import { makeHerdrHome } from "./herdr-home";
 
 const { default: SpacesTree } = await import("../mods/spaces-tree/main.js");
 const { default: Checks } = await import("../mods/checks/main.js");
+const { default: Usage } = await import("../mods/usage/main.js");
 const { default: Comeback } = await import("../mods/comeback/main.js");
 
 const built = mkdtempSync(join(tmpdir(), "nuoh-test-"));
@@ -25,6 +26,7 @@ rmSync(built, { recursive: true, force: true });
 const BUDGET = {
   spacesTree: { exec: 5, notify: 0 },
   checks: { exec: 4, notify: 0 },
+  usage: { exec: 0, notify: 0 },
   comeback: { exec: 0, notify: 0 },
   gitGraph: { exec: 0, notify: 0 },
   gitGraphClosed: { exec: 0, notify: 0 },
@@ -197,6 +199,14 @@ describe("an idle window stays within its budget of programs run in a minute", (
     const used = await idle((cx) => new Checks().init({}, cx));
     expect(used.exec).toBeLessThanOrEqual(BUDGET.checks.exec);
     expect(used.notify).toBeLessThanOrEqual(BUDGET.checks.notify);
+  });
+
+  test("Usage limits, between two readings", async () => {
+    world([], [], () => ({ code: 127, stdout: "", stderr: "" }));
+    herdr.layoutOptions = () => ({});
+    const used = await idle((cx) => new Usage().init({}, cx));
+    expect(used.exec).toBeLessThanOrEqual(BUDGET.usage.exec);
+    expect(used.notify).toBeLessThanOrEqual(BUDGET.usage.notify);
   });
 
   test("Comeback, with two Claudes at work", async () => {

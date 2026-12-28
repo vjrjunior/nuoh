@@ -229,6 +229,7 @@ describe("nuoh", () => {
       "nuoh-sync",
       "nuoh-tabs",
       "nuoh-topbar",
+      "nuoh-usage",
       "nuoh-workflow-worker",
       "nuoh-workflows",
       "nuoh-worktree",
@@ -309,7 +310,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "checks-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "checks-worker", "usage-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -350,7 +351,7 @@ describe("nuoh", () => {
     expect(list["main.js"]).toContain('openOverlay({ mod: "nuoh-agent-list", kind: "popup"');
     expect(list["main.js"]).toContain('from "./kit.js"');
     expect(list["kit.js"]).toContain('{ name: "nuoh-kit" }');
-    expect(Object.keys(list).sort()).toEqual(["agent-since.js", "agent-title.js", "claude-stop.js", "kit.js", "layout-tree.js", "logic.js", "main.js", "mod.json", "space-colors.js", "time.js", "urgency.js"]);
+    expect(Object.keys(list).sort()).toEqual(["agent-since.js", "agent-title.js", "claude-stop.js", "kit.js", "layout-tree.js", "logic.js", "main.js", "mod.json", "space-colors.js", "time.js", "urgency.js", "usage.js"]);
   });
 
   test("a window without the sidebar's lists fails the cards recipe", () => {
@@ -797,9 +798,9 @@ describe("nuoh's options", () => {
     });
   });
 
-  test("the options come in Settings' order: Pane gaps, Sidebar button, Panel names, Space marks, Helpers", () => {
+  test("the options come in Settings' order: Pane gaps, Sidebar button, Panel names, Space marks, Helpers, Usage limits", () => {
     const options = layout().options;
-    expect(Object.keys(options)).toEqual(["pane_gaps", "sidebar_button", "panel_names", "space_marks", "helpers"]);
+    expect(Object.keys(options)).toEqual(["pane_gaps", "sidebar_button", "panel_names", "space_marks", "helpers", "usage_limits"]);
     expect(options.panel_names.default).toBe("icons");
     expect(options.panel_names.choices.map((choice: { value: string }) => choice.value)).toEqual(["icons", "room", "always"]);
     expect(options.panel_names.set).toBeUndefined();
@@ -807,6 +808,8 @@ describe("nuoh's options", () => {
     expect(options.space_marks.choices.map((choice: { value: string }) => choice.value)).toEqual(["color", "letter"]);
     expect(options.helpers.default).toBe("shown");
     expect(options.helpers.choices.map((choice: { value: string }) => choice.value)).toEqual(["shown", "folded"]);
+    expect(options.usage_limits.default).toBe("agents");
+    expect(options.usage_limits.choices.map((choice: { value: string }) => choice.value)).toEqual(["agents", "rail", "off"]);
   });
 
   test("the space menu's Color… opens the tree's own color popup", () => {
@@ -902,6 +905,14 @@ describe("places", () => {
 describe("checks", () => {
   test("its worker floats unseen", () => {
     expect(JSON.parse(generate().layoutText).floating).toContainEqual({ id: "checks-worker", content: { mod: "nuoh-checks" }, edge: "left", align: "end" });
+  });
+});
+
+describe("usage", () => {
+  test("its worker floats unseen, and the Agents list and the rail open nuoh's own copy", () => {
+    const { layoutText, mods } = generate();
+    expect(JSON.parse(layoutText).floating).toContainEqual({ id: "usage-worker", content: { mod: "nuoh-usage" }, edge: "left", align: "end" });
+    for (const mod of ["nuoh-usage", "nuoh-agent-list", "nuoh-rail"]) expect(mods[mod]?.["main.js"]).toContain('mod: "nuoh-usage"');
   });
 });
 

@@ -357,3 +357,47 @@ describe("the Settings tile's menu", () => {
     expect(commands).toEqual([]);
   });
 });
+
+describe("the usage tile", () => {
+  const limit = (percent: number) => ({ id: "week", hours: 168, name: null, scope: null, percent, resetsAt: null });
+  const reading = (percent: number) => ({ claude: { plan: "max", limits: [limit(8)], readAt: Date.now(), problem: null }, codex: { plan: "plus", limits: [limit(percent)], readAt: Date.now(), problem: null } });
+  let place = "rail";
+  let state: unknown;
+  let overlays: Record<string, unknown>[];
+  const keysOf = () => walk(draw(start())).map((node) => node.key);
+
+  beforeEach(() => {
+    place = "rail";
+    state = reading(12);
+    overlays = [];
+    herdr.layoutOptions = () => ({ usage_limits: place });
+    herdr.shared = (key: string) => (key === "usage.state" ? state : undefined);
+    herdr.openOverlay = (spec: Record<string, unknown>) => overlays.push(spec);
+  });
+
+  test("sits right above Settings and opens the limits", () => {
+    const root = draw(start());
+    const tiles = walk(root).map((node) => node.key).filter((key) => key?.startsWith("rail-"));
+    expect(tiles.slice(-2)).toEqual(["rail-usage", "rail-settings"]);
+    expect(calls(byKey(root, "rail-usage"), "tooltip")).toEqual(["Claude 8% · Codex 12%"]);
+    click(byKey(root, "rail-usage"));
+    expect(overlays).toEqual([{ mod: "usage", kind: "popup", width: 300, height: 192, props: { role: "limits" } }]);
+  });
+
+  test("shows only when chosen and when there is something to show", () => {
+    place = "agents";
+    expect(keysOf()).not.toContain("rail-usage");
+    place = "rail";
+    state = undefined;
+    expect(keysOf()).not.toContain("rail-usage");
+  });
+
+  test("its dot comes at 75% and turns at 90%", () => {
+    const dots = () => walk(byKey(draw(start()), "rail-usage")).flatMap((node) => calls(node, "bg"));
+    expect(dots()).toEqual([]);
+    state = reading(75);
+    expect(dots()).toEqual(["t.working"]);
+    state = reading(90);
+    expect(dots()).toEqual(["t.blocked"]);
+  });
+});
