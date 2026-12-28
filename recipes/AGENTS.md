@@ -32,7 +32,7 @@ A recipe is `{ name, mods, apply }` (`recipe.ts`). `mods` names what it copies: 
 
 ## Keys
 
-The `layout:nuoh` section of `keys.json` is rebuilt on every apply, so a key edited there by hand comes back: change it in the recipe. For each `global` key whose action is in `replacements` (`replacements["app.palette"] = "palette"`), the section binds that key to `mod.open:nuoh-palette`. The recipes' `keys` go on top: a string is a mod to open (`keys["cmd-shift-o"] = "markdown"`), `{ mod, command }` a mod's own command, prefixed (`{ mod: "rail", command: "waiting" }` is `nuoh-rail.waiting`), and any other object an app command as written. A copy's `mod.json` `palette` entries that run its own `<name>.<command>` get the prefix too.
+The `layout:nuoh` section of `keys.json` is rebuilt on every apply, so a key edited there by hand comes back: change it in the recipe. For each `global` key whose action is in `replacements` (`replacements["app.palette"] = "palette"`), the section binds that key to `mod.open:nuoh-palette`. The recipes' `keys` go on top: a string is a mod to open (`keys["cmd-shift-o"] = "markdown"`), `{ mod, command }` a mod's own command, prefixed (`{ mod: "rail", command: "waiting" }` is `nuoh-rail.waiting`), and any other object an app command as written. A copy's `mod.json` `palette` entries that run its own `<name>.<command>`, or `mod.open` of a mod with a copy, get the prefix too.
 
 A key that Herdr binds globally but a mod needs while it has the keyboard goes in `modKeys`: `modKeys.workflows = { "cmd-d": "duplicate" }` writes a `mod:nuoh-workflows` section with `"cmd-d": "nuoh-workflows.duplicate"`, which wins over `global` only while that mod has the keyboard, and the mod gets `duplicate` from `nextCommand()`. Apply records these sections with the layout's, so they leave `keys.json` with it.
 
@@ -48,7 +48,7 @@ A key that Herdr binds globally but a mod needs while it has the keyboard goes i
 
 What belongs to one person (their editor, a mod for their team's workflow) stays out of this repo, in `~/.config/vjr-herdr/config.json` (`VJR_HERDR_CONFIG` names another file), read by `scripts/config.ts` on every apply. Without the file the layout is this repo's.
 
-- `editor`, `{ name, argv }`, reaches recipes as `context.editor`; `markdown` and `files` write it into their copies' `EDITOR`.
+- `editor`, `{ name, argv }`, reaches recipes as `context.editor`; `markdown`, `files` and `go-to-file` write it into their copies' `EDITOR` (the last two with `writeEditor`, in `lib/open-file.js`).
 - `extras` lists folders, each a path or `{ path, options }` (`~` is the home folder). An extra has `recipes/index.ts` exporting `recipes`, its mods in `mods/<name>/` (`from: "repo"` reads them there), and maybe its own `lib/` ([`lib/AGENTS.md`](../lib/AGENTS.md)). Its recipes get its `options` as `context.options`.
 - An extra can add comment targets for a workflow's Comment step in `workflows/targets.json`: `{ "<name>": { "label": "Tasks", "icon": "<kit icon>", "argv": ["bun", "scripts/comment.ts", "{{on}}"] } }`. The runner runs the argv in the extra's folder, `bun` as the Bun that runs the workflow and `{{on}}` as what the step comments on, with the comment's text on stdin, for at most 60 s; the last line it prints is the step's result, usually the comment's link. `github` is taken. `workflow paths` lists them for the Workflows view.
 - An extra can add templates for New workflow in `workflows/templates/*.json`: whole workflows, listed after this repo's `templates/workflows/` as `<extra folder>/<name>` and marked "extra".

@@ -28,6 +28,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, and the same header opens the **Files** ([recipe](mods/files/RECIPE.md)), Changes, Graph and **Ports** ([recipe](mods/ports/RECIPE.md)) panels; Files also walks its tree with the arrows, changes files (new, rename, duplicate, trash, drag into a folder) and finds text inside them, on this computer or on the space's machine, and Ports lists who listens on a TCP port with the pane that runs it.
 - **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click; its Source edits and saves the file, and it reads a file on another machine too.
+- **Go to file** ([recipe](mods/go-to-file/RECIPE.md)) opens a file by some of its name with `cmd-o`, or at its line with a Cmd-click on its path in a terminal.
 - **Review** (`bun run review <file>`, [scripts](scripts/AGENTS.md#review-reviewts)) opens a plan in the Markdown viewer with a Done button and prints the `diff -u` of what you changed, for the agent that asked.
 - **Places** ([recipe](mods/places/RECIPE.md)) keeps one folder per space, which you change from its menu, and asks where a new space starts.
 - **Move tab** ([recipe](mods/move-tab/RECIPE.md)) sends a tab, and its Claude Code conversation, to another checkout of its repo.
@@ -47,6 +48,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 |---|---|
 | `ctrl-cmd-1` … `ctrl-cmd-9` | shows the rail's views, in its order |
 | `cmd-shift-p` | opens nuoh's command palette, which lists these keys too |
+| `cmd-o` | opens Go to file over the focused pane's repository |
 | `cmd-shift-o` | lists the Markdown files of the focused terminal and its repository |
 | `cmd-shift-m` | opens Move to… for the focused tab |
 | `cmd-shift-j` | goes to the next agent waiting on you, blocked ones first |
@@ -66,7 +68,7 @@ To use only the theme, copy `themes/vjr.json` to `~/.config/herdr-app/themes/` a
 { "editor": { "name": "Zed", "argv": ["zed"] }, "extras": ["~/code/my-herdr-extras"] }
 ```
 
-`editor` is what the Markdown viewer and the Files menu open a file with (its own app without it); `extras` are folders of your own recipes and mods, with the contract in [`recipes/AGENTS.md`](recipes/AGENTS.md#extras).
+`editor` is what the Markdown viewer, the Files menu and Go to file open a file with (without it, its own app, and the Files panel for Go to file); `extras` are folders of your own recipes and mods, with the contract in [`recipes/AGENTS.md`](recipes/AGENTS.md#extras).
 
 ## License
 

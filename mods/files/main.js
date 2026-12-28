@@ -3,16 +3,16 @@ import { Editor, EditorState, h_flex, InputState, ScrollHandle, v_flex } from "g
 import { checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, run, settings, shared, spaces, theme, watchFolder, window } from "herdr";
 import { fileIcon } from "../../kit/file-icons.js";
 import { BODY_RADIUS, CONTROL, ICON_SIZE, RADIUS, TEXT, button, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, paneTile, segment, segmentGroup } from "../../kit/kit.js";
+import { ALL_FILES, locate, MATCHES, matches, parseAllFiles, placeKey } from "../../lib/find-files.js";
 import { openCanvas } from "../../lib/open-canvas.js";
+import { editorName, FILES_REQUEST, openInEditor, openWithApp } from "../../lib/open-file.js";
 import { openMarkdown } from "../../lib/open-markdown.js";
-import { folderOf, nameOf } from "../../lib/paths.js";
-import { editorName, movePath, openInEditor, openWithApp } from "./actions.js";
+import { folderOf, join, kindOfFile, nameOf } from "../../lib/paths.js";
+import { movePath } from "./actions.js";
 import {
-  ALL_FILES,
   CHANGE_KEY,
   GIT_STATE,
   LIST,
-  MATCHES,
   PER_FILE,
   REFRESH_MS,
   SEARCH,
@@ -23,19 +23,14 @@ import {
   finished,
   hitRows,
   isIgnored,
-  join,
-  kindOfFile,
   languageOf,
   letterOf,
   lineRange,
-  matches,
   movedPath,
   nextPoll,
-  parseAllFiles,
   parseGitState,
   parseListing,
   parseSearch,
-  placeKey,
   previewText,
   relativeTo,
   snippet,
@@ -53,19 +48,10 @@ const LINE_FOCUS_MS = 60;
 const GUTTER = 34;
 const RIGHT_CLICK_MS = 600;
 const IGNORED_OPACITY = 0.5;
+const REQUEST_MS = 10000;
 const PAGE_ROWS = 10;
 const DROP_ALPHA = "2E";
 const TREE_KEYS = new Set(["up", "down", "pageup", "pagedown", "home", "end", "enter", "right", "left"]);
-
-export function locate(now, list, active) {
-  if (now && now.pane === null && now.terminal) {
-    const cut = now.terminal.indexOf("/");
-    return { cwd: now.cwd ?? null, machine: cut > 0 ? now.terminal.slice(0, cut) : null, pane: null };
-  }
-  let pane = now?.pane ? list.find((candidate) => candidate.pane === now.pane) : null;
-  if (!pane?.cwd) pane = list.find((candidate) => candidate.tab === now?.tab && candidate.cwd) ?? pane;
-  return { cwd: pane?.cwd ?? now?.cwd ?? active?.folder ?? null, machine: active?.machine ?? null, pane: pane?.pane ?? null };
-}
 
 function statusColor(kind, t) {
   return { added: t.ansi2, modified: t.ansi3, deleted: t.ansi1, conflict: t.ansi5 }[kind] ?? null;
@@ -126,6 +112,8 @@ export default class Files extends View {
     this.target = null;
     this.reveal = null;
     this.changeAt = shared(CHANGE_KEY)?.at ?? null;
+    this.requestAt = null;
+    this.matched = { files: null, query: "", paths: [] };
     this.changedOnly = remembered();
     this.mode = rememberedMode();
     this.hits = null;
@@ -305,7 +293,10 @@ export default class Files extends View {
   }
 
   found() {
-    return this.all?.files ? matches(this.all.files, this.query) : [];
+    const files = this.all?.files ?? null;
+    if (!files) return [];
+    if (this.matched.files !== files || this.matched.query !== this.query) this.matched = { files, query: this.query, paths: matches(files, this.query) };
+    return this.matched.paths;
   }
 
   setMode(mode, cx) {
@@ -482,6 +473,18 @@ export default class Files extends View {
     this.applyChange(change, cx);
   }
 
+  takeRequest(cx) {
+    const request = shared(FILES_REQUEST);
+    if (!request || request.at === this.requestAt) return;
+    const fresh = Date.now() - request.at <= REQUEST_MS;
+    const here = request.cwd === this.cwd && request.on === this.cwdOn;
+    if (fresh && (!here || !this.root || this.place !== placeKey(request.on, this.tops.get(placeKey(request.on, request.cwd))))) return;
+    this.requestAt = request.at;
+    if (!fresh) return;
+    this.selected = request.path;
+    this.show(request.path, cx, request.line);
+  }
+
   applyChange({ root, from, to }, cx) {
     if (!this.root || this.on || root !== this.root) return;
     const was = relativeTo(root, from);
@@ -650,6 +653,7 @@ export default class Files extends View {
     if (this.menu) return this.menu.render(cx);
     this.follow(cx);
     this.takeChange(cx);
+    this.takeRequest(cx);
     this.catchUp(cx);
     const t = theme();
     this.light = settings().dark === false;

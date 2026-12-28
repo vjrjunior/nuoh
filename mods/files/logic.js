@@ -1,10 +1,9 @@
-import { CANVAS_FILE, folderOf, MARKDOWN_FILE, nameOf } from "../../lib/paths.js";
+import { anyCase, FIND_FILES, inSystemFile, MATCHES, SYSTEM_ANY_CASE, SYSTEM_NAMES, SYSTEM_PREFIX } from "../../lib/find-files.js";
+import { byName, folderOf, nameOf } from "../../lib/paths.js";
 
 export const PER_FOLDER = 500;
 export const TOTAL = 5000;
-export const MATCHES = 200;
 export const PER_FILE = 20;
-const FOUND = 20000;
 const SEARCH_BYTES = 1048576;
 const BEFORE_MATCH = 24;
 const AFTER_MATCH = 200;
@@ -14,28 +13,11 @@ const IGNORED_MARK = ":ignored:";
 export const DONE_MARK = ":done:";
 export const REFRESH_MS = 10000;
 const POLL_MAX = 60000;
-const IMAGE = /\.(png|jpe?g|gif|webp|svg|bmp|ico|heic|tiff?)$/i;
-const DOCUMENT = /\.(pdf|docx?|xlsx?|pptx?|key|numbers|pages|zip|tar|gz|tgz|dmg|mp3|mp4|mov|wav)$/i;
 const LANGUAGES = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", cjs: "js", jsonc: "json", toml: "yaml", yml: "yaml", svelte: "html", vue: "html", htm: "html", sh: "bash", zsh: "bash" };
 const SEVERITY = { added: 1, deleted: 2, modified: 3, conflict: 4 };
 const LETTER = { added: "A", deleted: "D", modified: "M", conflict: "C" };
 
-const SYSTEM_NAMES = [".DS_Store", ".Spotlight-V100", ".Trashes", ".fseventsd", ".TemporaryItems", ".DocumentRevisions-V100", ".apdisk", ".localized", "Icon\r"];
-const SYSTEM_PREFIX = "._";
-const SYSTEM_ANY_CASE = ["thumbs.db", "desktop.ini"];
-
-const anyCase = (name) => name.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
 const SKIP_CASE = [".git", ...SYSTEM_NAMES.map((name) => `"${name}"`), `${SYSTEM_PREFIX}*`, ...SYSTEM_ANY_CASE.map(anyCase)].join("|");
-const SKIP_FIND = [".git", "node_modules", ...SYSTEM_NAMES.map((name) => `"${name}"`), `"${SYSTEM_PREFIX}*"`]
-  .map((name) => `-name ${name}`)
-  .concat(SYSTEM_ANY_CASE.map((name) => `-iname "${name}"`))
-  .join(" -o ");
-
-export function isSystemFile(name) {
-  return SYSTEM_NAMES.includes(name) || name.startsWith(SYSTEM_PREFIX) || SYSTEM_ANY_CASE.includes(name.toLowerCase());
-}
-
-const inSystemFile = (path) => path.split("/").some(isSystemFile);
 
 export const LIST =
   'cd "$1" 2>/dev/null || exit 1; for f in .[!.]* ..?* *; do ' +
@@ -49,15 +31,6 @@ export const GIT_STATE =
   `printf "${IGNORED_MARK}\\0"; ` +
   "git --no-optional-locks ls-files --others --ignored --exclude-standard --directory -z 2>/dev/null; " +
   `printf "${DONE_MARK}\\0"`;
-
-const FIND_FILES =
-  `find . -maxdepth 6 \\( ${SKIP_FIND} \\) -prune -o -type f -print0 2>/dev/null | ` +
-  `LC_ALL=C tr "\\n\\0" "\\0\\n" | head -n ${FOUND} | LC_ALL=C tr "\\n\\0" "\\0\\n"`;
-
-export const ALL_FILES =
-  'top=$(git rev-parse --show-toplevel 2>/dev/null); if [ -n "$top" ]; then cd "$top" || exit 1; printf "%s\\0" "$top"; ' +
-  "git --no-optional-locks ls-files --cached --others --exclude-standard -z; " +
-  `else printf "%s\\0" "$(pwd)"; ${FIND_FILES}; fi`;
 
 const CUT = `head -n ${MATCHES} | head -c ${SEARCH_BYTES}`;
 
@@ -134,12 +107,6 @@ export function canDrop(from, folder) {
   return folderOf(from) !== folder;
 }
 
-export function join(root, relative) {
-  return relative ? `${root.replace(/\/+$/, "")}/${relative}` : root;
-}
-
-const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
-
 export function parseListing(stdout) {
   const fields = String(stdout ?? "").split("\0");
   for (let index = 0; index < fields.length; index += 2) {
@@ -154,8 +121,6 @@ export function nextPoll(done, took) {
   const wait = took * 5;
   return wait <= REFRESH_MS ? 0 : done + Math.min(POLL_MAX, wait);
 }
-
-export const placeKey = (machine, path) => JSON.stringify([machine ?? null, path]);
 
 export function parseEntries(stdout) {
   const fields = String(stdout ?? "").split("\0");
@@ -225,14 +190,6 @@ export function isIgnored(relative, git) {
   return false;
 }
 
-export function kindOfFile(name) {
-  if (MARKDOWN_FILE.test(name)) return "markdown";
-  if (CANVAS_FILE.test(name)) return "canvas";
-  if (IMAGE.test(name)) return "image";
-  if (DOCUMENT.test(name)) return "document";
-  return "text";
-}
-
 export function languageOf(name) {
   const dot = name.lastIndexOf(".");
   if (dot <= 0) return "text";
@@ -282,27 +239,6 @@ export function changedRows(git) {
   }
   for (const list of children.values()) list.sort((a, b) => Number(b.dir) - Number(a.dir) || byName(a.name, b.name));
   return treeRows(children, new Set(git.folders.keys())).rows;
-}
-
-export function parseAllFiles(stdout) {
-  const [root, ...rest] = String(stdout ?? "").split("\0");
-  return { root: root || null, files: rest.map((path) => path.replace(/^\.\//, "")).filter((path) => path && !inSystemFile(path)) };
-}
-
-export function matches(files, query, limit = MATCHES) {
-  const words = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
-  const ranked = [];
-  for (const path of files) {
-    const lower = path.toLowerCase();
-    if (!words.every((word) => lower.includes(word))) continue;
-    const name = nameOf(lower);
-    const first = words[0];
-    const rank = name.startsWith(first) ? 0 : name.includes(first) ? 1 : 2;
-    ranked.push({ path, rank });
-  }
-  ranked.sort((a, b) => a.rank - b.rank || a.path.length - b.path.length || byName(a.path, b.path));
-  return ranked.slice(0, limit).map(({ path }) => path);
 }
 
 export function parseSearch(stdout) {
