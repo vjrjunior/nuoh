@@ -738,7 +738,7 @@ describe("spaces-tree", () => {
   test("makes Pin to top and Unpin write the pins the tree worked out", () => {
     const generated = generate();
     const menu = generated.mods["nuoh-menu"]?.["main.js"] ?? "";
-    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, setShared } from "herdr";');
+    expect(menu).toContain('import { run, props, closeOverlay, openOverlay, theme, keys, window, terminals, spaces, panes, exec, setShared, notify } from "herdr";');
     expect(menu).toContain('    closeOverlay(props()?.overlay);\n    if (it[1] === "spaces-pin" || it[1] === "spaces-unpin") return setShared("spaces.pinned", it[2].pins);\n');
   });
 
@@ -1018,6 +1018,37 @@ describe("go-to-file", () => {
       expect(opener(zed, mod)).toContain('const EDITOR = {"name":"Zed","argv":["zed"]};');
       expect(opener(generate(), mod)).toContain("const EDITOR = null;");
     }
+  });
+});
+
+describe("equalize", () => {
+  const menu = () => generate().mods["nuoh-menu"]?.["main.js"] ?? "";
+
+  test("adds Equalize panes under Zoom, only in a tab with two panes or more", () => {
+    expect(menu()).toContain(
+      '              ["Zoom", "pane.zoom", { pane: tg.pane }],\n' +
+        '              ...(panes().filter((other) => other.tab === panes().find((own) => own.pane === tg.pane)?.tab).length > 1 ? [["Equalize panes", "equalize-panes", { pane: tg.pane }]] : []),',
+    );
+  });
+
+  test("it runs before the menu closes, since a closed menu's calls are dropped", () => {
+    const text = menu();
+    expect(text.indexOf('if (it[1] === "equalize-panes")')).toBeGreaterThan(-1);
+    expect(text.indexOf('if (it[1] === "equalize-panes")')).toBeLessThan(text.indexOf("    closeOverlay(props()?.overlay);\n"));
+    expect(text).toContain("async function equalizePanes(");
+    expect(text).toContain('const EQUALIZE_KIT = { name: "nuoh-kit" };');
+    expect(text).toMatch(/^import \{ .*\bnotify\b.* \} from "herdr";$/m);
+  });
+
+  test("the terminal's menu has room for its 13 rows, an agent waiting included", () => {
+    expect(meta(generate(), "menu").overlay).toEqual({ width: 240, height: 440 });
+  });
+
+  test("a menu that changed its Zoom fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    editFile(join(home, "mods/menu/main.js"), '["Zoom", "pane.zoom"', '["Zoom in", "pane.zoom"');
+    expect(() => generateIn(home)).toThrow(/recipe equalize: menu: expected 1 of/);
   });
 });
 
