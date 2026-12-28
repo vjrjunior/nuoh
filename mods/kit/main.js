@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead, noteCard } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead, noteCard, checkStrip, failedCheckRow } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -251,6 +251,19 @@ export default class Kit extends View {
           .child(noteCard({ place: "Line 40", state: "outdated", lines: ["This line is gone."] }, t)),
       )
       .child(v_flex().w(640).child(diffLine([{ ...out, numbers: [26] }, { ...come, numbers: [26] }], diffLook, t)).child(diffLine([{ empty: true }, { mark: "+", numbers: [27], lines: plain("  return limit;") }], diffLook, t)));
+    const pullChecks = v_flex()
+      .w(380)
+      .rounded(10)
+      .border_1()
+      .border_color(t.border)
+      .child(checkStrip("kit-strip-passed", { number: 12, state: "passed", label: "Checks passed", onOpenPage: noop }, t))
+      .child(checkStrip("kit-strip-running", { number: 12, state: "running", label: "3 of 8 checks running", onOpenPage: noop }, t))
+      .child(checkStrip("kit-strip-none", { number: 12, state: "none", label: "No checks", onOpenPage: noop }, t))
+      .child(checkStrip("kit-strip-problem", { state: "problem", label: "Sign in with gh auth login to see the checks" }, t))
+      .child(checkStrip("kit-strip-failing", { number: 12, state: "failing", label: "2 checks failing", open: true, onToggle: noop, onOpenPage: noop }, t))
+      .child(failedCheckRow("kit-failed-open", { name: "test", step: "Run bun test", open: true, lines: ["(fail) the list pages by 20", "Error: Process completed with exit code 1."], font: "JetBrains Mono", onToggle: noop, onOpenPage: noop }, t))
+      .child(failedCheckRow("kit-failed-loading", { name: "lint", open: true, loading: true, note: "Reading the log…", onToggle: noop, onOpenPage: noop }, t))
+      .child(failedCheckRow("kit-failed-link", { name: "deploy", onOpenPage: noop }, t));
     const codeBlocks = row()
       .items_start()
       .child(div().w(320).child(codeBlock("kit-code", { label: "sh", lines: 2, body: code("bun test\nbun run apply-layout"), onCopy: noop }, t)))
@@ -574,6 +587,7 @@ export default class Kit extends View {
       .child(section("segments", "Segments", t).child(segments))
       .child(section("code-blocks", "Code blocks", t).child(codeBlocks))
       .child(section("diff", "Diff", t).child(diffLines))
+      .child(section("pull-checks", "Pull request checks", t).child(pullChecks))
       .child(section("notice-bars", "Notice bars", t).child(noticeBars))
       .child(section("tags", "Tags", t).child(tags))
       .child(section("links", "Links", t).child(links))

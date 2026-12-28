@@ -209,6 +209,7 @@ describe("nuoh", () => {
       "nuoh-agent-list",
       "nuoh-canvas",
       "nuoh-changes",
+      "nuoh-checks",
       "nuoh-comeback",
       "nuoh-copy-mode",
       "nuoh-files",
@@ -308,7 +309,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "checks-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -895,6 +896,12 @@ describe("places", () => {
     expect(() => generate({ "mods/new-menu/main.js": namedAgents })).toThrow(/recipe places: new-menu/);
     const palette = read("frame/palette/main.js").replace("    const NAMED = [];\n", "");
     expect(() => generate({ "frame/palette/main.js": palette })).toThrow(/recipe places: palette/);
+  });
+});
+
+describe("checks", () => {
+  test("its worker floats unseen", () => {
+    expect(JSON.parse(generate().layoutText).floating).toContainEqual({ id: "checks-worker", content: { mod: "nuoh-checks" }, edge: "left", align: "end" });
   });
 });
 

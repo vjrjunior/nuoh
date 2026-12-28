@@ -7,14 +7,15 @@ import { locate, placeKey } from "../../lib/find-files.js";
 import { openFile } from "../../lib/open-file.js";
 import { folderOf, join, nameOf } from "../../lib/paths.js";
 import { branchName, chooseBase } from "../../lib/repo-base.js";
+import { agentsAt, pickAgent, sendTo } from "../../lib/send-to-agent.js";
 import { AGENT_MENU, AgentMenu } from "./agent-menu.js";
+import { PullChecks } from "./pull-checks.js";
 import { countsOf, GAP_STEP, gapBefore, hunkPatch, parsePatch } from "./diff.js";
 import { DiffView } from "./diff-view.js";
 import { MOST_FILES, repository, signatureOf } from "./git.js";
 import { AGENT_KEY, commitLabel, fileKey, groupsOf, isMarked, isViewed, nextWait, reviewIn, sameFile, stepFile, STORE_KEY, storeKey, toggleViewed, totals, withReview } from "./logic.js";
 import { findNote, findOld, linesLabel, messageOf, numbered } from "./notes.js";
 import { CHANGES, openReview, REVIEW, reviewFocused, reviewTab } from "./open.js";
-import { agentsAt, pickAgent, sendNotes } from "./send.js";
 import { Waits } from "./waits.js";
 
 const TICK_MS = 1000;
@@ -84,6 +85,7 @@ export default class Changes extends View {
     this.area.on("focus", (_event, cx) => this.setTyping("note", true, cx));
     this.area.on("blur", (_event, cx) => this.setTyping("note", false, cx));
     this.drafts = new Map();
+    this.checks = new PullChecks(this);
     this.sending = false;
     this.message = InputState.new({ placeholder: "Commit message" });
     this.message.on("change", (_event, cx) => cx.notify());
@@ -285,7 +287,7 @@ export default class Changes extends View {
   }
 
   async learnTops(repo) {
-    if (!this.review().notes.length) return;
+    if (!this.review().notes.length && !this.checks.failing()) return;
     const near = (agent) => panes().find((pane) => pane.pane === agent.pane)?.cwd;
     const folders = new Set(agents().map(near).filter((cwd) => cwd && (cwd === this.root || cwd.startsWith(`${this.root}/`)) && !this.topOf(cwd)));
     for (const cwd of folders) {
@@ -443,7 +445,7 @@ export default class Changes extends View {
         const found = await this.locateNotes(repo, notes);
         const text = notes.length ? messageOf(notes.map((note) => ({ ...note, line: found.get(note.id) ?? null })), { branch: this.branch }) : "";
         if (done) await this.waits.answer(this.root, text);
-        else await sendNotes(agent, text);
+        else await sendTo(agent, text, "notes");
         this.saveNotes(key, (kept) => kept.map((note) => (notes.some((one) => one.id === note.id && one.text === note.text) ? { ...note, sent: true } : note)));
         if (this.repo === repo) this.placeNotes();
       } catch (error) {
@@ -967,6 +969,7 @@ export default class Changes extends View {
     }
     const t = theme();
     const send = this.sendBar(t);
+    const checks = this.checks.render(t);
     return v_flex()
       .id("changes")
       .size_full()
@@ -986,6 +989,7 @@ export default class Changes extends View {
       })
       .when(!this.wide, (el) => el.child(this.header(t)))
       .child(this.filterBar(t))
+      .when(checks != null, (el) => el.child(checks))
       .child(
         paneBody(t)
           .overflow_hidden()

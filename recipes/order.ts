@@ -2,6 +2,7 @@ import { agentActions } from "./agent-actions";
 import { canvasView } from "./canvas";
 import { nuohCards } from "./cards";
 import { changes } from "./changes";
+import { checks } from "./checks";
 import { nuohOptions } from "./options";
 import { comeback } from "./comeback";
 import { copyMode } from "./copy-mode";
@@ -22,7 +23,7 @@ import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 import { worktreeLinks } from "./worktree-links";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, ports, changes, places, spacesTree, comeback, markdown, moveTab, files, goToFile, copyMode, equalize, agentActions, worktreeLinks];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, ports, changes, checks, places, spacesTree, comeback, markdown, moveTab, files, goToFile, copyMode, equalize, agentActions, worktreeLinks];
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {

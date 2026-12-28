@@ -3,6 +3,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, agents, layoutOptions, run, shared } from "herdr";
 import { LETTER, paint, spaceColor } from "../../lib/space-colors.js";
 import { branchLabel, foldedTail, holdsActive, isFolded } from "./tree.js";
+import { CHECKS_KEY, failingMark } from "../../lib/checks.js";
+import { placeKey } from "../../lib/find-files.js";
 import { folderOf, folderOrder, folderTail } from "./folders.js";
 import { readState } from "./popups.js";
 import { markLook } from "./merged.js";
@@ -90,6 +92,8 @@ export const withRows = (Base) =>
     }
 
     rowMark(entry, row) {
+      const failing = row.path ? failingMark((shared(CHECKS_KEY) ?? {})[placeKey(null, row.path)]) : null;
+      if (failing && !(shared("spaces-tree.lines") ?? {})[row.path]?.text) return failing;
       return markLook(this.markOf(entry.key, row), this.repos[entry.key]?.base);
     }
 

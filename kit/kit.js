@@ -2822,6 +2822,91 @@ export function diffLine(cells, { size, row, gutter }, t) {
   return h_flex().w_full().h(tall * row).flex_none().gap(cells.length > 1 ? 1 : 0).text_size(size).line_height(`${row}px`).text_color(t.foreground).children(cells.map(cell));
 }
 
+const CHECKS_LOOK = {
+  passed: { icon: "circle-check", tone: "done" },
+  running: { icon: "loader-circle", tone: "working", spin: true },
+  failing: { icon: "circle-x", tone: "blocked" },
+  none: { icon: "circle", tone: "dim" },
+  problem: { icon: "circle-alert", tone: "dim" },
+};
+
+export function checkStrip(id, { number = null, state = "none", label, open = null, onToggle, onOpenPage }, t) {
+  const look = CHECKS_LOOK[state] ?? CHECKS_LOOK.none;
+  const glyph = icon(look.icon, { size: ICON_SIZE.md, color: t[look.tone] });
+  return h_flex()
+    .id(id)
+    .w_full()
+    .h(32)
+    .flex_none()
+    .pl(12)
+    .pr(8)
+    .gap(8)
+    .items_center()
+    .text_size(TEXT.base)
+    .when(open != null, (el) => el.cursor_pointer().hover((s) => s.bg(t.foreground + "08")).on_click((_e, cx) => onToggle?.(cx)))
+    .child(look.spin ? glyph.spin(900) : glyph)
+    .child(div().flex_1().min_w(0).truncate().text_color(state === "failing" ? t.foreground : t.muted).child(label))
+    .when(number != null, (el) =>
+      el.child(
+        div()
+          .id(`${id}-number`)
+          .flex_none()
+          .text_color(t.muted)
+          .hover((s) => s.text_color(t.foreground))
+          .tooltip("Open the pull request on GitHub")
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            onOpenPage?.(cx);
+          })
+          .child(`#${number}`),
+      ),
+    )
+    .when(open != null, (el) => el.child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim })));
+}
+
+export function failedCheckRow(id, { name, step = null, open = null, loading = false, note = null, lines = [], font, onToggle, onOpenPage }, t) {
+  const glyph = open == null ? null : icon(loading ? "loader-circle" : open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim });
+  return v_flex()
+    .id(id)
+    .w_full()
+    .flex_none()
+    .child(
+      h_flex()
+        .id(`${id}-head`)
+        .w_full()
+        .h(28)
+        .flex_none()
+        .pl(14)
+        .pr(6)
+        .gap(6)
+        .items_center()
+        .text_size(TEXT.base)
+        .when(open != null, (el) => el.cursor_pointer().hover((s) => s.bg(t.foreground + "08")).on_click((_e, cx) => onToggle?.(cx)))
+        .child(div().w(ICON_SIZE.sm).flex_none().when(glyph != null, (el) => el.child(loading ? glyph.spin(900) : glyph)))
+        .child(div().min_w(0).truncate().text_color(t.foreground).child(name))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(step ?? ""))
+        .when(onOpenPage != null, (el) => el.child(iconButton(`${id}-page`, { icon: "arrow-up-right", size: "sm", tooltip: "Open it in the browser", stop: true, onClick: onOpenPage }, t))),
+    )
+    .when(open === true && note != null, (el) => el.child(div().flex_none().pl(34).pr(12).pb(6).text_size(TEXT.md).text_color(t.dim).child(note)))
+    .when(open === true && lines.length > 0, (el) =>
+      el.child(
+        v_flex()
+          .flex_none()
+          .ml(34)
+          .mr(12)
+          .mb(8)
+          .px(8)
+          .py(6)
+          .rounded(8)
+          .bg(t.raised)
+          .when(font != null, (box) => box.font_family(font))
+          .text_size(TEXT.sm)
+          .text_color(t.muted)
+          .children(lines.map((line) => div().w_full().line_height("16px").when(line.startsWith("Error: "), (row) => row.text_color(t.blocked)).child(line || " "))),
+      ),
+    );
+}
+
 export const HUNK_ACTION = 120;
 
 export function hunkHead({ range, note = "", action = null, current = false }, { head }, t) {

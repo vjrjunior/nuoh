@@ -3,7 +3,7 @@ import { herdr } from "./app-mocks";
 import { parsePatch } from "../mods/changes/diff.js";
 import { findNote, findOld, linesLabel, messageOf, numbered, spanOf, wrapText } from "../mods/changes/notes.js";
 
-const { agentsAt, pickAgent, sendNotes } = await import("../mods/changes/send.js");
+const { agentsAt, pickAgent, sendTo } = await import("../lib/send-to-agent.js");
 
 const lines = (...texts: string[]) => numbered(texts);
 const note = (code: string[], from: number, more = {}) => ({ id: "n", path: "a.ts", side: "new", from, code, before: null, after: null, text: "Why?", ...more }) as any;
@@ -87,11 +87,11 @@ describe("the agent", () => {
   });
 
   test("a blocked agent gets nothing, and a refusal is told in its last words", async () => {
-    await expect(sendNotes({ address: "t1", status: "blocked" }, "x")).rejects.toThrow(/waiting for your answer/);
+    await expect(sendTo({ address: "t1", status: "blocked" }, "x", "notes")).rejects.toThrow(/waiting for your answer, and the notes would/);
     expect(sent).toEqual([]);
-    await sendNotes({ address: "t1", status: "done" }, "- x");
+    await sendTo({ address: "t1", status: "done" }, "- x", "notes");
     expect(sent[0]?.slice(0, 2)).toEqual(["hc", ["send", "--", "t1", "- x"]]);
     answer = { code: 1, stdout: "", stderr: "a\nprogram is blocked\n" };
-    await expect(sendNotes({ address: "t1", status: "idle" }, "x")).rejects.toThrow("program is blocked");
+    await expect(sendTo({ address: "t1", status: "idle" }, "x", "notes")).rejects.toThrow("program is blocked");
   });
 });
