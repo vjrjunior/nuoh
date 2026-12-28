@@ -308,7 +308,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["places", "comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -452,26 +452,20 @@ describe("nuoh", () => {
     expect(graph).toContain('openOverlay({ mod: "nuoh-git-graph", kind: "popup"');
   });
 
-  test("Changes is nuoh's own copy of Herdr's, with the pane header and its counts leading the body", () => {
+  test("Changes is this repo's own mod, in Herdr's place for it, and opens files in the editor of the local config", () => {
     const generated = generate();
-    const body = findNode(JSON.parse(generated.layoutText), "changes");
-    expect(body?.content).toEqual({ mod: "nuoh-changes" });
-    const changes = generated.mods["nuoh-changes"]?.["main.js"] ?? "";
-    expect(changes).toContain('import { BODY_RADIUS, chip, heading, iconButton, paneHeader, panePlace } from "./kit.js";');
-    expect(changes).toContain('theme, settings, window, props, home, run } from "herdr";');
-    expect(changes).toContain(".rounded(BODY_RADIUS).bg(t.background)");
-    expect(changes).not.toContain("el.rounded(10)");
-    expect(changes).toContain('paneHeader("changes-head", { icon: "git-compare", title: "Changes"');
-    expect(changes).toContain('run("layout.hide", { id: "panel" })');
-    expect(changes).toContain('heading("Uncommitted", t)');
-    expect(changes).not.toContain("h(bare ? 32 : 42)");
-    expect(generated.mods["nuoh-changes"]?.["kit.js"]).toContain("export function paneHeader(");
+    expect(findNode(JSON.parse(generated.layoutText), "changes")?.content).toEqual({ mod: "nuoh-changes" });
+    const files = generated.mods["nuoh-changes"] ?? {};
+    expect(files["main.js"]).toContain('from "./kit.js"');
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["diff.js", "diff-view.js", "git.js", "logic.js", "syntax.js", "repo-base.js", "open-file.js"]));
   });
 
-  test("a Changes that changed fails the recipe", () => {
-    const home = tempDir();
-    makeHerdrHome(home, { "mods/changes/main.js": 'import { View } from "gpui-kit";\nimport { theme, settings, window, props } from "herdr";\nexport default class Changes extends View {}\n' });
-    expect(() => generateIn(home)).toThrow("recipe changes:");
+  test("cmd-shift-r and the palette ask the Changes worker for the review", () => {
+    const generated = generate();
+    expect(JSON.parse(generated.layoutText).floating).toContainEqual({ id: "changes-worker", content: { mod: "nuoh-changes", props: { role: "worker" } }, edge: "left", align: "end" });
+    expect(generated.keys["cmd-shift-r"]).toBe("nuoh-changes.review");
+    expect(JSON.parse(generated.mods["nuoh-changes"]?.["mod.json"] ?? "{}").palette[0].command).toBe("nuoh-changes.review");
+    expect(generated.mods["nuoh-changes"]?.["open.js"]).toContain('CHANGES = { name: "nuoh-changes" }');
   });
 
   test("the + sits right after the last tab, and the panel buttons sit in a group at the right", () => {
@@ -1145,7 +1139,7 @@ describe("agent-actions", () => {
 
   test("the popup takes the kit and the Claude helpers", () => {
     const files = Object.keys(generate().mods["nuoh-agent-actions"] ?? {}).sort();
-    expect(files).toEqual(["claude.js", "environ.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "review.js", "session.js"]);
+    expect(files).toEqual(["claude.js", "environ.js", "io.js", "kit.js", "logic.js", "main.js", "mod.json", "paths.js", "repo-base.js", "review.js", "session.js"]);
   });
 
   test("a menu that changed fails the recipe", () => {

@@ -9,6 +9,8 @@ export class Node {
   kids: Node[] = [];
   texts: string[] = [];
   calls: [string, unknown[]][] = [];
+  rowsIn?: (start?: number, end?: number) => Node[];
+  keyOf?: (index: number) => string;
   id(value: string) {
     this.key = value;
     return this;
@@ -323,7 +325,19 @@ mock.module("gpui-base", () => ({
   TextareaState: { new: (options?: { placeholder?: string; value?: string }) => new FakeInput(options) },
   Textarea: { new: () => make() },
   Scrollbar: { vertical: () => make(), horizontal: () => make(), both: () => make() },
-  v_virtual_list: make,
+  v_virtual_list: (id: string, count: number, sizes: number | number[], keyOf: (index: number) => string, draw: (range: { start: number; end: number }, cx: unknown) => Node[]) => {
+    if (Array.isArray(sizes) && sizes.length !== count) throw new Error("item_sizes must have one number per item");
+    const node = make().id(id);
+    node.rowsIn = (start = 0, end = count) => {
+      const rows = draw({ start, end }, {});
+      const bound = rows.flatMap(walk).find((row) => Object.keys(row.handlers).length > 0);
+      if (bound) throw new Error("a virtual list's rows can't hold handlers");
+      return rows;
+    };
+    node.keyOf = keyOf;
+    return node;
+  },
+  VirtualListScrollHandle: { new: () => ({ y: 0, shown: [] as [number, string | undefined][], offset() { return { x: 0, y: this.y }; }, scroll_to_item(index: number, strategy?: string) { this.shown.push([index, strategy]); } }) },
   ScrollHandle: { new: () => ({ shown: [] as number[], scroll_to_item(index: number) { this.shown.push(index); } }) },
   EditorState: { new: (options: Record<string, unknown>) => new FakeEditor(options) },
   Editor: { new: (state: FakeEditor) => make().child(state.value()) },

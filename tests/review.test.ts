@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { doneFile, markerFile, markerText, paneOf, parseMarker, reviewsFolder, waitingOn } from "../lib/review.js";
-import { clearStale, OUTSIDE, type ReviewIo, review, shownPath, USAGE, unifiedDiff, VIEWER } from "../scripts/review";
+import { doneFile, notesIn, tabOf, markerFile, markerText, paneOf, parseMarker, reviewsFolder, waitingOn } from "../lib/review.js";
+import { CHANGES, clearStale, NO_WINDOW, OUTSIDE, type ReviewIo, review, shownPath, USAGE, unifiedDiff, VIEWER } from "../scripts/review";
 import { makeHomes, removeTempDirs, repo, tempDir } from "./helpers";
 
 afterEach(removeTempDirs);
@@ -56,6 +56,7 @@ function fakeIo(world: World = {}) {
       diffs.push([before, path, label]);
       return "--- a/docs/plan.md\n+++ b/docs/plan.md\n";
     },
+    top: (folder) => (folder.startsWith(CWD) ? CWD : null),
     sleep: async () => {
       sleeps += 1;
       world.onSleep?.(sleeps, files);
@@ -224,6 +225,55 @@ describe("bun run review", () => {
     expect(diff.split("\n").slice(0, 2)).toEqual(["--- a/docs/plan.md", "+++ b/docs/plan.md"]);
     expect(diff).toContain("-One\n+Two");
     expect(readdirSync(folder)).toEqual(["plan.md"]);
+  });
+});
+
+describe("bun run review --changes", () => {
+  const CHANGES_FOLDER = `${APP}/data/${CHANGES}/reviews`;
+  const showing = (layout: string) => (args: string[]) => (args[0] === "status" ? { code: 0, stdout: JSON.stringify({ layout }), stderr: "" } : undefined);
+  const answered = (notes?: string) => (_tick: number, files: Map<string, string>) => void files.set(doneFile(CHANGES_FOLDER, "777"), JSON.stringify({ at: 2, ...(notes ? { notes } : {}) }));
+
+  test("it leaves a marker with the repository and the tab that asks, and prints the notes at Done", async () => {
+    const { io, out, files, calls } = fakeIo({ herdr: showing("nuoh"), files: {} });
+    const marked: string[] = [];
+    io.sleep = async () => {
+      marked.push(files.get(markerFile(CHANGES_FOLDER, "777")) ?? "");
+      answered("Review notes on feat/x: 1 note.")(1, files);
+    };
+    expect(await review(["--changes", "src"], io)).toBe(0);
+    expect(JSON.parse(marked[0] as string)).toEqual({ file: CWD, pid: 777, at: 1000, tab: "tb1" });
+    expect(parseMarker("777.json", marked[0] as string)?.tab).toBe("tb1");
+    expect(out).toEqual(["Review notes on feat/x: 1 note."]);
+    expect([...files.keys()]).toEqual([]);
+    expect(calls).toEqual([["status"], ["ls"]]);
+  });
+
+  test("Done without notes says so, and a marker taken away cancels", async () => {
+    const none = fakeIo({ herdr: showing("nuoh"), onSleep: answered() });
+    expect(await review(["--changes"], none.io)).toBe(0);
+    expect(none.out).toEqual(["Review done: no notes."]);
+    const gone = fakeIo({ herdr: showing("nuoh"), onSleep: (_tick, files) => void files.delete(markerFile(CHANGES_FOLDER, "777")) });
+    expect(await review(["--changes"], gone.io)).toBe(3);
+  });
+
+  test("another layout, no window, a folder outside a repository and a wrong call leave no marker", async () => {
+    for (const herdr of [showing("main"), () => ({ code: 1, stdout: "", stderr: "no window" })]) {
+      const { io, err, files } = fakeIo({ herdr, files: {} });
+      expect(await review(["--changes"], io)).toBe(2);
+      expect(err).toEqual([NO_WINDOW]);
+      expect([...files.keys()]).toEqual([]);
+    }
+    const outside = fakeIo();
+    expect(await review(["--changes", "/elsewhere"], outside.io)).toBe(1);
+    expect(outside.err).toEqual(["review: /elsewhere isn't in a git repository"]);
+    const wrong = fakeIo();
+    expect(await review(["--changes", "a", "b"], wrong.io)).toBe(1);
+    expect(wrong.err).toEqual([USAGE]);
+  });
+
+  test("the notes come from the done file, and anything else is none", () => {
+    expect([notesIn('{"notes":"x"}'), notesIn('{"at":1}'), notesIn("broken")]).toEqual(["x", "", ""]);
+    expect([tabOf(LISTING, "t9"), tabOf(LISTING, "t42")]).toEqual(["tb1", null]);
   });
 });
 

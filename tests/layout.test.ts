@@ -91,7 +91,7 @@ describe("apply", () => {
       "nuoh-worktree",
     ]);
     expect(readdirSync(join(home, "layouts")).filter((name) => name.startsWith("nuoh")).sort()).toEqual(["nuoh.json", "nuoh.svg"]);
-    expect(layout().floating.map((block: { content: { mod: string } }) => block.content.mod)).toEqual(["nuoh-places", "nuoh-comeback", "nuoh-move-tab", "nuoh-workflow-worker", "nuoh-sync"]);
+    expect(layout().floating.map((block: { content: { mod: string } }) => block.content.mod)).toEqual(["nuoh-changes", "nuoh-places", "nuoh-comeback", "nuoh-move-tab", "nuoh-workflow-worker", "nuoh-sync"]);
   });
 
   test("nuoh's keys take the rail's views in order", () => {
@@ -106,6 +106,7 @@ describe("apply", () => {
       "cmd-t": "nuoh-places.tab",
       "cmd-shift-o": "mod.open:nuoh-markdown",
       "cmd-shift-m": "mod.open:nuoh-move-tab",
+      "cmd-shift-r": "nuoh-changes.review",
       "ctrl-cmd-c": "mod.open:nuoh-copy-mode",
       "cmd-shift-j": "nuoh-rail.waiting",
       "ctrl-cmd-1": { command: "layout.select", args: { stack: "views", child: "workspace" } },

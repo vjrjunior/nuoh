@@ -1,0 +1,6 @@
+{
+  "place": "none",
+  "title": "Changes",
+  "focusable": true,
+  "palette": [{ "title": "Review changes", "command": "changes.review", "group": "Files", "words": "diff git stage split branch notes" }]
+}

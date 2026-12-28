@@ -2790,3 +2790,115 @@ export function runWorktree(id, { label, branch, font = null }, t) {
     .child(div().flex_none().text_size(TEXT.base).text_color(t.muted).child(label))
     .child(div().min_w(0).truncate().text_size(TEXT.base).when(font != null, (el) => el.font_family(font)).text_color(t.foreground).child(branch));
 }
+
+const DIFF_MARK = { "+": "ansi2", "-": "ansi1" };
+
+export const diffMetrics = (size) => ({ size, row: Math.ceil(size * 1.6), column: size * 0.62, head: Math.max(CONTROL.row, Math.ceil(size * 1.6) + 6) });
+
+export function diffLine(cells, { size, row, gutter }, t) {
+  const syntax = codeSyntax(t);
+  const piece = ({ text, tone, changed }, tint) => {
+    const el = div().flex_none();
+    if (tone) el.text_color(syntax[tone] ?? t.foreground);
+    if (changed) el.bg(t[tint] + "40");
+    return el.child(text);
+  };
+  const cell = ({ mark = " ", numbers, lines, empty = false, selected = false }) => {
+    const tint = DIFF_MARK[mark];
+    return h_flex()
+      .flex_1()
+      .min_w(0)
+      .h_full()
+      .items_start()
+      .overflow_hidden()
+      .when(empty, (el) => el.bg(t.foreground + "08"))
+      .when(!empty && selected, (el) => el.bg(t.accent + "2E"))
+      .when(!empty && !selected && tint != null, (el) => el.bg(t[tint] + "18"))
+      .children(empty ? [] : numbers.map((number) => div().w(gutter).flex_none().pr(6).text_right().whitespace_nowrap().text_color(selected ? t.accent : t.dim).child(number == null ? "" : String(number))))
+      .when(!empty, (el) => el.child(div().w(12).flex_none().text_color(tint ? t[tint] : t.dim).child(mark === "-" ? "−" : mark)))
+      .when(!empty, (el) => el.child(v_flex().flex_1().min_w(0).children(lines.map((pieces) => h_flex().h(row).flex_none().whitespace_nowrap().children(pieces.map((part) => piece(part, tint)))))));
+  };
+  const tall = Math.max(1, ...cells.map((one) => (one.empty ? 1 : one.lines.length)));
+  return h_flex().w_full().h(tall * row).flex_none().gap(cells.length > 1 ? 1 : 0).text_size(size).line_height(`${row}px`).text_color(t.foreground).children(cells.map(cell));
+}
+
+export const HUNK_ACTION = 120;
+
+export function hunkHead({ range, note = "", action = null, current = false }, { head }, t) {
+  return h_flex()
+    .w_full()
+    .h(head)
+    .flex_none()
+    .pl(10)
+    .pr(6)
+    .gap(8)
+    .items_center()
+    .bg(current ? t.accent + "1F" : t.foreground + "0A")
+    .text_size(TEXT.md)
+    .child(div().flex_none().text_color(current ? t.accent : t.muted).child(range))
+    .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(note))
+    .when(action != null, (el) =>
+      el.child(h_flex().w(HUNK_ACTION - 12).h(CONTROL.small).flex_none().items_center().justify_center().rounded(6).cursor_pointer().bg(t.foreground + "0D").border_1().border_color(t.foreground + "14").text_color(t.foreground).hover((s) => s.bg(t.foreground + "17")).child(action)),
+    );
+}
+
+export function hunkGap({ count }, { head }, t) {
+  return h_flex()
+    .w_full()
+    .h(head)
+    .flex_none()
+    .gap(6)
+    .items_center()
+    .justify_center()
+    .cursor_pointer()
+    .text_size(TEXT.md)
+    .text_color(t.dim)
+    .hover((s) => s.bg(t.foreground + ROW_HOVER).text_color(t.foreground))
+    .child(icon("chevrons-down-up", { size: ICON_SIZE.sm }))
+    .child(`${count} unchanged ${count === 1 ? "line" : "lines"}`);
+}
+
+const NOTE = { gap: 6, head: 28, line: 18, foot: 8, side: 10 };
+const NOTE_LABEL = { outdated: "Outdated", sent: "Sent" };
+
+export const NOTE_DELETE = 40;
+export const noteHeight = (lines) => NOTE.gap * 2 + NOTE.head + lines * NOTE.line + NOTE.foot;
+export const noteColumns = (width) => Math.max(12, Math.floor((width - NOTE.side * 4 - 2) / (TEXT.base * 0.62)));
+
+export function noteCard({ place, state = "open", lines }, t) {
+  const label = NOTE_LABEL[state];
+  return h_flex()
+    .w_full()
+    .h(noteHeight(lines.length))
+    .flex_none()
+    .px(NOTE.side)
+    .py(NOTE.gap)
+    .child(
+      v_flex()
+        .size_full()
+        .min_w(0)
+        .overflow_hidden()
+        .rounded(8)
+        .bg(t.raised)
+        .border_1()
+        .border_color(state === "outdated" ? t.working + "66" : t.accent + "55")
+        .cursor_pointer()
+        .when(state === "sent", (el) => el.opacity(0.5))
+        .hover((s) => s.border_color(t.accent))
+        .child(
+          h_flex()
+            .h(NOTE.head - 1)
+            .flex_none()
+            .pl(NOTE.side)
+            .pr(8)
+            .gap(6)
+            .items_center()
+            .text_size(TEXT.md)
+            .child(icon("message-square", { size: ICON_SIZE.sm, color: t.accent }))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(place))
+            .when(label != null, (el) => el.child(chip(label, { size: "xs", tone: state === "outdated" ? "working" : "neutral" }, t)))
+            .child(div().size(CONTROL.tiny).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).text_color(t.dim).hover((s) => s.bg(t.foreground + "14").text_color(t.blocked)).child(icon("trash-2", { size: ICON_SIZE.sm }))),
+        )
+        .child(v_flex().px(NOTE.side).text_size(TEXT.base).text_color(t.foreground).children(lines.map((line) => div().h(NOTE.line).flex_none().whitespace_nowrap().line_height(`${NOTE.line}px`).child(line)))),
+    );
+}
