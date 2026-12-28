@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead, noteCard, checkStrip, failedCheckRow } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead, noteCard, checkStrip, failedCheckRow, usageRow, limitRow } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -487,6 +487,15 @@ export default class Kit extends View {
           .child(railTile("kit-rail-tile", { icon: "terminal", tooltip: "Workspace", badge: t.blocked, onClick: noop }, t))
           .child(railTile("kit-rail-tile-selected", { icon: "layers", tooltip: "Selected", selected: true, onClick: noop }, t)),
       );
+    const usage = v_flex()
+      .w(276)
+      .gap(6)
+      .child(usageRow("kit-usage", { icon: "icons/claude.svg", value: "8%", percent: 8, left: "4d", tooltip: "Claude", onClick: noop }, t))
+      .child(usageRow("kit-usage-working", { icon: "icons/codex.svg", value: "78%", percent: 78, tone: "working", left: "2h", onClick: noop }, t))
+      .child(usageRow("kit-usage-old", { icon: "icons/codex.svg", value: "31%", percent: 31, left: "3h", old: true, onClick: noop }, t))
+      .child(usageRow("kit-usage-narrow", { icon: "icons/claude.svg", value: "92%", percent: 92, tone: "blocked", narrow: true, onClick: noop }, t))
+      .child(limitRow("kit-limit", { label: "Week", value: "8%", percent: 8, mark: 36, note: "renews in 4d 10h" }, t))
+      .child(limitRow("kit-limit-blocked", { label: "5 hours", value: "92%", percent: 92, tone: "blocked", mark: 60, note: "renews in 2h" }, t));
     const stats = row().child(statCard("kit-stat", { icon: "bot", label: "Agents", value: 4, legend: [{ text: "1 needs you", color: t.blocked }, { text: "2 working", color: t.working }], onClick: noop }, t).w(300).h(112));
     const logs = v_flex().w(440).gap(4).child(logLine("kit-log-1", { time: "14:12", who: "nuoh", what: "needs you", color: t.blocked, note: "waiting for permission" }, t)).child(logLine("kit-log-2", { time: "14:05", who: "app", what: "merged", color: t.done, note: "#412" }, t));
     const board = h_flex()
@@ -611,6 +620,7 @@ export default class Kit extends View {
       .child(section("checks", "Check rows", t).child(checks))
       .child(section("lanes", "Lane rows", t).child(lanes))
       .child(section("release", "Release card", t).child(release))
+      .child(section("usage", "Usage limits", t).child(usage))
       .child(section("empty", "Empty states", t).child(empties))
       .child(section("last-click", "Last click", t).child(clicks))
       .child(section("profile", "Profile", t).child(profiles))

@@ -87,12 +87,13 @@ describe("apply", () => {
       "nuoh-sync",
       "nuoh-tabs",
       "nuoh-topbar",
+      "nuoh-usage",
       "nuoh-workflow-worker",
       "nuoh-workflows",
       "nuoh-worktree",
     ]);
     expect(readdirSync(join(home, "layouts")).filter((name) => name.startsWith("nuoh")).sort()).toEqual(["nuoh.json", "nuoh.svg"]);
-    expect(layout().floating.map((block: { content: { mod: string } }) => block.content.mod)).toEqual(["nuoh-changes", "nuoh-checks", "nuoh-places", "nuoh-comeback", "nuoh-move-tab", "nuoh-workflow-worker", "nuoh-sync"]);
+    expect(layout().floating.map((block: { content: { mod: string } }) => block.content.mod)).toEqual(["nuoh-changes", "nuoh-checks", "nuoh-usage", "nuoh-places", "nuoh-comeback", "nuoh-move-tab", "nuoh-workflow-worker", "nuoh-sync"]);
   });
 
   test("nuoh's keys take the rail's views in order", () => {
@@ -237,7 +238,7 @@ describe("apply", () => {
 
     apply();
 
-    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(27);
+    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(28);
   });
 
   test("checks the mods side by side", () => {
@@ -245,7 +246,7 @@ describe("apply", () => {
     apply([], { FAKE_HERDR_CHECK_SLEEP: "0.1" });
 
     const lines = log();
-    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(27);
+    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(28);
     const firstDone = lines.findIndex((line) => line.startsWith("checked "));
     expect(lines.slice(0, firstDone).filter((line) => line.startsWith("check ")).length).toBeGreaterThan(1);
   });
@@ -256,7 +257,7 @@ describe("apply", () => {
     apply();
 
     expect(record().version).toBe("0.1.10");
-    expect(record().mods).toHaveLength(27);
+    expect(record().mods).toHaveLength(28);
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
     expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-markdown", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });

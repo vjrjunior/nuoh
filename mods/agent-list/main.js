@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, checking, closeOverlay, focused, hc, layout, layoutOptions, openOverlay, props, run, setAgentOrder, setShared, shared, spaces, terminals, theme, window } from "herdr";
-import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, answerButtons, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot } from "../../kit/kit.js";
+import { CONTROL, ICON_SIZE, TEXT, agentAvatar, agentRow, answerButtons, avatar, cardHeader, groupHead, icon, iconButton, menuItem, programIcon, sectionHead, statusChip, statusDot, usageRow } from "../../kit/kit.js";
 import { avatarLook } from "../../lib/space-colors.js";
 import { isNarrow } from "../../lib/layout-tree.js";
 import { agentTitle } from "../../lib/agent-title.js";
@@ -9,6 +9,7 @@ import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js
 import { shortAgo } from "../../lib/time.js";
 import { STOPS_KEY, stopLine } from "../../lib/claude-stop.js";
 import { mostUrgent } from "../../lib/urgency.js";
+import { percentText, placeOf, POPUP, popupSize, programsOf, rowTip as usageTip, USAGE_KEY } from "../../lib/usage.js";
 import {
   FOLDS,
   IDLE_OPEN,
@@ -351,6 +352,23 @@ export default class AgentList extends View {
     );
   }
 
+  usage(narrow, now, t) {
+    const programs = placeOf(layoutOptions()) === "agents" ? programsOf(shared(USAGE_KEY), now) : [];
+    if (programs.length === 0) return null;
+    const open = () => openOverlay({ mod: "usage", kind: "popup", ...popupSize(programs), props: { role: POPUP.role } });
+    return v_flex()
+      .id("ag-usage")
+      .flex_none()
+      .py(4)
+      .border_t_1()
+      .border_color(t.border)
+      .children(
+        programs.map(({ id, icon: picture, top, old, ...one }) =>
+          usageRow(`ag-usage-${id}`, { icon: picture, value: percentText(top?.percent), percent: top?.percent, tone: top?.tone, left: top?.left, old, narrow, tooltip: usageTip({ ...one, top }), onClick: open }, t),
+        ),
+      );
+  }
+
   sectionOpen(id) {
     return id === "idle" ? this.idleOpen : !this.closed.has(id);
   }
@@ -422,13 +440,15 @@ export default class AgentList extends View {
     const colors = shared("space.colors");
     const tabs = new Map(spaces().flatMap((space) => space.tabs ?? []).map((tab) => [tab.id, tab]));
     const crowded = crowdedTabs(list);
+    const usage = this.usage(narrow, now, t);
     if (narrow) {
       setAgentOrder(rows.map((agent) => agent.address));
       return v_flex()
         .id("agent-list")
         .size_full()
         .min_h(0)
-        .child(v_flex().id("ag-list").flex_1().min_h(0).py(6).gap(2).overflow_y_scrollbar().children(rows.map((agent) => this.narrowRow(agent, colors, agentTitle(agent, tabs.get(agent.tab), crowded.has(agent.tab)), t))));
+        .child(v_flex().id("ag-list").flex_1().min_h(0).py(6).gap(2).overflow_y_scrollbar().children(rows.map((agent) => this.narrowRow(agent, colors, agentTitle(agent, tabs.get(agent.tab), crowded.has(agent.tab)), t))))
+        .when(usage != null, (el) => el.child(usage));
     }
     const { drawn, order } = this.blocks(rows, { urgency, trees, sort, tabs, crowded, colors, now }, t);
     setAgentOrder(order);
@@ -439,6 +459,7 @@ export default class AgentList extends View {
       .text_size(TEXT.xl)
       .child(this.header(list.length, needsYou(rows, urgency), sort, t))
       .when(rows.length === 0, (el) => el.child(div().id("ag-empty").px(14).text_size(TEXT.base).text_color(t.dim).tooltip(EMPTY_TIP).child(EMPTY)))
-      .child(v_flex().id("ag-list").flex_1().min_h(0).px(6).pb(6).gap(2).overflow_y_scrollbar().children(drawn));
+      .child(v_flex().id("ag-list").flex_1().min_h(0).px(6).pb(6).gap(2).overflow_y_scrollbar().children(drawn))
+      .when(usage != null, (el) => el.child(usage));
   }
 }

@@ -173,6 +173,7 @@ const ADOPTERS = [
   "mods/changes/pull-checks.js",
   "mods/changes/diff-view.js",
   "mods/changes/agent-menu.js",
+  "mods/usage/main.js",
   "mods/move-tab/main.js",
   "mods/ports/main.js",
   "tools/test-panel/main.js",

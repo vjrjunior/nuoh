@@ -1,8 +1,9 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { agents, closeOverlay, focused, keys, layout, nextCommand, notify, openOverlay, panes, props, run, theme, updates, window } from "herdr";
+import { agents, closeOverlay, focused, keys, layout, layoutOptions, nextCommand, notify, openOverlay, panes, props, run, shared, theme, updates, window } from "herdr";
 import { MENU_ITEM, menuItem, railTile } from "../../kit/kit.js";
 import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js";
+import { placeOf, POPUP, popupSize, programsOf, railTip, USAGE_KEY, worstTone } from "../../lib/usage.js";
 import { RIGHT_CLICK_MS, VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsItems, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
@@ -117,6 +118,7 @@ export default class Rail extends View {
     this.stamp(list);
     const badge = badgeOf(list);
     const ready = updateReady(updates());
+    const usage = placeOf(layoutOptions()) === "rail" ? programsOf(shared(USAGE_KEY), Date.now()) : [];
     return v_flex()
       .id("rail")
       .size_full()
@@ -143,6 +145,15 @@ export default class Rail extends View {
         ),
       )
       .child(div().flex_1())
+      .when(usage.length > 0, (el) =>
+        el.child(
+          this.tile(
+            "usage",
+            { glyph: "gauge", label: railTip(usage), badge: worstTone(usage), onClick: () => openOverlay({ mod: "usage", kind: "popup", ...popupSize(usage), props: { role: POPUP.role } }) },
+            t,
+          ),
+        ),
+      )
       .child(
         this.tile(
           "settings",
