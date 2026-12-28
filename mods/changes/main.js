@@ -71,7 +71,7 @@ export default class Changes extends View {
     this.tops = new Map();
     this.mode = remembered(MODE_KEY, "uncommitted");
     this.busy = false;
-    this.typing = false;
+    this.typing = null;
     this.height = 0;
     this.watching = null;
     this.watches = 0;
@@ -81,15 +81,15 @@ export default class Changes extends View {
     this.area = TextareaState.new({ placeholder: "What should change here?", rows: 3 });
     this.area.on("change", (_event, cx) => cx.notify());
     this.area.on("submit", (event, cx) => event?.secondary && this.saveNote(cx));
-    this.area.on("focus", (_event, cx) => this.setTyping(true, cx));
-    this.area.on("blur", (_event, cx) => this.setTyping(false, cx));
+    this.area.on("focus", (_event, cx) => this.setTyping("note", true, cx));
+    this.area.on("blur", (_event, cx) => this.setTyping("note", false, cx));
     this.drafts = new Map();
     this.sending = false;
     this.message = InputState.new({ placeholder: "Commit message" });
     this.message.on("change", (_event, cx) => cx.notify());
     this.message.on("submit", (_event, cx) => this.commit(cx));
-    this.message.on("focus", (_event, cx) => this.setTyping(true, cx));
-    this.message.on("blur", (_event, cx) => this.setTyping(false, cx));
+    this.message.on("focus", (_event, cx) => this.setTyping("message", true, cx));
+    this.message.on("blur", (_event, cx) => this.setTyping("message", false, cx));
     this.reset(null, null);
     if (checking()) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
@@ -156,8 +156,9 @@ export default class Changes extends View {
     this.diff.clear();
   }
 
-  setTyping(typing, cx) {
-    this.typing = typing;
+  setTyping(field, on, cx) {
+    if (on) this.typing = field;
+    else if (this.typing === field) this.typing = null;
     cx.notify();
   }
 
@@ -370,7 +371,7 @@ export default class Changes extends View {
     this.composing = null;
     this.area.set_value("");
     this.diff.mark(null);
-    this.typing = false;
+    this.typing = null;
     this.handle.focus();
     cx.notify();
   }
@@ -842,7 +843,7 @@ export default class Changes extends View {
       .border_t_1()
       .border_color(t.foreground + "0F")
       .child(h_flex().px(4).items_center().text_size(TEXT.md).text_color(t.muted).child(div().flex_1().min_w(0).truncate().child(linesLabel(composing.line, composing.code.length, composing.side))))
-      .child(textareaField(this.area, t, { focused: this.typing, mono: now.font_family ?? "JetBrains Mono" }))
+      .child(textareaField(this.area, t, { focused: this.typing === "note", mono: now.font_family ?? "JetBrains Mono" }))
       .child(
         h_flex()
           .gap(6)
@@ -891,7 +892,7 @@ export default class Changes extends View {
       .items_center()
       .border_t_1()
       .border_color(t.foreground + "0F")
-      .child(div().flex_1().min_w(0).child(input(this.message, t, { focused: this.typing })))
+      .child(div().flex_1().min_w(0).child(input(this.message, t, { focused: this.typing === "message" })))
       .child(button("changes-commit-button", { label: commitLabel(this.files, this.busy), variant: "primary", size: "lg", disabled: !enabled, onClick: (cx) => enabled && this.commit(cx) }, t));
   }
 

@@ -2822,7 +2822,7 @@ export function diffLine(cells, { size, row, gutter }, t) {
   return h_flex().w_full().h(tall * row).flex_none().gap(cells.length > 1 ? 1 : 0).text_size(size).line_height(`${row}px`).text_color(t.foreground).children(cells.map(cell));
 }
 
-export const HUNK_ACTION = 104;
+export const HUNK_ACTION = 120;
 
 export function hunkHead({ range, note = "", action = null, current = false }, { head }, t) {
   return h_flex()

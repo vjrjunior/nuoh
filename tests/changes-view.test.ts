@@ -470,6 +470,17 @@ describe("notes", () => {
     expect(panel.view.area.value()).toBe("Half a thou");
   });
 
+  test("only the field being typed in is lit, whichever event comes first", async () => {
+    const { view, cx } = await open();
+    view.message.emit("focus", cx);
+    expect(view.typing).toBe("message");
+    view.area.emit("focus", cx);
+    view.message.emit("blur", cx);
+    expect(view.typing).toBe("note");
+    view.area.emit("blur", cx);
+    expect(view.typing).toBeNull();
+  });
+
   test("a card opens its note to edit, and its bin deletes it", async () => {
     const panel = await open();
     await noteOn(panel, "First", "five");
