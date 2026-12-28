@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { byKey, click, find, herdr, makeCx, type Node, own, texts } from "./app-mocks";
 import { removeTempDirs, tempDir } from "./helpers";
@@ -15,12 +16,18 @@ let shared: Record<string, any>;
 let ran: [string, unknown][];
 let notices: Record<string, string>[];
 let cwd: string | null;
+let commands: ((name: string) => void)[];
+let did: [string, any][];
+let listed: Record<string, unknown>[];
+let fails: string | null;
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
 const write = (path: string, text: string) => writeFileSync(join(dir, path), text);
 
-beforeEach(() => {
-  dir = realpathSync(tempDir());
+let start: string;
+
+beforeAll(() => {
+  start = dir = mkdtempSync(join(tmpdir(), "nuoh-changes-start-"));
   git("init", "-q", "-b", "main");
   git("config", "user.name", "t");
   git("config", "user.email", "t@t");
@@ -28,12 +35,23 @@ beforeEach(() => {
   write("b.ts", "one\n");
   git("add", "-A");
   git("commit", "-qm", "one");
+});
+
+afterAll(() => rmSync(start, { recursive: true, force: true }));
+
+beforeEach(() => {
+  dir = realpathSync(tempDir());
+  cpSync(start, dir, { recursive: true });
   write("a.ts", numbered({ 5: "five", 30: "thirty" }));
   write("b.ts", "two\n");
   shared = {};
   ran = [];
   notices = [];
   cwd = dir;
+  commands = [];
+  did = [];
+  fails = null;
+  listed = [{ pane: "p1", tab: "t1", terminal: "t7", cwd }];
   (globalThis as any).localStorage = { items: {} as Record<string, string>, getItem(key: string) { return this.items[key] ?? null; }, setItem(key: string, value: string) { this.items[key] = value; } };
   Object.assign(herdr, {
     theme: () => new Proxy({}, { get: (_target, prop) => (typeof prop === "string" ? `t.${prop}` : undefined) }),
@@ -43,9 +61,16 @@ beforeEach(() => {
     home: () => "/Users/me",
     window: () => ({ active: true }),
     focused: () => ({ tab: "t1", pane: "p1", cwd }),
-    panes: () => [{ pane: "p1", tab: "t1", terminal: "t7", cwd }],
-    spaces: () => [{ id: "s1", active: true, machine: null, folder: cwd }],
+    panes: () => listed.map((pane) => (pane.pane === "p1" ? { ...pane, cwd } : pane)),
+    spaces: () => [{ id: "s1", active: true, machine: null, folder: cwd, tabs: listed.map((pane) => ({ id: pane.tab })) }],
+    nextCommand: () => new Promise((resolve) => commands.push(resolve)),
     exec: async (command: string, args: string[], options: { cwd?: string } = {}) => {
+      if (command === "herdr-app") {
+        did.push([args[1], JSON.parse(args[2])]);
+        if (fails) return { code: 1, stdout: JSON.stringify({ error: fails }), stderr: "" };
+        listed.push({ pane: "p9", tab: "t9", mod: "changes", terminal: null });
+        return { code: 0, stdout: '{"space":"s1","tab":"t9","pane":"p9"}', stderr: "" };
+      }
       const result = spawnSync(command, args, { cwd: options.cwd ?? dir, encoding: "utf8" });
       return { code: result.status ?? 1, stdout: result.stdout, stderr: result.stderr };
     },
@@ -62,23 +87,24 @@ beforeEach(() => {
 
 afterEach(removeTempDirs);
 
-async function open() {
+async function open(given: Record<string, unknown> = {}, width = 1000) {
   const cx = makeCx();
   const view = new Changes() as Record<string, any>;
-  view.init({}, cx);
+  view.init(given, cx);
   const draw = () => view.render(cx) as Node;
+  const sized = (node: Node, size: { width: number; height: number }) => (own(node, "on_size_change")[0] as any)[0](size, cx);
   const settle = async () => {
     for (let quiet = 0, tries = 0; quiet < 3 && tries < 400; tries++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       quiet = view.loading || view.busy || view.again || (view.repo && !view.loaded) || (view.current && !view.shownDiff) ? 0 : quiet + 1;
     }
   };
-  draw();
+  sized(draw(), { width, height: 800 });
   await settle();
   draw();
   const area = () => {
     const node = byKey(draw(), "changes-diff-area");
-    (node.handlers.size ?? (own(node, "on_size_change")[0] as any)).at(-1)({ width: 500, height: 400 }, cx);
+    sized(node, { width: 500, height: 400 });
     return byKey(draw(), "changes-diff-area");
   };
   const rows = () => {
@@ -97,7 +123,11 @@ async function open() {
     click(byKey(draw(), key), cx);
     await settle();
   };
-  return { view, cx, draw, settle, rows, press, heads, tap: press_ };
+  const key = async (name: string, modifiers = {}) => {
+    (own(byKey(draw(), "changes"), "on_key_down")[0] as any)[0]({ key: name, modifiers }, cx);
+    await settle();
+  };
+  return { view, cx, draw, settle, rows, press, heads, tap: press_, key, sized };
 }
 
 const names = (view: any) => view.files.map((file: any) => `${file.group}:${file.path}`);
@@ -264,6 +294,101 @@ describe("the Changes panel", () => {
     view.init(null, cx);
     expect(find(view.render(cx), (node) => node.key === "changes")).not.toBeNull();
     expect([cx.spawned, cx.ticks.length]).toEqual([0, 0]);
+  });
+});
+
+describe("the Review tab", () => {
+  const review = () => ({ role: "review", root: dir, on: null });
+
+  test("the panel's button opens it once for a repository, then goes to it", async () => {
+    const { tap } = await open();
+    await tap("changes-review");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(did).toEqual([["tab.new", { name: "Review", mod: "changes", props: { role: "review", root: dir, on: null }, space: "s1" }]]);
+    expect(ran).toEqual([["pane.rename", { pane: "p9", name: "Review" }]]);
+    expect(Object.values(shared["changes.tabs"])).toEqual([{ tab: "t9", from: "t1" }]);
+    await tap("changes-review");
+    expect(did).toHaveLength(1);
+    expect(ran.at(-1)).toEqual(["tab.select", { id: "t9" }]);
+    listed.pop();
+    await tap("changes-review");
+    expect(did).toHaveLength(2);
+  });
+
+  test("the worker draws nothing and opens the focused repository's on its command", async () => {
+    const cx = makeCx();
+    const worker = new Changes() as Record<string, any>;
+    worker.init({ role: "worker" }, cx);
+    expect(texts(worker.render(cx))).toEqual([]);
+    const ask = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      commands.shift()?.("review");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    };
+    await ask();
+    expect(did.map(([name]) => name)).toEqual(["tab.new"]);
+    fails = "no window";
+    listed = [listed[0]];
+    await ask();
+    expect(notices.at(-1)).toMatchObject({ title: "Couldn't open the review", body: "no window" });
+    cwd = tempDir();
+    await ask();
+    expect(notices.at(-1)?.title).toBe("Nothing to review here");
+    await worker.close();
+  });
+
+  test("stays on its repository, with the files at the left and the lines side by side", async () => {
+    cwd = "/elsewhere";
+    const { view, draw, tap } = await open(review());
+    expect(view.root).toBe(dir);
+    expect(view.diff.split).toBe(true);
+    expect(view.diff.rows.find((row: any) => row.kind === "pair" && row.left?.mark === "-")).toMatchObject({ left: { text: "line 5" }, right: { text: "five" } });
+    expect(find(draw(), (node) => node.key === "changes-head")).toBeNull();
+    await tap("changes-list-toggle");
+    expect(find(draw(), (node) => node.key === "changes-list")).toBeNull();
+  });
+
+  test("shows one column when it is narrow, without forgetting the choice", async () => {
+    const { view, cx, draw, sized, tap } = await open(review(), 700);
+    expect(view.diff.split).toBe(false);
+    sized(draw(), { width: 1000, height: 800 });
+    expect(view.diff.split).toBe(true);
+    await tap("changes-unified");
+    expect(view.diff.split).toBe(false);
+    expect((await open(review())).view.diff.split).toBe(false);
+    expect(cx.notified).toBeGreaterThan(0);
+  });
+
+  test("the keys change file and hunk, mark, stage and switch the look", async () => {
+    const { view, key } = await open(review());
+    await key("n");
+    expect([view.diff.hunk, view.diff.scroll.shown.at(-1)]).toEqual([1, [view.diff.rows.findIndex((row: any) => row.kind === "hunk" && row.hunk === 1), "top"]]);
+    await key("p");
+    expect(view.diff.hunk).toBe(0);
+    await key("n");
+    await key("s");
+    expect(git("diff", "--cached")).toContain("+thirty");
+    expect(git("diff", "--cached")).not.toContain("+five");
+    await key("j");
+    expect(view.current).toBe("work:b.ts");
+    await key("k", { platform: true });
+    expect(view.current).toBe("work:b.ts");
+    await key("k");
+    expect(view.current).toBe("work:a.ts");
+    await key("v");
+    expect(view.current).toBe("work:b.ts");
+    await key("u");
+    expect(view.diff.split).toBe(false);
+  });
+
+  test("while typing the letters go to the message, and Escape gives the keys back", async () => {
+    const { view, cx, key } = await open(review());
+    view.message.emit("focus", cx);
+    await key("j");
+    expect(view.current).toBe("work:a.ts");
+    const before = cx.focused;
+    await key("escape");
+    expect(cx.focused).toBe(before + 1);
   });
 });
 

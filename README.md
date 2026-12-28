@@ -51,6 +51,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 | `cmd-shift-p` | opens nuoh's command palette, which lists these keys too |
 | `cmd-o` | opens Go to file over the focused pane's repository |
 | `cmd-shift-o` | lists the Markdown files of the focused terminal and its repository |
+| `cmd-shift-r` | opens the Review tab of the focused pane's repository |
 | `cmd-shift-m` | opens Move to… for the focused tab |
 | `cmd-shift-j` | goes to the next agent waiting on you, blocked ones first |
 | `ctrl-cmd-c` | opens Copy mode in the focused terminal |

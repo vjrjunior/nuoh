@@ -308,7 +308,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["places", "comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -458,6 +458,14 @@ describe("nuoh", () => {
     const files = generated.mods["nuoh-changes"] ?? {};
     expect(files["main.js"]).toContain('from "./kit.js"');
     expect(Object.keys(files)).toEqual(expect.arrayContaining(["diff.js", "diff-view.js", "git.js", "logic.js", "syntax.js", "repo-base.js", "open-file.js"]));
+  });
+
+  test("cmd-shift-r and the palette ask the Changes worker for the review", () => {
+    const generated = generate();
+    expect(JSON.parse(generated.layoutText).floating).toContainEqual({ id: "changes-worker", content: { mod: "nuoh-changes", props: { role: "worker" } }, edge: "left", align: "end" });
+    expect(generated.keys["cmd-shift-r"]).toBe("nuoh-changes.review");
+    expect(JSON.parse(generated.mods["nuoh-changes"]?.["mod.json"] ?? "{}").palette[0].command).toBe("nuoh-changes.review");
+    expect(generated.mods["nuoh-changes"]?.["open.js"]).toContain('CHANGES = { name: "nuoh-changes" }');
   });
 
   test("the + sits right after the last tab, and the panel buttons sit in a group at the right", () => {

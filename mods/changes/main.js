@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, notify, panes, readTextFile, run, setShared, settings, shared, spaces, theme, watchFolder, window } from "herdr";
+import { checking, exec, focused, home, nextCommand, notify, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, watchFolder, window } from "herdr";
 import { BODY_RADIUS, ICON_SIZE, TEXT, button, chip, heading, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, segment, segmentGroup } from "../../kit/kit.js";
 import { locate, placeKey } from "../../lib/find-files.js";
 import { openFile } from "../../lib/open-file.js";
@@ -9,6 +9,7 @@ import { branchName, chooseBase } from "../../lib/repo-base.js";
 import { countsOf, GAP_STEP, gapBefore, hunkPatch, parsePatch } from "./diff.js";
 import { DiffView } from "./diff-view.js";
 import { MOST_FILES, repository, signatureOf } from "./git.js";
+import { openReview, REVIEW, reviewFocused } from "./open.js";
 import { commitLabel, fileKey, groupsOf, isMarked, isViewed, nextWait, reviewIn, sameFile, stepFile, STORE_KEY, storeKey, toggleViewed, totals, withReview } from "./logic.js";
 
 const TICK_MS = 1000;
@@ -19,23 +20,43 @@ const GROUP_ROW = 24;
 const LIST_SHARE = 0.35;
 const LIST_LEAST = 90;
 const MODE_KEY = "changes.mode";
+const LIST_WIDTH = 260;
+const SPLIT_LEAST = 900;
+const SPLIT_KEY = "changes.split";
 const LETTER = { A: "ansi2", M: "ansi3", D: "ansi1", U: "ansi5" };
 
-function remembered() {
+function remembered(key, usual) {
   try {
-    return localStorage.getItem(MODE_KEY) === "branch" ? "branch" : "uncommitted";
+    return localStorage.getItem(key) ?? usual;
   } catch {
-    return "uncommitted";
+    return usual;
   }
 }
 
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {}
+}
+
 export default class Changes extends View {
-  init(_given, cx) {
+  init(given, cx) {
+    const own = { ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) };
+    this.worker = own.role === "worker";
+    if (this.worker) {
+      this.opening = false;
+      if (!checking()) cx.spawn((cx) => this.listen(cx));
+      return;
+    }
+    this.wide = own.role === REVIEW;
+    this.wantSplit = remembered(SPLIT_KEY, "split") === "split";
+    this.width = 0;
+    this.listShown = true;
     this.cwd = undefined;
     this.cwdOn = null;
     this.place = null;
     this.tops = new Map();
-    this.mode = remembered();
+    this.mode = remembered(MODE_KEY, "uncommitted");
     this.busy = false;
     this.typing = false;
     this.height = 0;
@@ -52,6 +73,30 @@ export default class Changes extends View {
     this.reset(null, null);
     if (checking()) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
+    cx.spawn((cx) => this.listen(cx));
+    if (!this.wide) return;
+    this.cwd = own.root;
+    this.visit(own.root, own.on ?? null, cx);
+    this.handle.focus();
+  }
+
+  async listen(cx) {
+    for (;;) {
+      const command = await nextCommand();
+      if (typeof command !== "string") return;
+      if (this.worker && command === "review") await this.openFocused();
+      else if (!this.worker && command === "focus") {
+        this.handle.focus();
+        cx.notify();
+      }
+    }
+  }
+
+  async openFocused() {
+    if (this.opening) return;
+    this.opening = true;
+    await reviewFocused().catch(() => {});
+    this.opening = false;
   }
 
   reset(root, on) {
@@ -271,11 +316,20 @@ export default class Changes extends View {
   setMode(mode, cx) {
     if (mode === this.mode || (mode === "branch" && !this.base)) return;
     this.mode = mode;
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {}
+    remember(MODE_KEY, mode);
     this.load(cx);
     cx.notify();
+  }
+
+  setSplit(split, cx) {
+    this.wantSplit = split;
+    remember(SPLIT_KEY, split ? "split" : "unified");
+    this.arrange();
+    cx.notify();
+  }
+
+  arrange() {
+    this.diff.setSplit(this.wide && this.wantSplit && this.width >= SPLIT_LEAST);
   }
 
   comparing() {
@@ -369,8 +423,13 @@ export default class Changes extends View {
   }
 
   async close() {
+    if (this.worker) return;
     this.watches += 1;
     this.watching?.cancel();
+  }
+
+  reviewButton(t) {
+    return iconButton("changes-review", { icon: "columns-2", tooltip: "Open review", stop: true, onClick: () => openReview({ on: this.on, root: this.root }) }, t);
   }
 
   header(t) {
@@ -381,7 +440,7 @@ export default class Changes extends View {
         title: "Changes",
         chip: this.files.length ? chip(`${this.files.length} ${this.files.length === 1 ? "file" : "files"}`, {}, t) : null,
         place: panePlace(this.root, this.branch, home()),
-        actions: [iconButton("changes-close", { icon: "x", tooltip: "Close", stop: true, onClick: () => run("layout.hide", { id: "panel" }) }, t)],
+        actions: [...(this.root ? [this.reviewButton(t)] : []), iconButton("changes-close", { icon: "x", tooltip: "Close", stop: true, onClick: () => run("layout.hide", { id: "panel" }) }, t)],
       },
       t,
     )
@@ -398,6 +457,20 @@ export default class Changes extends View {
     return paneFilter(
       "changes-filter",
       [
+        ...(this.wide
+          ? [
+              iconButton("changes-list-toggle", {
+                icon: "panel-left",
+                size: "sm",
+                selected: this.listShown,
+                tooltip: this.listShown ? "Hide the files" : "Show the files",
+                onClick: (cx) => {
+                  this.listShown = !this.listShown;
+                  cx.notify();
+                },
+              }, t),
+            ]
+          : []),
         segmentGroup(
           "changes-mode",
           [
@@ -407,13 +480,26 @@ export default class Changes extends View {
           t,
           { size: "sm" },
         ),
-        div().flex_1().min_w(0),
+        ...(this.wide
+          ? [
+              segmentGroup(
+                "changes-look",
+                [
+                  segment("changes-split", { label: "Split", size: "sm", selected: this.diff.split, tooltip: this.width < SPLIT_LEAST ? `Split needs ${SPLIT_LEAST}px` : "Side by side", onClick: (cx) => this.setSplit(true, cx) }, t).when(this.width < SPLIT_LEAST, (el) => el.opacity(0.4)),
+                  segment("changes-unified", { label: "Unified", size: "sm", selected: !this.diff.split, onClick: (cx) => this.setSplit(false, cx) }, t),
+                ],
+                t,
+                { size: "sm" },
+              ),
+            ]
+          : []),
+        div().flex_1().min_w(0).truncate().text_right().text_size(TEXT.base).text_color(t.dim).child(this.wide ? panePlace(this.root, this.branch, home()) : ""),
         ...(add ? [div().flex_none().text_size(TEXT.md).text_color(t.ansi2).child(`+${add}`)] : []),
         ...(del ? [div().flex_none().text_size(TEXT.md).text_color(t.ansi1).child(`−${del}`)] : []),
         ...(this.files.length ? [div().flex_none().pr(4).text_size(TEXT.md).text_color(t.dim).child(`${seen} of ${this.files.length} viewed`)] : []),
       ],
       t,
-    ).bg(t.surface);
+    ).bg(t.surface).when(this.wide, (el) => el.pt(2));
   }
 
   fileRow(file, viewed, t) {
@@ -544,13 +630,40 @@ export default class Changes extends View {
 
   body(t) {
     if (!this.files.length || this.error) return div().flex_1().p(14).text_size(TEXT.lg).text_color(t.dim).child(this.emptyNote());
+    if (this.wide) {
+      return h_flex()
+        .flex_1()
+        .min_h(0)
+        .w_full()
+        .items_stretch()
+        .when(this.listShown, (el) => el.child(div().w(LIST_WIDTH).h_full().flex_none().border_r_1().border_color(t.foreground + "0F").child(this.fileList(t))))
+        .child(this.diffPane(t));
+    }
     return v_flex().flex_1().min_h(0).child(div().h(this.listHeight()).flex_none().child(this.fileList(t))).child(this.diffPane(t));
   }
 
   onKey(event, cx) {
-    if (event.key !== "escape" || !this.typing) return;
-    this.handle.focus();
+    if (this.typing) {
+      if (event.key !== "escape") return;
+      this.handle.focus();
+      return cx.stop_propagation();
+    }
+    const held = event.modifiers ?? {};
+    if (!this.wide || held.control || held.alt || held.platform || held.shift) return;
+    const file = this.shownFile();
+    const does = {
+      j: () => this.pick(stepFile(this.files, this.current, 1), cx),
+      k: () => this.pick(stepFile(this.files, this.current, -1), cx),
+      n: () => this.diff.step(1),
+      p: () => this.diff.step(-1),
+      v: () => this.markViewed(file, cx),
+      s: () => this.moveHunk(this.diff.hunk, cx),
+      u: () => this.setSplit(!this.diff.split, cx),
+    }[event.key];
+    if (!does) return;
+    does();
     cx.stop_propagation();
+    cx.notify();
   }
 
   fitText(cx) {
@@ -563,8 +676,9 @@ export default class Changes extends View {
   }
 
   render(cx) {
+    if (this.worker) return div();
     if (!checking()) {
-      this.follow(cx);
+      if (!this.wide) this.follow(cx);
       this.fitText(cx);
     }
     const t = theme();
@@ -579,10 +693,13 @@ export default class Changes extends View {
       .track_focus(this.handle)
       .on_key_down((event, cx) => this.onKey(event, cx))
       .on_size_change((size, cx) => {
-        this.height = size.height / (settings().zoom ?? 1);
+        const zoom = settings().zoom ?? 1;
+        this.height = size.height / zoom;
+        this.width = Math.round(size.width / zoom);
+        this.arrange();
         cx.notify();
       })
-      .child(this.header(t))
+      .when(!this.wide, (el) => el.child(this.header(t)))
       .child(this.filterBar(t))
       .child(
         paneBody(t)
