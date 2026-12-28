@@ -1,5 +1,6 @@
 import { exec, focused, notify, panes, run, setShared, shared, spaces } from "herdr";
 import { locate, placeKey } from "../../lib/find-files.js";
+import { nameOf } from "../../lib/paths.js";
 import { TABS_KEY } from "./logic.js";
 
 export const CHANGES = { name: "changes" };
@@ -28,21 +29,29 @@ async function act(name, args) {
   return made;
 }
 
-export async function openReview({ on = null, root }) {
-  const from = focused()?.tab ?? null;
+function tell(tab, root) {
+  notify({ title: "An agent asks for your review", body: nameOf(root), action: { name: "tab.select", args: { id: tab } } });
+}
+
+export async function openReview({ on = null, root, asked = null }) {
+  const here = focused()?.tab ?? null;
+  const from = asked ?? here;
+  const quiet = asked != null && asked !== here;
   const known = reviewTab(on, root);
   if (known) {
     if (from && from !== known.tab) keepTab(on, root, { ...known, from });
+    if (quiet) return tell(known.tab, root);
     const space = spaces().find((one) => one.tabs?.some((tab) => tab.id === known.tab));
     if (space && !space.active) run("space.select", { id: space.id });
     run("tab.select", { id: known.tab });
     return;
   }
-  const space = spaces().find((one) => one.active && (one.machine ?? null) === on) ?? spaces().find((one) => (one.machine ?? null) === on);
+  const space = (asked && spaces().find((one) => one.tabs?.some((tab) => tab.id === asked))) ?? spaces().find((one) => one.active && (one.machine ?? null) === on) ?? spaces().find((one) => (one.machine ?? null) === on);
   try {
-    const made = await act("tab.new", { name: TITLE, mod: CHANGES.name, props: { role: REVIEW, root, on }, ...(space ? { space: space.id } : {}) });
+    const made = await act("tab.new", { name: TITLE, mod: CHANGES.name, props: { role: REVIEW, root, on }, ...(space ? { space: space.id } : {}), ...(quiet ? { focus: false } : {}) });
     keepTab(on, root, { tab: made.tab, from });
     if (made.pane) run("pane.rename", { pane: made.pane, name: TITLE });
+    if (quiet) tell(made.tab, root);
   } catch (error) {
     notify({ title: "Couldn't open the review", body: error.message, level: "error" });
   }

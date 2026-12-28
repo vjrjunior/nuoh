@@ -2857,3 +2857,48 @@ export function hunkGap({ count }, { head }, t) {
     .child(icon("chevrons-down-up", { size: ICON_SIZE.sm }))
     .child(`${count} unchanged ${count === 1 ? "line" : "lines"}`);
 }
+
+const NOTE = { gap: 6, head: 28, line: 18, foot: 8, side: 10 };
+const NOTE_LABEL = { outdated: "Outdated", sent: "Sent" };
+
+export const NOTE_DELETE = 40;
+export const noteHeight = (lines) => NOTE.gap * 2 + NOTE.head + lines * NOTE.line + NOTE.foot;
+export const noteColumns = (width) => Math.max(12, Math.floor((width - NOTE.side * 4 - 2) / (TEXT.base * 0.62)));
+
+export function noteCard({ place, state = "open", lines }, t) {
+  const label = NOTE_LABEL[state];
+  return h_flex()
+    .w_full()
+    .h(noteHeight(lines.length))
+    .flex_none()
+    .px(NOTE.side)
+    .py(NOTE.gap)
+    .child(
+      v_flex()
+        .size_full()
+        .min_w(0)
+        .overflow_hidden()
+        .rounded(8)
+        .bg(t.raised)
+        .border_1()
+        .border_color(state === "outdated" ? t.working + "66" : t.accent + "55")
+        .cursor_pointer()
+        .when(state === "sent", (el) => el.opacity(0.5))
+        .hover((s) => s.border_color(t.accent))
+        .child(
+          h_flex()
+            .h(NOTE.head - 1)
+            .flex_none()
+            .pl(NOTE.side)
+            .pr(8)
+            .gap(6)
+            .items_center()
+            .text_size(TEXT.md)
+            .child(icon("message-square", { size: ICON_SIZE.sm, color: t.accent }))
+            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(place))
+            .when(label != null, (el) => el.child(chip(label, { size: "xs", tone: state === "outdated" ? "working" : "neutral" }, t)))
+            .child(div().size(CONTROL.tiny).flex_none().flex().items_center().justify_center().rounded(RADIUS.control).text_color(t.dim).hover((s) => s.bg(t.foreground + "14").text_color(t.blocked)).child(icon("trash-2", { size: ICON_SIZE.sm }))),
+        )
+        .child(v_flex().px(NOTE.side).text_size(TEXT.base).text_color(t.foreground).children(lines.map((line) => div().h(NOTE.line).flex_none().whitespace_nowrap().line_height(`${NOTE.line}px`).child(line)))),
+    );
+}

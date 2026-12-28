@@ -1,7 +1,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, InputState, v_flex } from "gpui-base";
 import { theme } from "herdr";
-import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead } from "../../kit/kit.js";
+import { ICONS, TEXT, addNodeMenu, boardCard, boardToolbar, cornerHandle, edgeLabel, fileCard, imageCard, linkCard, agentAvatar, agentRow, folderBand, railTile, spaceRow, worktreeRow, divider, popover, trustNotice, runWorktree, menuHead, agentPicker, avatar, branchRow, nodeCheck, nodeHead, nodeSegment, nodeToggle, spacePicker, triggerLine, button, confirmButton, canvasBar, edgeBadge, groupBox, lockNotice, noteToolbar, selectionToolbar, stickyNote, edgeLook, minimap, nodeButton, nodeField, nodeResult, nodeShell, nodeToolbar, port, refMenu, refusal, runPill, templateChip, zoomBar, cardHeader, cardLink, checkRow, chip, columnHead, detailLine, emptyState, flightRow, heading, historyStrip, icon, iconButton, iconPath, input, laneRow, lastClick, link, logLine, menuItem, meta, needRow, nextStep, paneBody, paneFilter, paneHeader, panePlace, paneTile, pill, prRow, profile, programIcon, releaseCard, segment, segmentGroup, sheet, sheetBar, spaceCard, statCard, stepCard, stepNode, statusChip, statusDot, tag, taskCard, zoomChip, sectionHead, groupHead, machineHead, commandRow, codeBlock, CODE_BLOCK, noticeBar, chipButton, confirmCard, commentRow, spaceMark, swatch, answerButtons, keyHint, taskRow, timelineStep, viewCard, viewTile, diffLine, diffMetrics, hunkGap, hunkHead, noteCard } from "../../kit/kit.js";
 
 const STATUSES = ["working", "blocked", "done", "idle", "unknown"];
 const STEPS = ["done", "current", "bad", "todo"];
@@ -245,7 +245,10 @@ export default class Kit extends View {
           .child(hunkHead({ range: "Line 25", note: "function load()", action: "Stage hunk", current: true }, diffLook, t))
           .child(diffLine([{ numbers: [25, 25], lines: plain("function load() {") }], diffLook, t))
           .child(diffLine([{ ...out, numbers: [26, null] }], diffLook, t))
-          .child(diffLine([{ ...come, numbers: [null, 26], selected: true }], diffLook, t)),
+          .child(diffLine([{ ...come, numbers: [null, 26], selected: true }], diffLook, t))
+          .child(noteCard({ place: "Line 26", lines: ["Why 50? The API returns 20 at most."] }, t))
+          .child(noteCard({ place: "Line 31", state: "sent", lines: ["Name it after what it loads."] }, t))
+          .child(noteCard({ place: "Line 40", state: "outdated", lines: ["This line is gone."] }, t)),
       )
       .child(v_flex().w(640).child(diffLine([{ ...out, numbers: [26] }, { ...come, numbers: [26] }], diffLook, t)).child(diffLine([{ empty: true }, { mark: "+", numbers: [27], lines: plain("  return limit;") }], diffLook, t)));
     const codeBlocks = row()

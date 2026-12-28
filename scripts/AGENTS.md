@@ -71,6 +71,7 @@ Installs and drives the test panel; its commands and the run format are in [`tes
 
 - Outside Herdr (no `HC_TERMINAL_ID`) it prints that the review belongs in the chat and exits 2; a missing file, a viewer that can't open or a file deleted before `Done` exit 1; its marker taken away exits 3. Ctrl-C, `SIGTERM` and `SIGHUP` remove its marker, which takes `Done` away.
 - `bun run` runs it from the repo's folder, so a relative path is read from there: give an absolute path, or run `bun <repo>/scripts/review.ts <file>` from the file's folder. The output names a file inside the folder it runs from by its relative path.
+- `bun run review --changes [folder]` asks for notes on a repository's changes. It writes `{ file: <the repository's top>, pid, at, tab }` in `<Herdr's folder>/data/nuoh-changes/reviews/`; the `nuoh-changes` worker opens the Review tab, and `Done` there writes the notes into `<pid>.done`, which the script prints, or `Review done: no notes.` It exits 2 when the window doesn't show `nuoh`, and 1 for a folder outside a repository. Give an absolute folder, for the reason above.
 - Everything outside goes through a `ReviewIo` (`localIo()` is the real one: `herdr-app`, the files, `diff`, the clock), so `tests/review.test.ts` drives it with fakes, and runs the script once against the fake `herdr-app` in `tests/fixtures/`.
 
 ## Worktree links: `worktree-links.ts`

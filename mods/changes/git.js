@@ -114,6 +114,14 @@ export function repository(io) {
       const text = file.group === "staged" ? await git(["show", `:${file.path}`]) : await io.read(file.path);
       return text.replace(/\r?\n$/, "").split(/\r?\n/);
     },
+    async now(path) {
+      const text = await io.read(path).catch(() => null);
+      return text == null ? null : text.replace(/\n$/, "").split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+    },
+    async top(folder) {
+      const result = await io.exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder }).catch(() => null);
+      return result?.code === 0 ? result.stdout.trim() : null;
+    },
     stage: (paths) => git(["add", "-A", "--", ...paths]),
     unstage: (paths) => git(["reset", "-q", "--", ...paths]),
     async hunk(text, staged) {

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { byKey, click, find, herdr, makeCx, type Node, own, texts } from "./app-mocks";
@@ -20,6 +20,10 @@ let commands: ((name: string) => void)[];
 let did: [string, any][];
 let listed: Record<string, unknown>[];
 let fails: string | null;
+let working: Record<string, any>[];
+let sent: string[][];
+let overlays: Record<string, any>[];
+let app: string;
 
 const git = (...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
 const write = (path: string, text: string) => writeFileSync(join(dir, path), text);
@@ -51,6 +55,10 @@ beforeEach(() => {
   commands = [];
   did = [];
   fails = null;
+  working = [{ address: "t7", pane: "p1", tab: "t1", seq: 1, status: "idle", title: "Fix the list", program: { name: "Claude" } }];
+  sent = [];
+  overlays = [];
+  app = tempDir();
   listed = [{ pane: "p1", tab: "t1", terminal: "t7", cwd }];
   (globalThis as any).localStorage = { items: {} as Record<string, string>, getItem(key: string) { return this.items[key] ?? null; }, setItem(key: string, value: string) { this.items[key] = value; } };
   Object.assign(herdr, {
@@ -65,6 +73,10 @@ beforeEach(() => {
     spaces: () => [{ id: "s1", active: true, machine: null, folder: cwd, tabs: listed.map((pane) => ({ id: pane.tab })) }],
     nextCommand: () => new Promise((resolve) => commands.push(resolve)),
     exec: async (command: string, args: string[], options: { cwd?: string } = {}) => {
+      if (command === "hc") {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      }
       if (command === "herdr-app") {
         did.push([args[1], JSON.parse(args[2])]);
         if (fails) return { code: 1, stdout: JSON.stringify({ error: fails }), stderr: "" };
@@ -76,6 +88,11 @@ beforeEach(() => {
     },
     readTextFile: async (path: string) => readFileSync(path, "utf8"),
     watchFolder: () => Object.assign(new Promise(() => {}), { cancel() {} }),
+    agents: () => working,
+    appHome: () => app,
+    openOverlay: (overlay: Record<string, any>) => overlays.push(overlay),
+    closeOverlay: () => undefined,
+    writeTextFile: async (path: string, text: string) => writeFileSync(path, text),
     run: (name: string, args?: unknown) => ran.push([name, args]),
     notify: (notice: Record<string, string>) => notices.push(notice),
     shared: (key: string) => shared[key],
@@ -96,7 +113,7 @@ async function open(given: Record<string, unknown> = {}, width = 1000) {
   const settle = async () => {
     for (let quiet = 0, tries = 0; quiet < 3 && tries < 400; tries++) {
       await new Promise((resolve) => setTimeout(resolve, 5));
-      quiet = view.loading || view.busy || view.again || (view.repo && !view.loaded) || (view.current && !view.shownDiff) ? 0 : quiet + 1;
+      quiet = view.loading || view.busy || view.sending || view.again || (view.repo && !view.loaded) || (view.current && !view.shownDiff) ? 0 : quiet + 1;
     }
   };
   sized(draw(), { width, height: 800 });
@@ -389,6 +406,187 @@ describe("the Review tab", () => {
     const before = cx.focused;
     await key("escape");
     expect(cx.focused).toBe(before + 1);
+  });
+});
+
+describe("notes", () => {
+  const store = () => (Object.values(shared["changes.review"] ?? {})[0] as any)?.notes ?? [];
+  const rowOf = (view: any, text: string) => view.diff.rows.findIndex((row: any) => [row.line, row.right, row.left].some((line) => line?.text === text));
+  const noteOn = async (panel: any, text: string, line: string) => {
+    panel.rows();
+    await panel.press(rowOf(panel.view, line));
+    panel.view.area.set_value(text);
+    panel.view.area.emit("submit", panel.cx);
+    panel.view.area.handlers.submit({ secondary: true }, panel.cx);
+    await panel.settle();
+  };
+
+  test("a click on a line opens the box, Cmd-Enter saves, and the card sits under the line", async () => {
+    const panel = await open();
+    panel.rows();
+    await panel.press(rowOf(panel.view, "thirty"));
+    expect(texts(byKey(panel.draw(), "changes-composer"))).toContain("Line 30");
+    panel.view.area.set_value("Why thirty?");
+    panel.view.area.emit("submit", panel.cx);
+    expect(store()).toEqual([]);
+    panel.view.area.handlers.submit({ secondary: true }, panel.cx);
+    await panel.settle();
+    expect(store()).toMatchObject([{ path: "a.ts", side: "new", from: 30, code: ["thirty"], text: "Why thirty?", sent: false }]);
+    expect(find(panel.draw(), (node) => node.key === "changes-composer")).toBeNull();
+    const at = panel.view.diff.rows.findIndex((row: any) => row.kind === "note");
+    expect(panel.view.diff.rows[at - 1].line.text).toBe("thirty");
+    expect(texts(panel.rows()[at])).toEqual(["Line 30", "Why thirty?"]);
+  });
+
+  test("dragging takes several lines, of the side it started on", async () => {
+    const { view, cx, rows, draw } = await open();
+    rows();
+    const area = byKey(draw(), "changes-diff-area");
+    const at = (index: number) => ({ local_position: { x: 60, y: view.diff.tops[index] + 2 }, pressed_button: "left" });
+    const [from, to] = [rowOf(view, "line 31"), rowOf(view, "line 33")];
+    area.handlers["down:left"][0](at(to), cx);
+    area.handlers.move[0](at(from), cx);
+    expect(texts(rows()[from]).join("")).toContain("31");
+    area.handlers["up:left"][0](at(from), cx);
+    expect(view.composing).toMatchObject({ side: "new", line: 31, code: ["line 31", "line 32", "line 33"] });
+    area.handlers["down:left"][0](at(rowOf(view, "line 30")), cx);
+    area.handlers["up:left"][0](at(rowOf(view, "line 30")), cx);
+    expect(view.composing).toMatchObject({ side: "old", line: 30, code: ["line 30"] });
+  });
+
+  test("Escape keeps the draft for the same line, and an empty note isn't saved", async () => {
+    const panel = await open();
+    panel.rows();
+    await panel.press(rowOf(panel.view, "five"));
+    panel.view.area.emit("focus", panel.cx);
+    panel.view.area.set_value("Half a thou");
+    await panel.key("escape");
+    expect(panel.view.composing).toBeNull();
+    await panel.press(rowOf(panel.view, "thirty"));
+    expect(panel.view.area.value()).toBe("");
+    panel.view.saveNote(panel.cx);
+    expect(store()).toEqual([]);
+    await panel.press(rowOf(panel.view, "five"));
+    expect(panel.view.area.value()).toBe("Half a thou");
+  });
+
+  test("a card opens its note to edit, and its bin deletes it", async () => {
+    const panel = await open();
+    await noteOn(panel, "First", "five");
+    const card = () => panel.view.diff.rows.findIndex((row: any) => row.kind === "note");
+    panel.rows();
+    await panel.press(card());
+    expect(panel.view.area.value()).toBe("First");
+    panel.view.area.set_value("Second");
+    panel.view.saveNote(panel.cx);
+    expect(store().map((note: any) => note.text)).toEqual(["Second"]);
+    panel.rows();
+    await panel.press(card(), 490);
+    expect(store()).toEqual([]);
+    expect(card()).toBe(-1);
+  });
+
+  test("a note follows its line, and one whose line is gone goes to the top as outdated", async () => {
+    const { view, cx, settle, rows, ...panel } = await open();
+    await noteOn({ view, cx, settle, rows, ...panel }, "Hm", "thirty");
+    write("a.ts", `new\n${numbered({ 5: "five", 30: "thirty" })}`);
+    view.load(cx);
+    await settle();
+    expect(view.diff.rows.find((row: any) => row.kind === "note")).toMatchObject({ line: 31, state: "open" });
+    write("a.ts", numbered({ 5: "five" }));
+    view.load(cx);
+    await settle();
+    expect(view.diff.rows[0]).toMatchObject({ kind: "note", line: null, state: "outdated" });
+    expect(texts(rows()[0])).toContain("Outdated");
+  });
+
+  test("sends them all in one message, keeps them as sent, and drops each when its line changes", async () => {
+    const panel = await open();
+    await noteOn(panel, "Why five?", "five");
+    await noteOn(panel, "Why thirty?", "thirty");
+    expect(texts(byKey(panel.draw(), "changes-send"))).toEqual(expect.arrayContaining(["Fix the list", "Send 2 notes"]));
+    await panel.tap("changes-send-button");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].slice(0, 3)).toEqual(["send", "--", "t7"]);
+    expect(sent[0][3]).toContain("Review notes on main: 2 notes.");
+    expect(sent[0][3]).toContain("1. a.ts:5\n```\nfive\n```\nWhy five?");
+    expect(store().map((note: any) => note.sent)).toEqual([true, true]);
+    expect(find(panel.draw(), (node) => node.key === "changes-send-button")).toBeNull();
+    write("a.ts", numbered({ 30: "thirty" }));
+    panel.view.load(panel.cx);
+    await panel.settle();
+    expect(store().map((note: any) => note.text)).toEqual(["Why thirty?"]);
+    await panel.tap("changes-clear");
+    expect(store()).toEqual([]);
+  });
+
+  test("a blocked agent isn't written to, and with no agent there is nowhere to send", async () => {
+    working[0].status = "blocked";
+    const panel = await open();
+    await noteOn(panel, "Why?", "five");
+    await panel.tap("changes-send-button");
+    expect(sent).toEqual([]);
+    expect(notices.at(-1)?.title).toBe("Couldn't send the notes to Fix the list");
+    expect(store()[0].sent).toBe(false);
+    working = [];
+    expect(texts(panel.draw())).toContain("No agent works in this repository");
+    await panel.tap("changes-send-button");
+    expect(sent).toEqual([]);
+  });
+
+  test("the agent's chip lists the ones here, and a pick stays for the repository", async () => {
+    listed.push({ pane: "p2", tab: "t2", terminal: "t8", cwd: dir });
+    working.push({ address: "t8", pane: "p2", tab: "t2", seq: 0, status: "idle", title: "Other work", program: { name: "Codex" } });
+    const panel = await open();
+    await noteOn(panel, "Why?", "five");
+    click(byKey(panel.draw(), "changes-agent"), panel.cx);
+    const { props } = overlays[0];
+    expect(props.choices.map((one: any) => one.title)).toEqual(["Fix the list", "Other work"]);
+    const cx = makeCx();
+    const menu = new Changes() as Record<string, any>;
+    menu.init(props, cx);
+    click(byKey(menu.render(cx), "changes-agent-t8"), cx);
+    await panel.tap("changes-send-button");
+    expect(sent[0][2]).toBe("t8");
+  });
+
+  const mark = (id: string, more = {}) => {
+    const folder = join(app, "data/changes/reviews");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${id}.json`), JSON.stringify({ file: dir, pid: process.pid, at: 1, ...more }));
+    return folder;
+  };
+
+  test("while a script waits the button is Done, and it hands the notes to the script", async () => {
+    const folder = mark("41");
+    const panel = await open({ role: "review", root: dir, on: null });
+    expect(texts(byKey(panel.draw(), "changes-send"))).toEqual(expect.arrayContaining(["An agent is waiting for your review", "Done"]));
+    await noteOn(panel, "Why?", "five");
+    expect(texts(byKey(panel.draw(), "changes-send"))).toContain("Done · 1 note");
+    await panel.tap("changes-send-button");
+    expect(JSON.parse(readFileSync(join(folder, "41.done"), "utf8")).notes).toContain("Why?");
+    expect(sent).toEqual([]);
+    expect(store()[0].sent).toBe(true);
+    expect(texts(panel.draw())).not.toContain("An agent is waiting for your review");
+    await panel.view.close();
+  });
+
+  test("the worker opens the review a script asks for, and from another tab only says so", async () => {
+    mark("42", { tab: "t1" });
+    mark("43", { pid: 999999 });
+    const ask = async () => {
+      const worker = new Changes() as Record<string, any>;
+      worker.init({ role: "worker" }, makeCx());
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      await worker.close();
+    };
+    await ask();
+    expect(did.map(([, args]) => [args.props.root, args.focus])).toEqual([[dir, undefined]]);
+    listed = [listed[0]];
+    mark("42", { tab: "t5" });
+    await ask();
+    expect(did.at(-1)?.[1].focus).toBe(false);
+    expect(notices.at(-1)).toMatchObject({ title: "An agent asks for your review", action: { name: "tab.select", args: { id: "t9" } } });
   });
 });
 

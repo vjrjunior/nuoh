@@ -171,6 +171,7 @@ const ADOPTERS = [
   "mods/files/menu.js",
   "mods/changes/main.js",
   "mods/changes/diff-view.js",
+  "mods/changes/agent-menu.js",
   "mods/move-tab/main.js",
   "mods/ports/main.js",
   "tools/test-panel/main.js",

@@ -1,5 +1,6 @@
 export const STORE_KEY = "changes.review";
 export const TABS_KEY = "changes.tabs";
+export const AGENT_KEY = "changes.agent";
 export const MOST_BRANCHES = 50;
 export const GROUPS = { staged: "Staged", work: "Changes", branch: "Changes since" };
 

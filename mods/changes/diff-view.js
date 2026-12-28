@@ -1,7 +1,8 @@
 import { div } from "gpui-kit";
 import { Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
-import { diffLine, diffMetrics, HUNK_ACTION, hunkGap, hunkHead, TEXT } from "../../kit/kit.js";
+import { diffLine, diffMetrics, HUNK_ACTION, hunkGap, hunkHead, NOTE_DELETE, noteCard, noteColumns, noteHeight, TEXT } from "../../kit/kit.js";
 import { changedPart, shown, splitRows, unifiedRows } from "./diff.js";
+import { linesLabel, numberOf, sideOf, spanOf, wrapText } from "./notes.js";
 import { isNarrow, languageOf, linesNeeded, piecesOf, tonesIn, wrapPieces } from "./syntax.js";
 
 const MARK_WIDTH = 12;
@@ -23,10 +24,13 @@ export function rowAt(tops, y) {
 }
 
 export class DiffView {
-  constructor(id, { onHunk, onGap }) {
+  constructor(id, { onHunk, onGap, onLines, onNote, onDelete }) {
     this.id = id;
     this.onHunk = onHunk;
     this.onGap = onGap;
+    this.onLines = onLines;
+    this.onNote = onNote;
+    this.onDelete = onDelete;
     this.scroll = VirtualListScrollHandle.new();
     this.width = 0;
     this.size = TEXT.xl;
@@ -39,6 +43,9 @@ export class DiffView {
     this.language = null;
     this.opened = new Map();
     this.hunk = 0;
+    this.notes = [];
+    this.marked = null;
+    this.marking = null;
     this.press = null;
     this.rows = [];
     this.heights = [];
@@ -53,6 +60,12 @@ export class DiffView {
     if (keep) this.hunk = Math.min(hunk, Math.max(0, patch.hunks.length - 1));
     this.arrange();
     if (!keep) this.scroll.scroll_to_item(0);
+  }
+
+  setNotes(notes) {
+    if (!notes.length && !this.notes.length) return;
+    this.notes = notes;
+    this.arrange();
   }
 
   open(index, lines) {
@@ -85,6 +98,7 @@ export class DiffView {
     const metrics = diffMetrics(size);
     const { patch } = this;
     this.rows = this.split ? splitRows(patch, this.opened) : unifiedRows(patch, this.opened);
+    this.placeNotes();
     const last = patch.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.oldCount, hunk.next + hunk.nextCount), 0);
     const gutter = Math.ceil(Math.max(3, String(last).length) * metrics.column) + 10;
     const room = this.split ? (this.width - 1) / 2 - gutter : this.width - gutter * 2;
@@ -94,6 +108,35 @@ export class DiffView {
     this.heights = this.rows.map((row) => this.heightOf(row));
     this.tops = [0];
     for (const height of this.heights) this.tops.push(this.tops.at(-1) + height);
+  }
+
+  placeNotes() {
+    if (!this.notes.length) return;
+    const under = new Map();
+    const at = { old: new Map(), new: new Map() };
+    this.rows.forEach((row, index) => {
+      if (row.kind === "line" || row.kind === "pair") {
+        for (const line of row.kind === "line" ? [row.line] : [row.left, row.right]) {
+          if (line && line.mark !== "+") at.old.set(line.old, index);
+          if (line && line.mark !== "-") at.new.set(line.next, index);
+        }
+      }
+    });
+    const top = [];
+    for (const placed of this.notes) {
+      const { note, line } = placed;
+      const end = line == null ? null : line + note.code.length - 1;
+      const spot = end == null ? undefined : at[note.side].get(end);
+      const row = { kind: "note", ...placed };
+      if (spot === undefined) top.push(row);
+      else under.set(spot, [...(under.get(spot) ?? []), row]);
+    }
+    this.rows = [...top, ...this.rows.flatMap((row, index) => [row, ...(under.get(index) ?? [])])];
+  }
+
+  linesIn(row) {
+    if (row.kind === "line") return [row.line];
+    return row.kind === "pair" ? [row.left, row.right].filter(Boolean) : [];
   }
 
   need(line) {
@@ -109,6 +152,10 @@ export class DiffView {
     const { head, row: line } = this.metrics;
     if (row.kind === "line") return this.need(row.line) * line;
     if (row.kind === "pair") return (row.left === row.right ? this.need(row.left) : Math.max(this.need(row.left), this.need(row.right))) * line;
+    if (row.kind === "note") {
+      row.lines = wrapText(row.note.text, noteColumns(this.width));
+      return noteHeight(row.lines.length);
+    }
     return head;
   }
 
@@ -162,7 +209,50 @@ export class DiffView {
     const row = this.rows[index];
     if (row.kind === "gap") return hunkGap({ count: row.count }, this.metrics, t);
     if (row.kind === "hunk") return hunkHead({ range: `Line ${row.next || row.old}`, note: row.note, action, current: row.hunk === this.hunk && this.patch.hunks.length > 1 }, this.metrics, t);
-    return diffLine(this.looks.get(index) ?? this.cellsOf(row, false), this.metrics, t);
+    if (row.kind === "note") return noteCard({ place: linesLabel(row.line ?? row.note.from, row.note.code.length, row.note.side), state: row.state, lines: row.lines }, t);
+    const cells = this.looks.get(index) ?? this.cellsOf(row, false);
+    return diffLine(this.marked ? this.marksOn(row, cells) : cells, this.metrics, t);
+  }
+
+  marksOn(row, cells) {
+    const { side, from, to } = this.marked;
+    const holds = (line) => {
+      if (!line || (side === "old" ? line.mark === "+" : line.mark === "-")) return false;
+      const no = numberOf(line, side);
+      return no >= from && no <= to;
+    };
+    const lines = row.kind === "line" ? [row.line] : [row.left, row.right];
+    return cells.map((cell, at) => (holds(lines[at]) ? { ...cell, selected: true } : cell));
+  }
+
+  mark(marked) {
+    this.marked = marked;
+  }
+
+  lineAt(spot, side = null) {
+    if (!spot) return null;
+    const { row, x } = spot;
+    let line = null;
+    if (row.kind === "line") line = row.line;
+    else if (row.kind === "pair") line = side === "old" ? row.left : side === "new" ? row.right : x < this.width / 2 ? (row.left ?? row.right) : (row.right ?? row.left);
+    if (!line) return null;
+    const own = side ?? sideOf(line);
+    const no = numberOf(line, own);
+    return no == null ? null : { side: own, no };
+  }
+
+  dragged(event, zoom, cx) {
+    if (!this.marking) return;
+    if (event.pressed_button !== "left") {
+      this.marking = null;
+      return;
+    }
+    const at = this.lineAt(this.spotOf(event, zoom), this.marking.side);
+    if (!at || at.no === this.marking.at) return;
+    const { start, side } = this.marking;
+    this.marking.at = at.no;
+    this.marked = { side, from: Math.min(start, at.no), to: Math.max(start, at.no) };
+    cx.notify();
   }
 
   spotOf(event, zoom) {
@@ -175,14 +265,24 @@ export class DiffView {
 
   pressed(event, zoom) {
     this.press = this.spotOf(event, zoom);
+    const line = this.lineAt(this.press);
+    this.marking = line && { side: line.side, start: line.no, at: line.no };
   }
 
   released(event, zoom, cx) {
-    const { press } = this;
+    const { press, marking } = this;
     this.press = null;
+    this.marking = null;
+    if (marking) {
+      const lines = this.rows.flatMap((row) => this.linesIn(row));
+      const span = spanOf(lines, { side: marking.side, from: Math.min(marking.start, marking.at), to: Math.max(marking.start, marking.at) });
+      if (span.code.length) this.onLines(span, cx);
+      return;
+    }
     const spot = this.spotOf(event, zoom);
     if (!press || !spot || spot.index !== press.index || spot.row !== press.row) return;
     const { row, x } = spot;
+    if (row.kind === "note") return x >= this.width - NOTE_DELETE ? this.onDelete(row.note, cx) : this.onNote(row.note, cx);
     if (row.kind === "gap") this.onGap(row, cx);
     else if (row.kind === "hunk") {
       this.hunk = row.hunk;
@@ -214,6 +314,7 @@ export class DiffView {
         if (this.resize(Math.round(area.width / zoom))) cx.notify();
       })
       .on_mouse_down("left", (event) => this.pressed(event, zoom))
+      .on_mouse_move((event, cx) => this.dragged(event, zoom, cx))
       .on_mouse_up("left", (event, cx) => this.released(event, zoom, cx))
       .child(
         v_virtual_list(this.id, this.rows.length, this.heights, (index) => String(index), (range, cx) => this.drawRows(range, action, t, cx))

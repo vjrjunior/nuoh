@@ -1,16 +1,21 @@
 import { View, div } from "gpui-kit";
-import { h_flex, InputState, ScrollHandle, v_flex } from "gpui-base";
-import { checking, exec, focused, home, nextCommand, notify, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, watchFolder, window } from "herdr";
-import { BODY_RADIUS, ICON_SIZE, TEXT, button, chip, heading, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, segment, segmentGroup } from "../../kit/kit.js";
+import { h_flex, InputState, ScrollHandle, TextareaState, v_flex } from "gpui-base";
+import { agents, checking, exec, focused, home, nextCommand, notify, openOverlay, panes, props, readTextFile, run, setShared, settings, shared, spaces, theme, watchFolder, window } from "herdr";
+import { BODY_RADIUS, ICON_SIZE, TEXT, button, chip, chipButton, heading, icon, iconButton, input, paneBody, paneFilter, paneHeader, panePlace, segment, segmentGroup, textareaField } from "../../kit/kit.js";
+import { agentTitle } from "../../lib/agent-title.js";
 import { locate, placeKey } from "../../lib/find-files.js";
 import { openFile } from "../../lib/open-file.js";
 import { folderOf, join, nameOf } from "../../lib/paths.js";
 import { branchName, chooseBase } from "../../lib/repo-base.js";
+import { AGENT_MENU, AgentMenu } from "./agent-menu.js";
 import { countsOf, GAP_STEP, gapBefore, hunkPatch, parsePatch } from "./diff.js";
 import { DiffView } from "./diff-view.js";
 import { MOST_FILES, repository, signatureOf } from "./git.js";
-import { openReview, REVIEW, reviewFocused } from "./open.js";
-import { commitLabel, fileKey, groupsOf, isMarked, isViewed, nextWait, reviewIn, sameFile, stepFile, STORE_KEY, storeKey, toggleViewed, totals, withReview } from "./logic.js";
+import { AGENT_KEY, commitLabel, fileKey, groupsOf, isMarked, isViewed, nextWait, reviewIn, sameFile, stepFile, STORE_KEY, storeKey, toggleViewed, totals, withReview } from "./logic.js";
+import { findNote, findOld, linesLabel, messageOf, numbered } from "./notes.js";
+import { CHANGES, openReview, REVIEW, reviewFocused, reviewTab } from "./open.js";
+import { agentsAt, pickAgent, sendNotes } from "./send.js";
+import { Waits } from "./waits.js";
 
 const TICK_MS = 1000;
 const POLL_MS = 10000;
@@ -42,10 +47,18 @@ function remember(key, value) {
 export default class Changes extends View {
   init(given, cx) {
     const own = { ...(props() ?? {}), ...(given && typeof given === "object" ? given : {}) };
+    if (own.role === AGENT_MENU.role) {
+      this.menu = new AgentMenu(own);
+      return;
+    }
     this.worker = own.role === "worker";
     if (this.worker) {
       this.opening = false;
-      if (!checking()) cx.spawn((cx) => this.listen(cx));
+      if (checking()) return;
+      cx.spawn((cx) => this.listen(cx));
+      this.waits = new Waits();
+      this.asked = new Set();
+      cx.spawn(() => this.waits.watch(() => this.answerAsks()));
       return;
     }
     this.wide = own.role === REVIEW;
@@ -64,7 +77,14 @@ export default class Changes extends View {
     this.watches = 0;
     this.handle = cx.focus_handle();
     this.listScroll = ScrollHandle.new();
-    this.diff = new DiffView("changes-diff", { onHunk: (index, cx) => this.moveHunk(index, cx), onGap: (row, cx) => this.openGap(row, cx) });
+    this.diff = new DiffView("changes-diff", { onHunk: (index, cx) => this.moveHunk(index, cx), onGap: (row, cx) => this.openGap(row, cx), onLines: (span, cx) => this.compose(span, cx), onNote: (note, cx) => this.compose(note, cx, note), onDelete: (note, cx) => this.deleteNote(note, cx) });
+    this.area = TextareaState.new({ placeholder: "What should change here?", rows: 3 });
+    this.area.on("change", (_event, cx) => cx.notify());
+    this.area.on("submit", (event, cx) => event?.secondary && this.saveNote(cx));
+    this.area.on("focus", (_event, cx) => this.setTyping(true, cx));
+    this.area.on("blur", (_event, cx) => this.setTyping(false, cx));
+    this.drafts = new Map();
+    this.sending = false;
     this.message = InputState.new({ placeholder: "Commit message" });
     this.message.on("change", (_event, cx) => cx.notify());
     this.message.on("submit", (_event, cx) => this.commit(cx));
@@ -76,6 +96,10 @@ export default class Changes extends View {
     cx.spawn((cx) => this.listen(cx));
     if (!this.wide) return;
     this.cwd = own.root;
+    if (!own.on) {
+      this.waits = new Waits();
+      cx.spawn((cx) => this.waits.watch(() => cx.notify()));
+    }
     this.visit(own.root, own.on ?? null, cx);
     this.handle.focus();
   }
@@ -90,6 +114,15 @@ export default class Changes extends View {
         cx.notify();
       }
     }
+  }
+
+  async answerAsks() {
+    for (const marker of this.waits.markers) {
+      if (this.asked.has(marker.id)) continue;
+      this.asked.add(marker.id);
+      if (await this.waits.alive(marker)) await openReview({ root: marker.file, asked: marker.tab });
+    }
+    for (const id of this.asked) if (!this.waits.markers.some((marker) => marker.id === id)) this.asked.delete(id);
   }
 
   async openFocused() {
@@ -112,6 +145,8 @@ export default class Changes extends View {
     this.shownDiff = null;
     this.error = null;
     this.problem = null;
+    this.composing = null;
+    this.found = new Map();
     this.loaded = false;
     this.loading = null;
     this.again = false;
@@ -150,6 +185,7 @@ export default class Changes extends View {
 
   visit(root, on, cx) {
     if (this.place === placeKey(on, root)) return;
+    this.keepDraft();
     this.reset(root, on);
     this.message.set_value("");
     this.watch(cx);
@@ -233,12 +269,189 @@ export default class Changes extends View {
       if (file.fresh) file.add = before.get(fileKey(file))?.add ?? 0;
     }
     this.files = files;
+    await this.learnTops(repo);
+    if (this.repo !== repo) return;
     this.limited = limited;
     this.error = null;
     const file = sameFile(files, this.current) ?? files[0] ?? null;
     this.current = file && fileKey(file);
     if (file) await this.readDiff(repo, file);
     else this.closeDiff();
+  }
+
+  topOf(cwd) {
+    return this.tops.get(placeKey(this.on, cwd)) ?? null;
+  }
+
+  async learnTops(repo) {
+    if (!this.review().notes.length) return;
+    const near = (agent) => panes().find((pane) => pane.pane === agent.pane)?.cwd;
+    const folders = new Set(agents().map(near).filter((cwd) => cwd && (cwd === this.root || cwd.startsWith(`${this.root}/`)) && !this.topOf(cwd)));
+    for (const cwd of folders) {
+      const top = await repo.top(cwd);
+      if (this.repo !== repo) return;
+      if (top) this.tops.set(placeKey(this.on, cwd), top);
+    }
+  }
+
+  async locateNotes(repo, notes) {
+    const found = new Map();
+    for (const path of new Set(notes.map((note) => note.path))) {
+      const mine = notes.filter((note) => note.path === path);
+      if (mine.some((note) => note.side === "new")) {
+        const text = await repo.now(path);
+        const lines = text && numbered(text);
+        for (const note of mine) if (note.side === "new") found.set(note.id, lines ? findNote(lines, note) : null);
+      }
+      if (mine.every((note) => note.side === "new")) continue;
+      const patches = [];
+      for (const file of this.files.filter((one) => one.path === path)) {
+        const result = await repo.diff(file, this.base?.mergeBase).catch(() => null);
+        if (result) patches.push(parsePatch(result.text));
+      }
+      for (const note of mine) if (note.side === "old") found.set(note.id, findOld(patches, note));
+    }
+    return found;
+  }
+
+  async followNotes(repo, path) {
+    const notes = this.review().notes.filter((note) => note.path === path);
+    const key = this.storeKey();
+    const found = notes.length ? await this.locateNotes(repo, notes) : new Map();
+    if (this.repo !== repo) return;
+    this.found = found;
+    const gone = new Set(notes.filter((note) => note.sent && found.get(note.id) == null).map((note) => note.id));
+    if (gone.size) this.saveNotes(key, (kept) => kept.filter((note) => !gone.has(note.id)));
+  }
+
+  placeNotes() {
+    const file = this.shownFile();
+    const notes = file ? this.review().notes.filter((note) => note.path === file.path && this.found.has(note.id)) : [];
+    this.diff.setNotes(
+      notes.map((note) => {
+        const line = this.found.get(note.id);
+        return { note, line, state: line == null ? "outdated" : note.sent ? "sent" : "open" };
+      }),
+    );
+  }
+
+  saveNotes(key, change) {
+    const { notes } = reviewIn(shared(STORE_KEY), key);
+    setShared(STORE_KEY, withReview(shared(STORE_KEY), key, { notes: change(notes) }, Date.now()));
+  }
+
+  draftKey({ repoKey, path, side, from, id }) {
+    return id ?? JSON.stringify([repoKey, path, side, from]);
+  }
+
+  compose(span, cx, note = null) {
+    const file = this.shownFile();
+    if (!file) return;
+    this.keepDraft();
+    const line = note ? (this.found.get(note.id) ?? note.from) : span.from;
+    this.composing = { ...span, path: file.path, id: note?.id ?? null, line, repoKey: this.storeKey() };
+    this.area.set_value(this.drafts.get(this.draftKey(this.composing)) ?? note?.text ?? "");
+    this.diff.mark({ side: span.side, from: line, to: line + span.code.length - 1 });
+    this.area.focus();
+    cx.notify();
+  }
+
+  keepDraft() {
+    if (!this.composing) return;
+    const key = this.draftKey(this.composing);
+    if (this.area.value().trim()) this.drafts.set(key, this.area.value());
+    else this.drafts.delete(key);
+  }
+
+  stopComposing(cx, keep = true) {
+    if (!this.composing) return;
+    if (keep) this.keepDraft();
+    else this.drafts.delete(this.draftKey(this.composing));
+    this.composing = null;
+    this.area.set_value("");
+    this.diff.mark(null);
+    this.typing = false;
+    this.handle.focus();
+    cx.notify();
+  }
+
+  saveNote(cx) {
+    const { composing } = this;
+    const text = this.area.value().trim();
+    if (!composing || !text) return;
+    const { path, side, code, before, after, line, id, repoKey } = composing;
+    const own = id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    this.saveNotes(repoKey, (notes) => (notes.some((note) => note.id === id) ? notes.map((note) => (note.id === id ? { ...note, text, sent: false } : note)) : [...notes, { id: own, path, side, from: line, code, before, after, text, sent: false }]));
+    if (!this.found.has(own)) this.found.set(own, line);
+    this.stopComposing(cx, false);
+    this.placeNotes();
+    const { repo } = this;
+    cx.spawn(async (cx) => {
+      await this.learnTops(repo);
+      cx.notify();
+    });
+  }
+
+  deleteNote(note, cx) {
+    if (this.composing?.id === note.id) this.stopComposing(cx, false);
+    this.saveNotes(this.storeKey(), (notes) => notes.filter((one) => one.id !== note.id));
+    this.placeNotes();
+    cx.notify();
+  }
+
+  clearSent(cx) {
+    this.saveNotes(this.storeKey(), (notes) => notes.filter((note) => !note.sent));
+    this.placeNotes();
+    cx.notify();
+  }
+
+  candidates() {
+    return agentsAt({ agents: agents(), panes: panes(), on: this.on, root: this.root, topOf: (cwd) => this.topOf(cwd) });
+  }
+
+  agent(list = this.candidates()) {
+    const tab = this.wide ? reviewTab(this.on, this.root)?.from : focused()?.tab;
+    return pickAgent(list, { chosen: shared(AGENT_KEY)?.[this.place], tab });
+  }
+
+  titleOf(agent) {
+    const tab = spaces().flatMap((space) => space.tabs ?? []).find((one) => one.id === agent.tab);
+    return agentTitle(agent, tab);
+  }
+
+  chooseAgent(list, current) {
+    const choices = list.map((agent) => ({ address: agent.address, title: this.titleOf(agent), program: agent.program }));
+    openOverlay({ mod: CHANGES.name, kind: "popup", width: AGENT_MENU.width, height: AGENT_MENU.height(choices.length), props: { role: AGENT_MENU.role, choices, current: current?.address ?? null, place: this.place } });
+  }
+
+  waiting() {
+    return this.waits && this.root ? this.waits.on(this.root) : [];
+  }
+
+  deliver(cx) {
+    if (this.sending || !this.repo) return;
+    const { repo } = this;
+    const key = this.storeKey();
+    const notes = this.review().notes.filter((note) => !note.sent);
+    const done = this.waiting().length > 0;
+    const agent = done ? null : this.agent();
+    if (!done && (!agent || !notes.length)) return;
+    this.sending = true;
+    cx.spawn(async (cx) => {
+      try {
+        const found = await this.locateNotes(repo, notes);
+        const text = notes.length ? messageOf(notes.map((note) => ({ ...note, line: found.get(note.id) ?? null })), { branch: this.branch }) : "";
+        if (done) await this.waits.answer(this.root, text);
+        else await sendNotes(agent, text);
+        this.saveNotes(key, (kept) => kept.map((note) => (notes.some((one) => one.id === note.id && one.text === note.text) ? { ...note, sent: true } : note)));
+        if (this.repo === repo) this.placeNotes();
+      } catch (error) {
+        notify({ title: done ? "Couldn't answer the agent" : `Couldn't send the notes to ${this.titleOf(agent)}`, body: error.message, level: "error" });
+      }
+      this.sending = false;
+      cx.notify();
+    });
+    cx.notify();
   }
 
   closeDiff() {
@@ -261,21 +474,28 @@ export default class Changes extends View {
     }
     if (this.repo !== repo || this.current !== key) return;
     file.signature = signatureOf(file, result.hash);
+    await this.followNotes(repo, file.path);
+    if (this.repo !== repo || this.current !== key) return;
     const same = this.shownDiff?.key === key;
     if (same && this.shownDiff.text === result.text) {
       if (file.fresh) file.add = this.shownDiff.add;
+      this.placeNotes();
       return;
     }
     const patch = parsePatch(result.text);
     if (file.fresh) file.add = countsOf(patch).add;
     this.shownDiff = { key, text: result.text, add: file.add };
+    const { marked } = this.diff;
     this.diff.show(patch, file.path, { keep: same });
+    if (same) this.diff.mark(marked);
+    this.placeNotes();
   }
 
   pick(file, cx) {
     if (!file) return;
     const key = fileKey(file);
     if (this.current === key && this.shownDiff?.key === key) return;
+    this.stopComposing(cx);
     this.current = key;
     this.shownDiff = null;
     this.diff.clear();
@@ -423,7 +643,8 @@ export default class Changes extends View {
   }
 
   async close() {
-    if (this.worker) return;
+    this.waits?.close();
+    if (this.worker || this.menu) return;
     this.watches += 1;
     this.watching?.cancel();
   }
@@ -504,6 +725,7 @@ export default class Changes extends View {
 
   fileRow(file, viewed, t) {
     const seen = isViewed(file, viewed);
+    const written = this.review().notes.filter((note) => note.path === file.path).length;
     const folder = folderOf(file.path);
     const staged = file.group === "staged";
     return h_flex()
@@ -530,6 +752,7 @@ export default class Changes extends View {
           .child(div().min_w(0).truncate().text_size(TEXT.xl).child(nameOf(file.path)))
           .child(div().flex_1().min_w(0).truncate().text_size(TEXT.md).text_color(t.dim).child(folder)),
       )
+      .when(written > 0, (el) => el.child(h_flex().flex_none().gap(3).items_center().text_size(TEXT.md).text_color(t.accent).child(icon("message-square", { size: ICON_SIZE.sm, color: t.accent })).child(String(written))))
       .when(seen, (el) => el.child(icon("check", { size: ICON_SIZE.sm, color: t.done })))
       .when(file.add > 0, (el) => el.child(div().flex_none().text_size(TEXT.md).text_color(t.ansi2).child(`+${file.add}`)))
       .when(file.del > 0, (el) => el.child(div().flex_none().text_size(TEXT.md).text_color(t.ansi1).child(`−${file.del}`)))
@@ -607,6 +830,57 @@ export default class Changes extends View {
       .when(note == null && this.diff.patch.cut, (el) => el.child(div().flex_none().px(12).py(4).text_size(TEXT.md).text_color(t.dim).child("Too long to show whole: this is the start of the diff")));
   }
 
+  composer(t) {
+    const { composing } = this;
+    const written = Boolean(this.area.value().trim());
+    const now = settings();
+    return v_flex()
+      .id("changes-composer")
+      .flex_none()
+      .p(8)
+      .gap(6)
+      .border_t_1()
+      .border_color(t.foreground + "0F")
+      .child(h_flex().px(4).items_center().text_size(TEXT.md).text_color(t.muted).child(div().flex_1().min_w(0).truncate().child(linesLabel(composing.line, composing.code.length, composing.side))))
+      .child(textareaField(this.area, t, { focused: this.typing, mono: now.font_family ?? "JetBrains Mono" }))
+      .child(
+        h_flex()
+          .gap(6)
+          .items_center()
+          .child(div().flex_1())
+          .child(button("changes-note-cancel", { label: "Cancel", size: "sm", variant: "ghost", tooltip: "Cancel  Esc", onClick: (cx) => this.stopComposing(cx) }, t))
+          .child(button("changes-note-save", { label: "Save note", size: "sm", variant: "primary", disabled: !written, tooltip: "Save  ⌘↩", onClick: (cx) => this.saveNote(cx) }, t)),
+      );
+  }
+
+  sendBar(t) {
+    const { notes } = this.review();
+    const open = notes.filter((note) => !note.sent).length;
+    const waiting = this.waiting().length > 0;
+    if (!notes.length && !waiting) return null;
+    const list = waiting ? [] : this.candidates();
+    const agent = this.agent(list);
+    const count = `${open} ${open === 1 ? "note" : "notes"}`;
+    const able = !this.sending && (waiting || (open > 0 && agent != null));
+    return h_flex()
+      .id("changes-send")
+      .flex_none()
+      .px(8)
+      .py(6)
+      .gap(8)
+      .items_center()
+      .border_t_1()
+      .border_color(t.foreground + "0F")
+      .bg(t.accent + "0A")
+      .when(waiting, (el) => el.child(div().flex_1().min_w(0).truncate().px(4).text_size(TEXT.base).text_color(t.muted).child("An agent is waiting for your review")))
+      .when(!waiting && agent != null, (el) => el.child(chipButton("changes-agent", { text: this.titleOf(agent).slice(0, 32), size: "md", tone: agent.status === "blocked" ? "blocked" : "neutral", tooltip: "Choose the agent", onClick: () => this.chooseAgent(list, agent) }, t)).child(div().flex_1()))
+      .when(!waiting && agent == null, (el) => el.child(div().flex_1().min_w(0).truncate().px(4).text_size(TEXT.base).text_color(t.dim).child("No agent works in this repository")))
+      .when(notes.length > open, (el) => el.child(button("changes-clear", { label: "Clear sent", size: "sm", variant: "ghost", onClick: (cx) => this.clearSent(cx) }, t)))
+      .when(waiting || open > 0, (el) =>
+        el.child(button("changes-send-button", { label: waiting ? (open ? `Done · ${count}` : "Done") : `Send ${count}`, icon: waiting ? "check" : "message-square", size: "sm", variant: "primary", loading: this.sending, disabled: !able, onClick: (cx) => able && this.deliver(cx) }, t)),
+      );
+  }
+
   commitBar(t) {
     const enabled = Boolean(this.message.value().trim()) && this.files.length > 0 && !this.busy;
     return h_flex()
@@ -644,7 +918,15 @@ export default class Changes extends View {
 
   onKey(event, cx) {
     if (this.typing) {
+      if (this.composing && event.key === "enter" && event.modifiers?.platform) {
+        this.saveNote(cx);
+        return cx.stop_propagation();
+      }
       if (event.key !== "escape") return;
+      if (this.composing) {
+        this.stopComposing(cx);
+        return cx.stop_propagation();
+      }
       this.handle.focus();
       return cx.stop_propagation();
     }
@@ -676,12 +958,14 @@ export default class Changes extends View {
   }
 
   render(cx) {
+    if (this.menu) return this.menu.render();
     if (this.worker) return div();
     if (!checking()) {
       if (!this.wide) this.follow(cx);
       this.fitText(cx);
     }
     const t = theme();
+    const send = this.sendBar(t);
     return v_flex()
       .id("changes")
       .size_full()
@@ -706,6 +990,8 @@ export default class Changes extends View {
           .overflow_hidden()
           .child(this.body(t))
           .children(this.notes(t))
+          .when(this.composing != null, (el) => el.child(this.composer(t)))
+          .when(send != null, (el) => el.child(send))
           .when(this.comparing() === "uncommitted" && this.files.length > 0, (el) => el.child(this.commitBar(t))),
       );
   }

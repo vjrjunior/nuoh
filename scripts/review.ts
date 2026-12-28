@@ -2,12 +2,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { normalPath } from "../lib/paths.js";
-import { doneFile, markerFile, markerText, paneOf, parseMarker, REVIEW_POLL_MS, reviewsFolder } from "../lib/review.js";
-import { PREFIX } from "../recipes/recipe";
+import { doneFile, markerFile, markerText, notesIn, paneOf, parseMarker, REVIEW_POLL_MS, reviewsFolder, tabOf } from "../lib/review.js";
+import { LAYOUT, PREFIX } from "../recipes/recipe";
 import { herdrAppHome } from "./paths";
 
 export const VIEWER = `${PREFIX}markdown`;
-export const USAGE = "usage: bun run review <file.md>";
+export const CHANGES = `${PREFIX}changes`;
+export const USAGE = "usage: bun run review <file.md>\n       bun run review --changes [folder]";
+export const NO_WINDOW = `review: the ${LAYOUT} layout isn't showing in a Herdr window; ask for the review in the chat instead`;
 export const OUTSIDE = "review: not running inside Herdr; ask for the review in the chat instead";
 
 type Result = { code: number; stdout: string; stderr: string };
@@ -26,6 +28,7 @@ export type ReviewIo = {
   alive: (pid: number) => boolean;
   herdr: (args: string[]) => Promise<Result>;
   diff: (before: string, path: string, label: string) => string;
+  top: (folder: string) => string | null;
   sleep: (ms: number) => Promise<void>;
   out: (text: string) => void;
   err: (text: string) => void;
@@ -73,12 +76,77 @@ export async function openViewer(file: string, io: ReviewIo): Promise<string | n
   return result.code === 0 ? null : errorOf(result);
 }
 
+function wait(viewer: string, file: string, tab: string | null, io: ReviewIo) {
+  const folder = reviewsFolder(io.appHome(), viewer);
+  io.makeFolder(folder);
+  clearStale(folder, io);
+  const id = String(io.pid);
+  const marker = markerFile(folder, id);
+  const done = doneFile(folder, id);
+  io.remove(done);
+  io.write(marker, markerText({ file, pid: io.pid, at: io.now(), tab: tab ?? undefined }));
+  const cleanup = () => {
+    io.remove(marker);
+    io.remove(done);
+  };
+  io.onExit(cleanup);
+  const answer = async (): Promise<string | null> => {
+    for (;;) {
+      const text = io.read(done);
+      if (text != null) {
+        cleanup();
+        return text;
+      }
+      if (io.read(marker) == null) {
+        cleanup();
+        io.err("review: the review was cancelled");
+        return null;
+      }
+      await io.sleep(REVIEW_POLL_MS);
+    }
+  };
+  return { cleanup, answer };
+}
+
+function parsed(result: Result): Record<string, unknown> | null {
+  try {
+    return result.code === 0 ? JSON.parse(result.stdout) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function reviewChanges(args: string[], io: ReviewIo): Promise<number> {
+  if (args.length > 1 || args[0]?.startsWith("-")) {
+    io.err(USAGE);
+    return 1;
+  }
+  const folder = resolve(io.cwd(), args[0] ?? ".");
+  const root = io.top(folder);
+  if (!root) {
+    io.err(`review: ${folder} isn't in a git repository`);
+    return 1;
+  }
+  const [status, listing] = await Promise.all([io.herdr(["status"]), io.herdr(["ls"])]);
+  if (parsed(status)?.layout !== LAYOUT) {
+    io.err(NO_WINDOW);
+    return 2;
+  }
+  const { answer } = wait(CHANGES, root, tabOf(parsed(listing), io.env("HC_TERMINAL_ID")), io);
+  io.err(`review: waiting for Done on ${root} in the Review tab`);
+  const text = await answer();
+  if (text == null) return 3;
+  io.out(notesIn(text) || "Review done: no notes.");
+  return 0;
+}
+
 export async function review(args: string[], io: ReviewIo): Promise<number> {
   if (args.includes("--help") || args.includes("-h")) {
     io.out(USAGE);
     return 0;
   }
-  if (args.length !== 1) {
+  const changes = args.includes("--changes");
+  if (!changes && args.length !== 1) {
     io.err(USAGE);
     return 1;
   }
@@ -86,6 +154,7 @@ export async function review(args: string[], io: ReviewIo): Promise<number> {
     io.err(OUTSIDE);
     return 2;
   }
+  if (changes) return reviewChanges(args.filter((arg) => arg !== "--changes"), io);
   const file = normalPath(resolve(io.cwd(), args[0] as string));
   const shown = shownPath(file, io.cwd());
   const before = io.read(file);
@@ -93,19 +162,7 @@ export async function review(args: string[], io: ReviewIo): Promise<number> {
     io.err(`review: no file at ${shown}`);
     return 1;
   }
-  const folder = reviewsFolder(io.appHome(), VIEWER);
-  io.makeFolder(folder);
-  clearStale(folder, io);
-  const id = String(io.pid);
-  const marker = markerFile(folder, id);
-  const done = doneFile(folder, id);
-  io.remove(done);
-  io.write(marker, markerText({ file, pid: io.pid, at: io.now() }));
-  const cleanup = () => {
-    io.remove(marker);
-    io.remove(done);
-  };
-  io.onExit(cleanup);
+  const { cleanup, answer } = wait(VIEWER, file, null, io);
   const failed = await openViewer(file, io);
   if (failed) {
     cleanup();
@@ -113,16 +170,7 @@ export async function review(args: string[], io: ReviewIo): Promise<number> {
     return 1;
   }
   io.err(`review: waiting for Done on ${shown} in the Markdown viewer`);
-  for (;;) {
-    if (io.read(done) != null) break;
-    if (io.read(marker) == null) {
-      cleanup();
-      io.err("review: the review was cancelled");
-      return 3;
-    }
-    await io.sleep(REVIEW_POLL_MS);
-  }
-  cleanup();
+  if ((await answer()) == null) return 3;
   const after = io.read(file);
   if (after == null) {
     io.out(`Review done: ${shown} is gone.`);
@@ -193,6 +241,14 @@ export function localIo(): ReviewIo {
       }
     },
     diff: unifiedDiff,
+    top: (folder) => {
+      try {
+        const result = Bun.spawnSync(["git", "-C", folder, "rev-parse", "--show-toplevel"], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+        return result.exitCode === 0 ? result.stdout.toString().trim() || null : null;
+      } catch {
+        return null;
+      }
+    },
     sleep: (ms) => Bun.sleep(ms),
     out: (text) => console.log(text),
     err: (text) => console.error(text),
