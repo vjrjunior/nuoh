@@ -22,6 +22,7 @@ export const ICONS = [
   "align-vertical-space-between",
   "arrow-down",
   "arrow-left",
+  "arrow-right",
   "arrow-up",
   "arrow-up-right",
   "bell",

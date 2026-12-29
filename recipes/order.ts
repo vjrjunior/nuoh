@@ -15,6 +15,7 @@ import { goToFile } from "./go-to-file";
 import { kit } from "./kit";
 import { markdown } from "./markdown";
 import { moveTab } from "./move-tab";
+import { navigation } from "./navigation";
 import { palette } from "./palette";
 import { places } from "./places";
 import { ports } from "./ports";
@@ -24,7 +25,7 @@ import { spacesTree } from "./spaces-tree";
 import { workflowsView } from "./workflows";
 import { worktreeLinks } from "./worktree-links";
 
-const OWN: Recipe[] = [palette, kit, gitGraphPanel, ports, changes, checks, usage, places, spacesTree, comeback, markdown, moveTab, files, goToFile, copyMode, equalize, agentActions, worktreeLinks];
+const OWN: Recipe[] = [palette, kit, gitGraphPanel, ports, changes, checks, usage, navigation, places, spacesTree, comeback, markdown, moveTab, files, goToFile, copyMode, equalize, agentActions, worktreeLinks];
 const VIEWS: Recipe[] = [workflowsView, canvasView];
 
 export function recipesWith(extras: Recipe[]): Recipe[] {

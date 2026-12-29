@@ -1,11 +1,5 @@
-import { findNode } from "../../lib/layout-tree.js";
+import { WORKSPACE, activeView } from "../../lib/layout-tree.js";
 import { mostUrgent } from "../../lib/urgency.js";
-
-export const VIEWS = "views";
-export const WORKSPACE = "workspace";
-
-const WAITING = ["blocked", "done"];
-const MAC_KEYS = { ctrl: "⌃", alt: "⌥", shift: "⇧", cmd: "⌘" };
 
 export function viewsOf(props) {
   const given = Array.isArray(props?.views) ? props.views : [];
@@ -13,8 +7,7 @@ export function viewsOf(props) {
 }
 
 export function shownView(root, views) {
-  const stack = findNode(root, VIEWS);
-  return stack?.active ?? stack?.children?.[0]?.id ?? views[0]?.id ?? null;
+  return activeView(root) ?? views[0]?.id ?? null;
 }
 
 export function badgeOf(agents) {
@@ -55,44 +48,4 @@ export function followFocus(last, now, { shown, paneIds }) {
   if (!last || sameFocus(last, now)) return { last: now, back: false };
   const lastGone = !paneIds.includes(last.pane);
   return { last: now, back: shown !== WORKSPACE && !lastGone };
-}
-
-export function keyLabel(key, platform) {
-  if (!key) return null;
-  const parts = key.split("-");
-  let last = parts.pop();
-  if (last === "") {
-    parts.pop();
-    last = "-";
-  }
-  last = last.toUpperCase();
-  if (platform === "macos") return `${parts.map((part) => MAC_KEYS[part] ?? part).join("")}${last}`;
-  return [...parts.map((part) => part[0].toUpperCase() + part.slice(1)), last].join("+");
-}
-
-export function hint(label, key, platform) {
-  const shown = keyLabel(key, platform);
-  return shown ? `${label}  ${shown}` : label;
-}
-
-export function keyFor(bindings, actions) {
-  for (const action of actions) {
-    const found = (bindings ?? []).find((binding) => binding.action === action);
-    if (found) return found.keys;
-  }
-  return null;
-}
-
-export function waitingOrder(agents, since) {
-  return (agents ?? [])
-    .map((agent, index) => ({ agent, index, rank: WAITING.indexOf(agent?.status) }))
-    .filter(({ rank }) => rank >= 0)
-    .sort((a, b) => a.rank - b.rank || since(a.agent) - since(b.agent) || a.index - b.index)
-    .map(({ agent }) => agent);
-}
-
-export function nextWaiting(agents, { since, current }) {
-  const order = waitingOrder(agents, since);
-  if (order.length === 0) return null;
-  return order[(order.findIndex((agent) => agent.address === current) + 1) % order.length];
 }

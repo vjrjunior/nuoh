@@ -219,6 +219,7 @@ describe("nuoh", () => {
       "nuoh-markdown",
       "nuoh-menu",
       "nuoh-move-tab",
+      "nuoh-navigation",
       "nuoh-new-menu",
       "nuoh-palette",
       "nuoh-pane-header",
@@ -310,7 +311,7 @@ describe("nuoh", () => {
     expect(root.terminal_menu).toBe("nuoh-menu");
     expect(root.theme).toEqual({ light: "paper", dark: "vjr" });
     expect(root.preview).toBe("layouts/nuoh.svg");
-    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "checks-worker", "usage-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
+    expect(root.floating.map((block: { id: string }) => block.id)).toEqual(["changes-worker", "checks-worker", "usage-worker", "navigation-worker", "places", "comeback", "move-tab", "workflow-worker", "sync"]);
   });
 
   test("the Workspace puts the sidebar and the work 8 px apart, with a line between them only on hover", () => {
@@ -366,7 +367,8 @@ describe("nuoh", () => {
     expect(ids(work)).toEqual(["work-top", "work-body"]);
     const top = findNode(work, "work-top");
     expect(top).toMatchObject({ type: "row", size: { px: 46 }, resizable: false, window_drag: true });
-    expect(ids(top)).toEqual(["tabs", "machine"]);
+    expect(ids(top)).toEqual(["navigation", "tabs", "machine"]);
+    expect(findNode(top, "navigation")).toEqual({ id: "navigation", type: "block", size: { px: 58 }, window_drag: true, content: { mod: "nuoh-navigation", props: { role: "buttons" } } });
     expect(findNode(top, "tabs")).toEqual({ id: "tabs", type: "block", window_drag: true, content: { mod: "nuoh-tabs" } });
     expect(findNode(top, "machine")).toEqual({ id: "machine", type: "block", size: { px: 160 }, window_drag: true, content: { mod: "nuoh-topbar", props: { role: "machine" } } });
     expect(findNode(work, "work-body")?.padding).toBeUndefined();
@@ -1346,5 +1348,14 @@ describe("worktree-links", () => {
       expect(text).toContain(anchor);
       expect(() => generate({ "mods/worktree/main.js": text.replace(anchor, "") })).toThrow(/recipe worktree-links:/);
     }
+  });
+});
+
+describe("navigation", () => {
+  test("two keys go back and forward, and the palette has them and the recent places", () => {
+    const generated = generate();
+    expect(generated.keys).toMatchObject({ "ctrl-cmd-left": "nuoh-navigation.back", "ctrl-cmd-right": "nuoh-navigation.forward" });
+    const { palette } = JSON.parse(generated.mods["nuoh-navigation"]?.["mod.json"] ?? "{}");
+    expect(palette.map((entry: Record<string, any>) => entry.args?.name ?? entry.command)).toEqual(["nuoh-navigation.back", "nuoh-navigation.forward", "nuoh-navigation"]);
   });
 });

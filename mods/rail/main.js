@@ -2,9 +2,12 @@ import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { agents, closeOverlay, focused, keys, layout, layoutOptions, nextCommand, notify, openOverlay, panes, props, run, shared, theme, updates, window } from "herdr";
 import { MENU_ITEM, menuItem, railTile } from "../../kit/kit.js";
+import { hint, keyFor } from "../../lib/key-label.js";
+import { VIEWS, WORKSPACE } from "../../lib/layout-tree.js";
 import { ageOf, loadChanged, saveChanged, track } from "../../lib/agent-since.js";
 import { placeOf, POPUP, popupSize, programsOf, railTip, USAGE_KEY, worstTone } from "../../lib/usage.js";
-import { RIGHT_CLICK_MS, VIEWS, WORKSPACE, badgeOf, focusOf, followFocus, hint, keyFor, nextWaiting, settingsItems, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
+import { nextWaiting } from "../../lib/waiting.js";
+import { RIGHT_CLICK_MS, badgeOf, focusOf, followFocus, settingsItems, settingsLabel, shownView, updateReady, viewsOf } from "./logic.js";
 
 const PALETTE = { name: "palette" };
 const INSET = 7;

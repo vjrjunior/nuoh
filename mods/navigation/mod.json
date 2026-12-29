@@ -1,0 +1,10 @@
+{
+  "place": "none",
+  "title": "Back and Forward",
+  "overlay": { "kind": "popup", "at": "top", "offset": 60, "width": 320, "height": 390 },
+  "palette": [
+    { "title": "Go back", "command": "navigation.back", "group": "Tab", "words": "previous place history" },
+    { "title": "Go forward", "command": "navigation.forward", "group": "Tab", "words": "next place history" },
+    { "title": "Recent places…", "command": "mod.open", "args": { "name": "navigation" }, "group": "Tab", "words": "history back tabs spaces" }
+  ]
+}

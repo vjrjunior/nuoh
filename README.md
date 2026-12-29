@@ -28,6 +28,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 - **Agents** ([recipe](mods/agent-list/RECIPE.md)) gives each agent a row with its space, program, status chip, how long it has been so and its title.
 - **Panes** ([recipe](mods/pane-header/RECIPE.md)) are cards with a header for the program, title, status and folder, and the same header opens the **Files** ([recipe](mods/files/RECIPE.md)), **Changes** ([recipe](mods/changes/RECIPE.md)), Graph and **Ports** ([recipe](mods/ports/RECIPE.md)) panels; Files also walks its tree with the arrows, changes files (new, rename, duplicate, trash, drag into a folder) and finds text inside them, on this computer or on the space's machine, Changes stages by hunk and sends your notes on lines to the agent, and Ports lists who listens on a TCP port with the pane that runs it.
 - **Checks** ([recipe](mods/checks/RECIPE.md)) tells you when the pull request of a branch open in Spaces fails its checks, and sends the error to the agent from Changes.
+- **Back and Forward** ([recipe](mods/navigation/RECIPE.md)) retraces the tabs and views you went through, with the arrows before the tabs, `ctrl-cmd-left` and `ctrl-cmd-right` or the mouse's side buttons.
 - **Usage limits** ([recipe](mods/usage/RECIPE.md)) shows how much of the Claude and Codex limits is used, under the Agents list or on the rail, and tells you at 75% and 90%.
 - **Markdown** ([recipe](mods/markdown/RECIPE.md)) shows a `.md` file formatted, with its code blocks in color and a Copy button, or its source, in a pane beside the terminal, picked with `cmd-shift-o` or a Cmd-click; its Source edits and saves the file, and it reads a file on another machine too.
 - **Go to file** ([recipe](mods/go-to-file/RECIPE.md)) opens a file by some of its name with `cmd-o`, or at its line with a Cmd-click on its path in a terminal.
@@ -51,6 +52,7 @@ herdr-app do layout.switch '{"name":"nuoh"}'
 |---|---|
 | `ctrl-cmd-1` … `ctrl-cmd-9` | shows the rail's views, in its order |
 | `cmd-shift-p` | opens nuoh's command palette, which lists these keys too |
+| `ctrl-cmd-left`, `ctrl-cmd-right` | go back and forward through the places you were |
 | `cmd-o` | opens Go to file over the focused pane's repository |
 | `cmd-shift-o` | lists the Markdown files of the focused terminal and its repository |
 | `cmd-shift-r` | opens the Review tab of the focused pane's repository |

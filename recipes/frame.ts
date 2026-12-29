@@ -1,4 +1,5 @@
 import { inkOn, isLight, mixColor } from "../lib/ink.js";
+import { addArrows, NAVIGATION } from "./navigation";
 import { WORKSPACE } from "./rail";
 import { type Copy, exact, findNode, kitImport, type LayoutNode, type Recipe, RecipeError, span } from "./recipe";
 
@@ -134,6 +135,7 @@ export const nuohFrame: Recipe = {
   name: "nuoh-frame",
   mods: [
     { name: "topbar", from: "repo" },
+    { name: NAVIGATION, from: "repo" },
     { name: "tabs", from: "mods" },
   ],
   apply({ copies, layout }) {
@@ -143,6 +145,7 @@ export const nuohFrame: Recipe = {
     frameRail(layout);
     frameSidebar(layout);
     frameWork(layout);
+    addArrows(layout);
     framePanes(layout);
     frameTabs(copies.tabs as Copy);
   },
