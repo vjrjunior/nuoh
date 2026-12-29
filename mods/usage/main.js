@@ -107,7 +107,7 @@ export default class Usage extends View {
           .when(plan != null, (el) => el.child(chip(plan, {}, t))),
       )
       .children(limits.map((limit) => limitRow(`usage-${id}-${limit.id}`, { height: POPUP.limit, label: limit.label, value: percentText(limit.percent), percent: limit.percent, tone: limit.tone, mark: limit.passed, note: limit.renews, old }, t)))
-      .when(problem != null, (el) => el.child(div().id(`usage-${id}-problem`).h(POPUP.note).flex_none().text_size(TEXT.sm).line_height("15px").text_color(t.blocked).line_clamp(2).tooltip(problem ?? "").child(problem ?? "")));
+      .when(problem != null, (el) => el.child(div().id(`usage-${id}-problem`).h(POPUP.note).flex_none().text_size(TEXT.sm).line_height("15px").text_color(t.blocked).overflow_hidden().tooltip(problem ?? "").child(problem ?? "")));
   }
 
   render() {

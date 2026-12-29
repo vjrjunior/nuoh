@@ -139,10 +139,13 @@ export function makeCx(extra: Record<string, unknown> = {}) {
   return Object.assign(cx, extra);
 }
 
+const MISSING = new Set(["line_clamp"]);
+
 export function make(): Node {
   return new Proxy(new Node(), {
     get(target, prop, receiver) {
       if (prop in target || typeof prop === "symbol") return Reflect.get(target, prop, receiver);
+      if (MISSING.has(prop)) throw new Error(`unknown element method \`${prop}\``);
       return (...args: unknown[]) => {
         target.calls.push([String(prop), args]);
         return receiver;
