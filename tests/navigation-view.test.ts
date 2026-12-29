@@ -27,7 +27,7 @@ beforeEach(() => {
     checking: () => false,
     props: () => ({}),
     window: () => ({ platform: "macos" }),
-    keys: () => [{ action: "navigation.back", keys: "ctrl-cmd-left" }],
+    keys: () => [{ action: "navigation.back", keys: "ctrl-cmd-[" }],
     focused: () => ({ tab: shown.tab, pane: shown.pane }),
     panes: () => [
       { pane: "p1", tab: "t1", terminal: "a1", title: "x", program: { name: "zsh" } },
@@ -169,7 +169,7 @@ describe("the arrows", () => {
     click(byKey(root, "navigation-back"), makeCx());
     click(byKey(root, "navigation-forward"), makeCx());
     expect(ran.map(([name]) => name)).toEqual(["navigation.back"]);
-    expect(calls(byKey(root, "navigation-back"), "tooltip")).toEqual(["Back  ⌃⌘←"]);
+    expect(calls(byKey(root, "navigation-back"), "tooltip")).toEqual(["Back  ⌃⌘["]);
     expect(root.kids.map((kid) => calls(kid, "opacity")[0])).toEqual([1, 0.4]);
   });
 

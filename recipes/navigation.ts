@@ -9,8 +9,8 @@ export const navigation: Recipe = {
   mods: [{ name: NAVIGATION, from: "repo" }],
   apply({ layout, keys }) {
     addWorker(layout, "navigation-worker", { mod: NAVIGATION, props: { role: "worker" } });
-    keys["ctrl-cmd-left"] = { mod: NAVIGATION, command: "back" };
-    keys["ctrl-cmd-right"] = { mod: NAVIGATION, command: "forward" };
+    keys["ctrl-cmd-["] = { mod: NAVIGATION, command: "back" };
+    keys["ctrl-cmd-]"] = { mod: NAVIGATION, command: "forward" };
   },
 };
 

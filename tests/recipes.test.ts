@@ -1355,7 +1355,7 @@ describe("worktree-links", () => {
 describe("navigation", () => {
   test("two keys go back and forward, and the palette has them and the recent places", () => {
     const generated = generate();
-    expect(generated.keys).toMatchObject({ "ctrl-cmd-left": "nuoh-navigation.back", "ctrl-cmd-right": "nuoh-navigation.forward" });
+    expect(generated.keys).toMatchObject({ "ctrl-cmd-[": "nuoh-navigation.back", "ctrl-cmd-]": "nuoh-navigation.forward" });
     const { palette } = JSON.parse(generated.mods["nuoh-navigation"]?.["mod.json"] ?? "{}");
     expect(palette.map((entry: Record<string, any>) => entry.args?.name ?? entry.command)).toEqual(["nuoh-navigation.back", "nuoh-navigation.forward", "nuoh-navigation"]);
   });

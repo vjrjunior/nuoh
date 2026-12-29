@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { create, exists, follow, HOLD_MS, load, MAX_STEPS, placeKey, placeLabel, placeNow, save, stateOf, step, visit } from "../mods/navigation/history.js";
+import { BRIEF_MS, create, exists, follow, HOLD_MS, load, MAX_STEPS, placeKey, placeLabel, placeNow, save, stateOf, step, visit } from "../mods/navigation/history.js";
 
 type Place = Record<string, any>;
 const tab = (id: string, more: Place = {}): Place => ({ view: "workspace", space: `s-${id}`, tab: id, pane: `p-${id}`, panel: null, ...more });
@@ -9,7 +9,7 @@ const at = (h: Place) => placeKey(h.steps[h.at]);
 
 function been(...places: Place[]) {
   const h = create();
-  places.forEach((place, index) => follow(h, place, index));
+  places.forEach((place, index) => follow(h, place, (index - places.length) * 1000));
   return h;
 }
 
@@ -91,6 +91,23 @@ describe("the steps", () => {
     expect(stateOf(h, open)).toMatchObject({ back: false, forward: false });
     expect(step(h, -1, open, 100)).toBeNull();
     expect(h.steps).toHaveLength(3);
+  });
+
+  test("tabs passed by with a key held down aren't steps, nor recent", () => {
+    const h = been(tab("a"), tab("b"), tab("c"));
+    ["d", "a", "b", "e"].forEach((id, index) => follow(h, tab(id), 100 + index * 80));
+    expect(h.steps.map(placeKey)).toEqual(["tab a", "tab b", "tab c", "tab e"]);
+    expect(h.recent.map(placeKey)).toEqual(["tab e", "tab c", "tab b", "tab a"]);
+    follow(h, tab("f"), 340 + BRIEF_MS);
+    expect(h.steps.map(placeKey)).toEqual(["tab a", "tab b", "tab c", "tab e", "tab f"]);
+  });
+
+  test("passing by and returning leaves the history as it was", () => {
+    const h = been(tab("a"), tab("b"));
+    follow(h, tab("c"), 100);
+    follow(h, tab("b"), 200);
+    expect(h.steps.map(placeKey)).toEqual(["tab a", "tab b"]);
+    expect(h.recent.map(placeKey)).toEqual(["tab b", "tab a"]);
   });
 
   test("the oldest steps leave past the limit", () => {

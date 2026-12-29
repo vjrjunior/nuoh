@@ -5,6 +5,7 @@ export const MAX_RECENT = 40;
 export const SHOWN_RECENT = 12;
 export const PANEL_MS = 300;
 export const HOLD_MS = 1200;
+export const BRIEF_MS = 500;
 
 const text = (value) => typeof value === "string" && value !== "";
 
@@ -34,7 +35,7 @@ export function exists(place, spaces, views) {
 }
 
 export function create() {
-  return { steps: [], at: -1, recent: [], going: null };
+  return { steps: [], at: -1, recent: [], going: null, last: null };
 }
 
 function touch(h, place) {
@@ -58,6 +59,17 @@ export function follow(h, now, time) {
   }
   const current = h.steps[h.at];
   if (!same(current, now)) {
+    if (h.last && time - h.last.time < BRIEF_MS) {
+      h.steps = h.steps.slice(0, h.at);
+      h.at -= 1;
+      h.recent = h.last.recent;
+    }
+    h.last = null;
+    if (same(h.steps[h.at], now)) {
+      touch(h, h.steps[h.at]);
+      return true;
+    }
+    if (current) h.last = { time, recent: h.recent };
     push(h, now);
     return true;
   }
@@ -80,6 +92,7 @@ export function nextStep(h, by, there) {
 export function step(h, by, there, time) {
   const index = nextStep(h, by, there);
   if (index == null) return null;
+  h.last = null;
   h.going = { from: h.at, until: time + HOLD_MS, arrived: false };
   h.at = index;
   touch(h, h.steps[index]);
@@ -90,6 +103,7 @@ export function visit(h, key, there, time) {
   const place = h.recent.find((one) => placeKey(one) === key);
   if (!place || !there(place) || same(place, h.steps[h.at])) return null;
   const from = h.at;
+  h.last = null;
   push(h, place);
   h.going = { from: Math.min(from, h.steps.length - 1), until: time + HOLD_MS, arrived: false };
   return { ...place };
