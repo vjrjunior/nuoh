@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { badgeOf, focusOf, followFocus, hint, keyFor, keyLabel, nextWaiting, settingsLabel, shownView, updateReady, viewsOf, waitingOrder } from "../mods/rail/logic.js";
+import { hint, keyFor, keyLabel } from "../lib/key-label.js";
+import { nextWaiting, waitingOrder } from "../lib/waiting.js";
+import { badgeOf, focusOf, followFocus, settingsLabel, shownView, updateReady, viewsOf } from "../mods/rail/logic.js";
 
 const layoutWith = (views: Record<string, unknown>) => ({ id: "root", type: "row", children: [{ id: "rail", type: "block" }, { id: "views", type: "stack", ...views }] });
 

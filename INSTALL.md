@@ -23,6 +23,7 @@ Before installing, tell them this, as Herdr's guide asks. Mods are trusted code 
 | Spaces | `git` in each repository a space is in | each repository's git folder, which it watches |
 | Files | `sh`, `git`, `find` (in a folder outside git), `open`, or the configured editor | the files of the focused pane's repository, which it watches |
 | Markdown viewer | `open` for links, or the configured editor | the file it shows, its folder (watched), and the files it links to |
+| Go to | `hc read` on the selected agent's terminal, `hc keys` when the person approves or interrupts it | nothing |
 | Go to file | `sh`, `git`, `find`, `test`, `open` or the configured editor | the names of the repository's files |
 | Equalize panes | `hc connect` | Herdr's layout of spaces and panes |
 | Markdown picker | `hc read` on the terminal, `sh`, `git`, `ls` | which of the paths on the terminal's screen exist |
