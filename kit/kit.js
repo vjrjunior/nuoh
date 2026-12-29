@@ -1265,13 +1265,16 @@ export function sectionHead(id, { label, count, open = true, alert = false, onCl
     .gap(6)
     .items_center()
     .rounded(6)
-    .cursor_pointer()
-    .hover((s) => s.bg(t.foreground + ROW_HOVER))
-    .on_click((_e, cx) => onClick?.(cx))
+    .when(onClick != null, (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.foreground + ROW_HOVER))
+        .on_click((_e, cx) => onClick(cx)),
+    )
     .child(div().flex_none().text_size(TEXT.sm).font_semibold().text_color(alert ? t.blocked : t.unknown).child(label.toUpperCase()))
     .child(div().flex_none().text_size(TEXT.sm).text_color(t.dim).child(String(count)))
     .child(div().flex_1())
-    .child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim }));
+    .when(onClick != null, (el) => el.child(icon(open ? "chevron-down" : "chevron-right", { size: ICON_SIZE.sm, color: t.dim })));
 }
 
 export function groupHead(id, { name, look, count, open = true, urgent = null, onClick }, t) {
@@ -1316,13 +1319,13 @@ function answerButton(id, { label = null, key, accent = false, tooltip, onClick 
     .child(div().text_size(TEXT.sm).text_color(accent ? t.accent + "B3" : t.muted).child(key));
 }
 
-export function answerButtons(id, { onInterrupt, onApprove }, t) {
+export function answerButtons(id, { onInterrupt, onApprove, keys = ["esc", "Enter"] }, t) {
   return h_flex()
     .flex_none()
     .gap(4)
     .items_center()
-    .child(answerButton(`${id}-esc`, { key: "esc", tooltip: "Interrupt (Esc)", onClick: onInterrupt }, t))
-    .child(answerButton(`${id}-enter`, { label: "Approve", key: "Enter", accent: true, tooltip: "Approve (Enter)", onClick: onApprove }, t));
+    .child(answerButton(`${id}-esc`, { label: keys[0] === "esc" ? null : "Interrupt", key: keys[0], tooltip: "Interrupt (Esc)", onClick: onInterrupt }, t))
+    .when(onApprove != null, (el) => el.child(answerButton(`${id}-enter`, { label: "Approve", key: keys[1], accent: true, tooltip: "Approve (Enter)", onClick: onApprove }, t)));
 }
 
 export function keyHint({ keys, label = "", tone = null, font = null }, t) {

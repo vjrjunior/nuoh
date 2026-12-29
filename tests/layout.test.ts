@@ -72,6 +72,7 @@ describe("apply", () => {
       "nuoh-copy-mode",
       "nuoh-files",
       "nuoh-git-graph",
+      "nuoh-go-to",
       "nuoh-go-to-file",
       "nuoh-kit",
       "nuoh-markdown",
@@ -106,6 +107,7 @@ describe("apply", () => {
       "cmd-shift-p": "mod.open:nuoh-palette",
       "cmd-n": "mod.open:nuoh-places",
       "cmd-o": "mod.open:nuoh-go-to-file",
+      "cmd-p": "mod.open:nuoh-go-to",
       "cmd-t": "nuoh-places.tab",
       "cmd-shift-o": "mod.open:nuoh-markdown",
       "cmd-shift-m": "mod.open:nuoh-move-tab",
@@ -241,7 +243,7 @@ describe("apply", () => {
 
     apply();
 
-    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(29);
+    expect(log().filter((line) => line.startsWith("check "))).toHaveLength(30);
   });
 
   test("checks the mods side by side", () => {
@@ -249,7 +251,7 @@ describe("apply", () => {
     apply([], { FAKE_HERDR_CHECK_SLEEP: "0.1" });
 
     const lines = log();
-    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(29);
+    expect(lines.filter((line) => line.startsWith("check "))).toHaveLength(30);
     const firstDone = lines.findIndex((line) => line.startsWith("checked "));
     expect(lines.slice(0, firstDone).filter((line) => line.startsWith("check ")).length).toBeGreaterThan(1);
   });
@@ -260,7 +262,7 @@ describe("apply", () => {
     apply();
 
     expect(record().version).toBe("0.1.10");
-    expect(record().mods).toHaveLength(29);
+    expect(record().mods).toHaveLength(30);
     expect(record().files.sort()).toEqual(["layouts/nuoh.json", "layouts/nuoh.svg"]);
     expect(record().sections).toEqual(["layout:nuoh", "mod:nuoh-markdown", "mod:nuoh-workflows", "mod:nuoh-canvas"]);
   });

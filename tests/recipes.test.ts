@@ -214,6 +214,7 @@ describe("nuoh", () => {
       "nuoh-copy-mode",
       "nuoh-files",
       "nuoh-git-graph",
+      "nuoh-go-to",
       "nuoh-go-to-file",
       "nuoh-kit",
       "nuoh-markdown",
@@ -1357,5 +1358,21 @@ describe("navigation", () => {
     expect(generated.keys).toMatchObject({ "ctrl-cmd-left": "nuoh-navigation.back", "ctrl-cmd-right": "nuoh-navigation.forward" });
     const { palette } = JSON.parse(generated.mods["nuoh-navigation"]?.["mod.json"] ?? "{}");
     expect(palette.map((entry: Record<string, any>) => entry.args?.name ?? entry.command)).toEqual(["nuoh-navigation.back", "nuoh-navigation.forward", "nuoh-navigation"]);
+  });
+});
+
+describe("go to", () => {
+  test("takes the key of Herdr's picker and its place in the palette", () => {
+    const generated = generate();
+    expect(generated.replacements["mod.open:picker"]).toBe("mod.open:nuoh-go-to");
+    expect(generated.mods["nuoh-palette"]?.["main.js"]).toContain('["mod.open", { name: "nuoh-go-to" }, "Tab", "Go to an agent, tab or space…",');
+    expect(generated.mods["nuoh-palette"]?.["main.js"]).not.toContain('"picker"');
+  });
+
+  test("a palette entry that changed fails the recipe", () => {
+    const home = tempDir();
+    makeHerdrHome(home);
+    editFile(join(home, "frame/palette/main.js"), "Go to space or tab…", "Go somewhere");
+    expect(() => generateIn(home)).toThrow(/recipe go-to:/);
   });
 });
